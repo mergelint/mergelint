@@ -1,5 +1,5 @@
+use crate::forge::Forge;
 use crate::plugins;
-use mergelint_adapter_github::Github;
 use mergelint_engine::{Next, Report, next};
 use mergelint_model::{Role, Severity};
 use mergelint_runtime::{Outside, judge as judge_change};
@@ -12,9 +12,9 @@ pub fn judge(reference: &str) -> Result<Report, String> {
         .map_err(|error| format!("{FILE} could not be read in this directory: {error}"))?;
     let config = mergelint_config::parse(&text).map_err(|error| format!("{FILE}: {error}"))?;
     let registry = plugins::registry().map_err(|error| error.to_string())?;
-    let github = Github::new("gh", &config.prefix, &config.writers);
+    let forge = Forge::of(&config);
     let outside = Outside {
-        changes: &github,
+        changes: forge.changes(),
         oracle: None,
     };
     judge_change(outside, reference, &registry, &config).map_err(|error| match error {

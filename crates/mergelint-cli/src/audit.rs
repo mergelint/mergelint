@@ -1,6 +1,6 @@
 use crate::check::config;
+use crate::forge::Forge;
 use crate::plugins;
-use mergelint_adapter_github::Github;
 use mergelint_model::Severity;
 use mergelint_runtime::{Audited, audit};
 use std::collections::BTreeMap;
@@ -8,8 +8,9 @@ use std::collections::BTreeMap;
 pub fn run(limit: usize) -> Result<String, String> {
     let config = config()?;
     let registry = plugins::registry().map_err(|error| error.to_string())?;
-    let github = Github::new("gh", &config.prefix, &config.writers);
-    let audited = audit(&github, limit, &registry, &config).map_err(|error| error.to_string())?;
+    let forge = Forge::of(&config);
+    let audited =
+        audit(forge.history(), limit, &registry, &config).map_err(|error| error.to_string())?;
     Ok(render(&audited))
 }
 

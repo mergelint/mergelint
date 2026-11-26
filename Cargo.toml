@@ -29,6 +29,7 @@ mergelint-engine = { path = "crates/mergelint-engine" }
 mergelint-ports = { path = "crates/mergelint-ports" }
 mergelint-config = { path = "crates/mergelint-config" }
 mergelint-runtime = { path = "crates/mergelint-runtime" }
+mergelint-adapter-command = { path = "adapters/command" }
 mergelint-adapter-github = { path = "adapters/github" }
 mergelint-adapter-jev = { path = "adapters/jev" }
 mergelint-adapter-local = { path = "adapters/local" }

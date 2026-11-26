@@ -1,5 +1,5 @@
 use crate::check::{config, machine};
-use mergelint_adapter_github::Github;
+use crate::forge::Forge;
 use mergelint_adapter_local::Local;
 use mergelint_model::Verdict;
 use mergelint_runtime::{Bench, submit as submit_change, verdict as record_verdict};
@@ -10,11 +10,11 @@ pub fn verdict(reference: &str, token: &str, by: Option<&str>) -> Result<String,
         format!("{token} is not a verdict; use PASS, PASS+NOTES, FAIL, cannot-run or not-run")
     })?;
     let config = config()?;
-    let github = Github::new("gh", &config.prefix, &config.writers);
+    let forge = Forge::of(&config);
     let local = Local::new(Path::new("."));
     let bench = Bench {
-        changes: &github,
-        records: &github,
+        changes: forge.changes(),
+        records: forge.records(),
         machine: machine(&local),
     };
     let head = record_verdict(bench, reference, verdict, by, &config)
@@ -25,8 +25,8 @@ pub fn verdict(reference: &str, token: &str, by: Option<&str>) -> Result<String,
 
 pub fn submit(reference: &str, by: &str) -> Result<String, String> {
     let config = config()?;
-    let github = Github::new("gh", &config.prefix, &config.writers);
-    let head = submit_change(&github, &github, reference, by, &config)
+    let forge = Forge::of(&config);
+    let head = submit_change(forge.changes(), forge.records(), reference, by, &config)
         .map_err(|error| error.to_string())?;
     Ok(format!("recorded {by} as the author at {head}\n"))
 }

@@ -16,6 +16,7 @@ pub struct Config {
     pub checks: Vec<CheckCommand>,
     pub prefix: String,
     pub writers: Vec<String>,
+    pub forge: Option<String>,
 }
 
 impl Default for Config {
@@ -27,6 +28,7 @@ impl Default for Config {
             checks: Vec::new(),
             prefix: PREFIX.to_owned(),
             writers: Vec::new(),
+            forge: None,
         }
     }
 }
@@ -45,6 +47,7 @@ pub enum ConfigError {
     InvalidOption { rule: String, option: String },
     InvalidCheck(String),
     InvalidPrefix(String),
+    InvalidForge,
     InvalidDeclaredRule { rule: String, problem: String },
 }
 
@@ -66,6 +69,7 @@ impl fmt::Display for ConfigError {
             Self::InvalidDeclaredRule { rule, problem } => {
                 write!(formatter, "[rule.\"{rule}\"] {problem}")
             }
+            Self::InvalidForge => formatter.write_str("[forge] needs a command to run"),
             Self::InvalidPrefix(prefix) => write!(
                 formatter,
                 "[records] gives the prefix {prefix}, which is not lowercase words joined by hyphens"
@@ -119,6 +123,12 @@ struct RawRule {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RawForge {
+    command: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawRecords {
     prefix: Option<String>,
     #[serde(default)]
@@ -137,6 +147,7 @@ struct File {
     #[serde(default)]
     checks: BTreeMap<String, RawCheck>,
     records: Option<RawRecords>,
+    forge: Option<RawForge>,
 }
 
 pub fn parse(text: &str) -> Result<Config, ConfigError> {
@@ -196,6 +207,13 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
     if !is_name(&prefix) {
         return Err(ConfigError::InvalidPrefix(prefix));
     }
+    let forge = file.forge.map(|forge| forge.command);
+    if forge
+        .as_deref()
+        .is_some_and(|command| command.trim().is_empty())
+    {
+        return Err(ConfigError::InvalidForge);
+    }
     Ok(Config {
         extends: file.extends,
         levels,
@@ -203,6 +221,7 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
         checks,
         prefix,
         writers,
+        forge,
     })
 }
 
@@ -425,6 +444,21 @@ mod tests {
         let config = parse("[records]\nwriters = [\"our-bot\"]\n").unwrap();
         assert_eq!(config.writers, ["our-bot"]);
         assert_eq!(config.prefix, "mergelint");
+    }
+
+    #[test]
+    fn the_file_may_name_a_command_to_be_the_forge() {
+        assert_eq!(parse("").unwrap().forge, None);
+        let config =
+            parse("[forge]\ncommand = \"mergelint-gitlab --host example.test\"\n").unwrap();
+        assert_eq!(
+            config.forge.as_deref(),
+            Some("mergelint-gitlab --host example.test")
+        );
+        assert_eq!(
+            parse("[forge]\ncommand = \" \"\n").unwrap_err(),
+            ConfigError::InvalidForge
+        );
     }
 
     #[test]

@@ -61,6 +61,7 @@ In Claude Code, as a plugin:
 - [docs/architecture.md](docs/architecture.md): the crates, what may depend on what, how plugins and adapters fit
 - [docs/record-format.md](docs/record-format.md): the lines that record a check or a verdict
 - [docs/commands.md](docs/commands.md): the commands
+- [docs/forge-command.md](docs/forge-command.md): supporting a forge other than GitHub with a command of your own
 - [AGENTS.md](AGENTS.md): how to work in this repository
 
 ## Build

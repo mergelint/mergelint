@@ -316,6 +316,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
+name = "mergelint-adapter-command"
+version = "0.0.0"
+dependencies = [
+ "mergelint-model",
+ "mergelint-ports",
+ "serde_json",
+]
+
+[[package]]
 name = "mergelint-adapter-github"
 version = "0.0.0"
 dependencies = [
@@ -346,6 +355,7 @@ dependencies = [
 name = "mergelint-cli"
 version = "0.0.0"
 dependencies = [
+ "mergelint-adapter-command",
  "mergelint-adapter-github",
  "mergelint-adapter-local",
  "mergelint-config",
@@ -353,6 +363,7 @@ dependencies = [
  "mergelint-model",
  "mergelint-plugin-mergelint",
  "mergelint-plugin-pstack",
+ "mergelint-ports",
  "mergelint-runtime",
 ]
 

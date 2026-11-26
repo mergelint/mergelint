@@ -1,0 +1,173 @@
+#![cfg(unix)]
+
+use mergelint_adapter_command::CommandForge;
+use mergelint_model::{Actor, Outcome, RecordKind, Verdict};
+use mergelint_ports::{ChangeSource, MergedSource, RecordWriter};
+use serde_json::{Value, json};
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+
+fn folder(name: &str) -> PathBuf {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+fn script(name: &str, body: &str) -> String {
+    let program = folder(name).join("forge");
+    fs::write(&program, format!("#!/bin/sh\n{body}\n")).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    program.to_string_lossy().into_owned()
+}
+
+fn printing(name: &str, reply: &Value) -> String {
+    let folder = folder(name);
+    fs::write(folder.join("reply.json"), reply.to_string()).unwrap();
+    script(
+        name,
+        &format!(
+            "printf '%s\\n' \"$@\" > '{}'\n/bin/cat '{}'",
+            folder.join("asked").display(),
+            folder.join("reply.json").display()
+        ),
+    )
+}
+
+fn pull(comments: Value) -> Value {
+    json!({
+        "head": "b".repeat(40),
+        "opened_by": { "name": "octo", "agent": false },
+        "title": "fix(list): stop the flicker",
+        "body": "## Why\nIt flickered.\n",
+        "paths": ["src/list.rs"],
+        "ci": [
+            { "name": "build", "outcome": "passed" },
+            { "name": "test", "outcome": "pending" },
+            { "name": "lint", "outcome": "exploded" }
+        ],
+        "comments": comments
+    })
+}
+
+fn forge(command: &str) -> CommandForge {
+    CommandForge::new(command, "mergelint", &["our-bot".to_owned()])
+}
+
+#[test]
+fn the_command_is_asked_for_a_change_and_its_json_becomes_one() {
+    let sha = "b".repeat(40);
+    let pass = format!("mergelint-verdict sha={sha} verdict=PASS");
+    let command = printing(
+        "reads",
+        &pull(json!([
+            { "writer": "hubot", "may_record": true, "text": pass },
+            { "writer": "passerby", "may_record": false, "text": pass },
+            { "writer": "our-bot", "may_record": false, "text": format!("mergelint-checks sha={sha} result=pass") },
+            { "writer": "silent", "text": pass }
+        ])),
+    );
+    let change = forge(&command).change("42").unwrap();
+    assert_eq!(change.head.as_str(), sha);
+    assert_eq!(change.author, Actor::Person("octo".to_owned()));
+    assert_eq!(change.paths, ["src/list.rs"]);
+    let outcomes: Vec<Outcome> = change.ci.iter().map(|check| check.outcome).collect();
+    assert_eq!(
+        outcomes,
+        [Outcome::Passed, Outcome::Pending, Outcome::Failed]
+    );
+    let kinds: Vec<&RecordKind> = change.records.iter().map(|record| &record.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            &RecordKind::Verdict(Verdict::Pass),
+            &RecordKind::Checks { passed: true }
+        ]
+    );
+    assert_eq!(change.rejected.len(), 2);
+    assert_eq!(
+        fs::read_to_string(folder("reads").join("asked")).unwrap(),
+        "change\n42\n"
+    );
+}
+
+#[test]
+fn a_command_with_arguments_of_its_own_gets_ours_after_them() {
+    let command = printing("arguments", &pull(json!([])));
+    forge(&format!("{command} --host example.test"))
+        .change("42")
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(folder("arguments").join("asked")).unwrap(),
+        "--host\nexample.test\nchange\n42\n"
+    );
+}
+
+#[test]
+fn merged_changes_are_listed_and_one_the_command_could_not_read_is_kept() {
+    let command = printing(
+        "merged",
+        &json!([
+            { "reference": "!9", "change": pull(json!([])) },
+            { "reference": "!8", "error": "too large to read" }
+        ]),
+    );
+    let merged = forge(&command).merged(2).unwrap();
+    assert_eq!(merged[0].reference, "!9");
+    assert_eq!(merged[0].title, "fix(list): stop the flicker");
+    assert!(merged[0].change.is_ok());
+    assert_eq!(merged[1].reference, "!8");
+    assert_eq!(
+        merged[1].change.as_ref().unwrap_err().0,
+        "too large to read"
+    );
+    assert_eq!(
+        fs::read_to_string(folder("merged").join("asked")).unwrap(),
+        "merged\n2\n"
+    );
+}
+
+#[test]
+fn a_record_is_handed_to_the_command_on_its_input() {
+    let folder = folder("records");
+    let command = script(
+        "records",
+        &format!(
+            "printf '%s\\n' \"$@\" > '{}'\n/bin/cat > '{}'",
+            folder.join("asked").display(),
+            folder.join("given").display()
+        ),
+    );
+    forge(&command)
+        .write("42", "mergelint-checks sha=abc result=fail\n\nFailed: test")
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(folder.join("asked")).unwrap(),
+        "record\n42\n"
+    );
+    assert_eq!(
+        fs::read_to_string(folder.join("given")).unwrap(),
+        "mergelint-checks sha=abc result=fail\n\nFailed: test"
+    );
+}
+
+#[test]
+fn what_the_command_says_when_it_fails_is_passed_on() {
+    let command = script("fails", "echo 'no such merge request' >&2\nexit 4");
+    let error = forge(&command).change("42").unwrap_err();
+    assert_eq!(
+        error.0,
+        format!("the forge command ({command} change 42) failed: no such merge request")
+    );
+}
+
+#[test]
+fn a_reply_that_leaves_something_out_is_an_error_that_names_it() {
+    for field in ["head", "title", "body", "paths", "ci", "comments"] {
+        let mut partial = pull(json!([]));
+        partial.as_object_mut().unwrap().remove(field);
+        let command = printing(&format!("without-{field}"), &partial);
+        let error = forge(&command).change("42").unwrap_err();
+        assert_eq!(error.0, format!("the forge command gave no {field}"));
+    }
+}

@@ -118,6 +118,7 @@ An adapter implements one port for one outside system.
 
 | Path | Port | Reaches |
 | --- | --- | --- |
+| `adapters/command` | `ChangeSource`, `MergedSource`, `RecordWriter` | whatever forge an executable named in `mergelint.toml` speaks for, over JSON; see [forge-command.md](forge-command.md) |
 | `adapters/github` | `ChangeSource`, `MergedSource`, `RecordWriter` | a pull request, its comments and CI results, and writing a comment, through the GitHub CLI |
 | `adapters/local` | `Checkout`, `Runner`, `PassCache` | this machine: the commit checked out, whether it is clean and the tree of its files, through git; a command, through `sh`; passes remembered under `.git/mergelint/` |
 | `adapters/jev` | `Oracle` | TypeSafe's Jev over HTTP: one question as one Noul, the probability of yes back |
@@ -130,6 +131,10 @@ passed), `PassCache` (which checks passed on which tree) and `Oracle`
 (the likelihood that a question's answer is yes). Ports are added when
 a command needs them, and each new outside system is one more folder under
 `adapters/`.
+
+A forge can also be added from outside this repository, without building
+mergelint: `[forge] command` names an executable and `adapters/command` talks
+to it. Adapters for the forges most teams use live here.
 
 ## Configuration
 
@@ -155,6 +160,8 @@ run = "pnpm vitest run"
   when left out.
 - `[records] writers`: accounts whose records count besides those that can
   write to the repository.
+- `[forge] command`: an executable that reads changes and writes records in
+  place of the GitHub CLI.
 
 Unknown keys are refused. This file is the one place that says which rules are
 in force.

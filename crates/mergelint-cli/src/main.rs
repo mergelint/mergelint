@@ -1,6 +1,7 @@
 mod audit;
 mod can_merge;
 mod check;
+mod forge;
 mod plugins;
 mod record;
 

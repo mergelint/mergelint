@@ -19,13 +19,3 @@ record at the head covers it.
 
 It checks length and the order and names of headings. Whether every heading is
 required is not settled.
-
-## How someone outside adds a forge
-
-An adapter is compiled into the binary, so GitLab support today means a folder
-under `adapters/` in this repository.
-
-Leaning towards a command as well: `mergelint.toml` names an executable,
-mergelint asks it for a change and reads JSON in the shape of the model's
-`Pull`, and asks it to write a record. Any language, no build of mergelint.
-Adapters for the forges most teams use stay in this repository.

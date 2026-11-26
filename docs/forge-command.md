@@ -1,0 +1,80 @@
+# A forge as a command
+
+mergelint reads pull requests and writes records through the GitHub CLI unless
+`mergelint.toml` names a command to do it instead:
+
+```toml
+[forge]
+command = "mergelint-gitlab --host gitlab.example.com"
+```
+
+The command can be written in any language. It is how GitLab, Gerrit, an
+in-house review tool or a different way of reaching GitHub is supported without
+building mergelint.
+
+mergelint runs the command through `sh`, with the words below added after its
+own arguments, in the directory mergelint was run in. A reply goes to standard
+output as JSON. Exit `0` means done. Any other exit code is a failure, and what
+the command wrote to standard error is shown to the user as the reason.
+
+## `change <reference>`
+
+Print the change the reference names. The reference is whatever the user typed;
+its meaning is the command's to decide.
+
+```json
+{
+  "head": "4f0c2a1e9b7d3c5a6e8f0b1d2c3a4e5f6a7b8c9d",
+  "opened_by": { "name": "octo", "agent": false },
+  "title": "fix(list): stop the flicker",
+  "body": "## Why\nIt flickered.\n",
+  "paths": ["src/list.rs"],
+  "ci": [{ "name": "build", "outcome": "passed" }],
+  "comments": [
+    { "writer": "hubot", "may_record": true, "text": "mergelint-verdict sha=4f0c... verdict=PASS" }
+  ]
+}
+```
+
+| Field | Is |
+| --- | --- |
+| `head` | the full hash of the change's newest commit |
+| `opened_by` | the account that opened the change; `agent` is true for a bot or an app |
+| `title`, `body` | the change's title and description |
+| `paths` | every path the change touches, from the root of the repository |
+| `ci` | every CI result the forge has for `head`; `outcome` is `passed`, `failed` or `pending` |
+| `comments` | every comment on the change, oldest first, with its full text |
+
+Every field is required. Use an empty list, not a missing one. An outcome that
+is not one of the three counts as failed.
+
+Two of these carry weight:
+
+- **`may_record`** says whether records in this comment count. Set it to true
+  only when the forge itself says the writer can write to the repository. It is
+  the one thing that stops a passer-by from recording a verdict; a command that
+  sets it to true for everyone removes that. Accounts under
+  `[records] writers` count whatever the command says.
+- **`paths`** must be complete. When the forge gives only part of them, fail
+  instead of printing a partial list: a rule limited to some paths would be
+  skipped without anyone knowing.
+
+## `merged <limit>`
+
+Print the changes merged last, newest first, at most `limit` of them.
+
+```json
+[
+  { "reference": "!42", "change": { "head": "...", "...": "..." } },
+  { "reference": "!41", "error": "too large to read" }
+]
+```
+
+`change` has the shape above. An entry the command could not read whole carries
+`error` instead and is reported as not judged.
+
+## `record <reference>`
+
+Write a comment on the change. The text of the comment arrives on standard
+input; its first line is the record. Write it as it is, as an account that
+`change` will report with `may_record` true. Print nothing.

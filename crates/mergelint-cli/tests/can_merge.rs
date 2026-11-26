@@ -277,3 +277,38 @@ fn next_answers_for_the_role_that_asks() {
         )
     );
 }
+
+#[test]
+fn a_repository_can_name_its_own_command_as_the_forge() {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("own-forge");
+    fs::create_dir_all(&folder).unwrap();
+    let head = "b".repeat(40);
+    let reply = format!(
+        "{{\"head\":\"{head}\",\"opened_by\":{{\"name\":\"octo\",\"agent\":false}},\"title\":\"t\",\"body\":\"b\",\"paths\":[],\"ci\":[],\"comments\":[{{\"writer\":\"hubot\",\"may_record\":true,\"text\":\"mergelint-checks sha={head} result=pass\"}}]}}"
+    );
+    fs::write(folder.join("reply.json"), reply).unwrap();
+    let program = folder.join("our-forge");
+    let script = format!(
+        "#!/bin/sh\n/bin/cat '{}'\n",
+        folder.join("reply.json").display()
+    );
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    let config = format!(
+        "extends = [\"mergelint/recommended\"]\n\n[forge]\ncommand = \"{}\"\n",
+        program.display()
+    );
+    fs::write(folder.join("mergelint.toml"), config).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_mergelint"))
+        .args(["next", "!42"])
+        .current_dir(&folder)
+        .env("PATH", "/bin:/usr/bin")
+        .output()
+        .unwrap();
+    assert_eq!(
+        text(output.stdout),
+        format!(
+            "verifier: verify the head, then record it with `mergelint verdict !42 <verdict>` (no verdict was recorded at head {head})\n"
+        )
+    );
+}

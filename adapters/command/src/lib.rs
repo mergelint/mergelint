@@ -1,0 +1,157 @@
+use mergelint_model::{Actor, Change, CiCheck, Comment, Outcome, Pull, Sha};
+use mergelint_ports::{ChangeSource, Merged, MergedSource, RecordWriter, SourceError};
+use serde_json::Value;
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandForge {
+    command: String,
+    prefix: String,
+    writers: Vec<String>,
+}
+
+impl CommandForge {
+    pub fn new(command: &str, prefix: &str, writers: &[String]) -> Self {
+        Self {
+            command: command.to_owned(),
+            prefix: prefix.to_owned(),
+            writers: writers.to_vec(),
+        }
+    }
+
+    fn run(&self, arguments: &[&str], input: Option<&str>) -> Result<Vec<u8>, SourceError> {
+        let asked = arguments.join(" ");
+        let failed = |detail: String| {
+            SourceError(format!(
+                "the forge command ({} {asked}) {detail}",
+                self.command
+            ))
+        };
+        let mut child = Command::new("sh")
+            .arg("-c")
+            .arg(format!("{} \"$@\"", self.command))
+            .arg("mergelint")
+            .args(arguments)
+            .stdin(if input.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| failed(format!("did not start: {error}")))?;
+        if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+            stdin
+                .write_all(input.as_bytes())
+                .map_err(|error| failed(format!("did not take its input: {error}")))?;
+        }
+        let output = child
+            .wait_with_output()
+            .map_err(|error| failed(format!("did not finish: {error}")))?;
+        if output.status.success() {
+            Ok(output.stdout)
+        } else {
+            Err(failed(format!(
+                "failed: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            )))
+        }
+    }
+
+    fn read(&self, pull: &Value) -> Result<Change, SourceError> {
+        let missing = |field: &str| SourceError(format!("the forge command gave no {field}"));
+        let text = |value: &Value, field: &str| {
+            value[field]
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| missing(field))
+        };
+        let list = |field: &str| pull[field].as_array().ok_or_else(|| missing(field));
+        let head = Sha::parse(&text(pull, "head")?)
+            .map_err(|invalid| SourceError(format!("the head is {invalid}")))?;
+        let opener = text(&pull["opened_by"], "name")?;
+        let opened_by = if pull["opened_by"]["agent"].as_bool() == Some(true) {
+            Actor::Agent(opener)
+        } else {
+            Actor::Person(opener)
+        };
+        let mut paths = Vec::new();
+        for path in list("paths")? {
+            paths.push(path.as_str().ok_or_else(|| missing("path"))?.to_owned());
+        }
+        let mut ci = Vec::new();
+        for check in list("ci")? {
+            let outcome = match check["outcome"].as_str() {
+                Some("passed") => Outcome::Passed,
+                Some("pending") => Outcome::Pending,
+                _ => Outcome::Failed,
+            };
+            ci.push(CiCheck {
+                name: text(check, "name")?,
+                outcome,
+            });
+        }
+        let mut comments = Vec::new();
+        for comment in list("comments")? {
+            let writer = text(comment, "writer")?;
+            comments.push(Comment {
+                may_record: comment["may_record"].as_bool() == Some(true)
+                    || self.writers.contains(&writer),
+                writer: Actor::Person(writer),
+                text: text(comment, "text")?,
+            });
+        }
+        let pull = Pull {
+            head,
+            opened_by,
+            title: text(pull, "title")?,
+            body: text(pull, "body")?,
+            paths,
+            ci,
+            comments,
+        };
+        Ok(Change::assemble(pull, &self.prefix))
+    }
+}
+
+fn json(printed: &[u8]) -> Result<Value, SourceError> {
+    serde_json::from_slice(printed)
+        .map_err(|error| SourceError(format!("the forge command printed no JSON: {error}")))
+}
+
+impl ChangeSource for CommandForge {
+    fn change(&self, reference: &str) -> Result<Change, SourceError> {
+        self.read(&json(&self.run(&["change", reference], None)?)?)
+    }
+}
+
+impl MergedSource for CommandForge {
+    fn merged(&self, limit: usize) -> Result<Vec<Merged>, SourceError> {
+        let listed = json(&self.run(&["merged", &limit.to_string()], None)?)?;
+        let pulls = listed
+            .as_array()
+            .ok_or_else(|| SourceError("the forge command gave no list".to_owned()))?;
+        Ok(pulls
+            .iter()
+            .map(|entry| Merged {
+                reference: entry["reference"].as_str().unwrap_or_default().to_owned(),
+                title: entry["change"]["title"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
+                change: match entry["error"].as_str() {
+                    Some(problem) => Err(SourceError(problem.to_owned())),
+                    None => self.read(&entry["change"]),
+                },
+            })
+            .collect())
+    }
+}
+
+impl RecordWriter for CommandForge {
+    fn write(&self, reference: &str, comment: &str) -> Result<(), SourceError> {
+        self.run(&["record", reference], Some(comment)).map(|_| ())
+    }
+}
