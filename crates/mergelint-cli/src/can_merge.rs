@@ -12,7 +12,7 @@ pub fn judge(reference: &str) -> Result<Report, String> {
         .map_err(|error| format!("{FILE} could not be read in this directory: {error}"))?;
     let config = mergelint_config::parse(&text).map_err(|error| format!("{FILE}: {error}"))?;
     let registry = plugins::registry().map_err(|error| error.to_string())?;
-    let github = Github::new("gh", &config.prefix);
+    let github = Github::new("gh", &config.prefix, &config.writers);
     let outside = Outside {
         changes: &github,
         oracle: None,

@@ -17,7 +17,10 @@ fn judged(name: &str, config: Option<&str>, comments: &[(&str, String)]) -> Outp
     let comments: Vec<String> = comments
         .iter()
         .map(|(writer, body)| {
-            format!("{{\"author\":{{\"login\":\"{writer}\"}},\"body\":\"{body}\"}}")
+            let association = if *writer == "passerby" { "NONE" } else { "MEMBER" };
+            format!(
+                "{{\"author\":{{\"login\":\"{writer}\"}},\"authorAssociation\":\"{association}\",\"body\":\"{body}\"}}"
+            )
         })
         .collect();
     let pull = format!(
@@ -80,6 +83,25 @@ fn the_authors_own_verdict_does_not_let_a_change_merge() {
         text(output.stdout),
         "error  pstack/author-not-verifier  the change's author recorded a verdict on its own head\ncannot merge\n"
     );
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn a_verdict_from_someone_who_cannot_write_to_the_repository_does_not_count() {
+    let comments = [("passerby", format!("{} by=verifier", verdict("PASS")))];
+    let output = judged("outsider", Some(CONFIG), &comments);
+    let shown = text(output.stdout);
+    assert!(
+        shown.contains("error  mergelint/verdict-covers-head  no verdict was recorded at head"),
+        "{shown}"
+    );
+    assert!(
+        shown.contains(
+            "warn   mergelint/records-hold-together  passerby may not write records here"
+        ),
+        "{shown}"
+    );
+    assert!(shown.ends_with("\ncannot merge\n"), "{shown}");
     assert_eq!(output.status.code(), Some(1));
 }
 

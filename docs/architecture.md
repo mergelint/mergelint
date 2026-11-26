@@ -133,6 +133,8 @@ run = "pnpm vitest run"
 - `[checks.<name>]`: a command that checks the repository. Read, not run yet.
 - `[records] prefix`: the first word of this repository's records, `mergelint`
   when left out.
+- `[records] writers`: accounts whose records count besides those that can
+  write to the repository.
 
 Unknown keys are refused. This file is the one place that says which rules are
 in force.

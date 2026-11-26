@@ -49,12 +49,12 @@ fn a_pull_request_becomes_a_change_with_the_records_in_its_comments() {
     let program = printing(
         "reads",
         &pull(json!([
-            { "author": { "login": "octo" }, "body": "Ready." },
-            { "author": { "login": "octo" }, "body": format!("mergelint-submit sha={sha} by=worker") },
-            { "author": { "login": "hubot" }, "body": format!("mergelint-verdict sha={sha} verdict=PASS\n\nWatched it.") }
+            { "author": { "login": "octo" }, "authorAssociation": "MEMBER", "body": "Ready." },
+            { "author": { "login": "octo" }, "authorAssociation": "MEMBER", "body": format!("mergelint-submit sha={sha} by=worker") },
+            { "author": { "login": "hubot" }, "authorAssociation": "MEMBER", "body": format!("mergelint-verdict sha={sha} verdict=PASS\n\nWatched it.") }
         ])),
     );
-    let change = Github::new(&program, "mergelint").change("7").unwrap();
+    let change = Github::new(&program, "mergelint", &[]).change("7").unwrap();
     assert_eq!(change.head.as_str(), sha);
     assert_eq!(change.author, Actor::Agent("worker".to_owned()));
     assert_eq!(change.title, "fix(list): stop the flicker");
@@ -70,11 +70,37 @@ fn a_pull_request_becomes_a_change_with_the_records_in_its_comments() {
 }
 
 #[test]
+fn only_those_who_can_write_to_the_repository_or_are_named_may_record() {
+    let sha = "b".repeat(40);
+    let pass = format!("mergelint-verdict sha={sha} verdict=PASS");
+    let comment = |login: &str, association: Value| json!({ "author": { "login": login }, "authorAssociation": association, "body": pass });
+    let comments = json!([
+        comment("owner", json!("OWNER")),
+        comment("member", json!("MEMBER")),
+        comment("collaborator", json!("COLLABORATOR")),
+        comment("contributor", json!("CONTRIBUTOR")),
+        comment("passerby", json!("NONE")),
+        comment("unknown", Value::Null),
+        comment("our-bot", json!("NONE"))
+    ]);
+    let program = printing("writers", &pull(comments));
+    let github = Github::new(&program, "mergelint", &["our-bot".to_owned()]);
+    let change = github.change("7").unwrap();
+    let recorded: Vec<String> = change
+        .records
+        .iter()
+        .map(|record| record.by.to_string())
+        .collect();
+    assert_eq!(recorded, ["owner", "member", "collaborator", "our-bot"]);
+    assert_eq!(change.rejected.len(), 3);
+}
+
+#[test]
 fn a_bot_that_opened_the_pull_request_is_an_agent() {
     let mut opened_by_bot = pull(json!([]));
     opened_by_bot["author"] = json!({ "login": "app/worker", "is_bot": true });
     let program = printing("bot", &opened_by_bot);
-    let change = Github::new(&program, "mergelint").change("7").unwrap();
+    let change = Github::new(&program, "mergelint", &[]).change("7").unwrap();
     assert_eq!(change.author, Actor::Agent("app/worker".to_owned()));
 }
 
@@ -82,11 +108,11 @@ fn a_bot_that_opened_the_pull_request_is_an_agent() {
 fn records_with_another_prefix_are_not_this_repositorys() {
     let sha = "b".repeat(40);
     let comments = json!([
-        { "author": { "login": "hubot" }, "body": format!("mergelint-verdict sha={sha} verdict=PASS") },
-        { "author": { "login": "hubot" }, "body": format!("acme-verdict sha={sha} verdict=FAIL") }
+        { "author": { "login": "hubot" }, "authorAssociation": "MEMBER", "body": format!("mergelint-verdict sha={sha} verdict=PASS") },
+        { "author": { "login": "hubot" }, "authorAssociation": "MEMBER", "body": format!("acme-verdict sha={sha} verdict=FAIL") }
     ]);
     let program = printing("prefix", &pull(comments));
-    let change = Github::new(&program, "acme").change("7").unwrap();
+    let change = Github::new(&program, "acme", &[]).change("7").unwrap();
     assert_eq!(change.records.len(), 1);
     assert_eq!(change.records[0].kind, RecordKind::Verdict(Verdict::Fail));
 }
@@ -94,7 +120,9 @@ fn records_with_another_prefix_are_not_this_repositorys() {
 #[test]
 fn what_the_cli_says_when_it_fails_is_passed_on() {
     let program = stand_in("fails", "echo 'no pull requests found' >&2\nexit 1");
-    let error = Github::new(&program, "mergelint").change("7").unwrap_err();
+    let error = Github::new(&program, "mergelint", &[])
+        .change("7")
+        .unwrap_err();
     assert_eq!(
         error.0,
         "the pull request 7 could not be read: no pull requests found"
@@ -103,7 +131,7 @@ fn what_the_cli_says_when_it_fails_is_passed_on() {
 
 #[test]
 fn a_cli_that_is_not_installed_is_named() {
-    let error = Github::new("/nonexistent/gh", "mergelint")
+    let error = Github::new("/nonexistent/gh", "mergelint", &[])
         .change("7")
         .unwrap_err();
     assert!(
@@ -119,6 +147,8 @@ fn a_reply_without_a_head_is_an_error() {
     let mut headless = pull(json!([]));
     headless["headRefOid"] = Value::Null;
     let program = printing("headless", &headless);
-    let error = Github::new(&program, "mergelint").change("7").unwrap_err();
+    let error = Github::new(&program, "mergelint", &[])
+        .change("7")
+        .unwrap_err();
     assert_eq!(error.0, "the GitHub CLI gave no headRefOid");
 }

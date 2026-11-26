@@ -12,6 +12,7 @@ pub struct Config {
     pub levels: Vec<Level>,
     pub checks: Vec<CheckCommand>,
     pub prefix: String,
+    pub writers: Vec<String>,
 }
 
 impl Default for Config {
@@ -21,6 +22,7 @@ impl Default for Config {
             levels: Vec::new(),
             checks: Vec::new(),
             prefix: PREFIX.to_owned(),
+            writers: Vec::new(),
         }
     }
 }
@@ -86,7 +88,9 @@ struct RawCheck {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawRecords {
-    prefix: String,
+    prefix: Option<String>,
+    #[serde(default)]
+    writers: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -143,9 +147,13 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
             run: check.run,
         });
     }
-    let prefix = file
-        .records
-        .map_or_else(|| PREFIX.to_owned(), |records| records.prefix);
+    let (prefix, writers) = match file.records {
+        Some(records) => (
+            records.prefix.unwrap_or_else(|| PREFIX.to_owned()),
+            records.writers,
+        ),
+        None => (PREFIX.to_owned(), Vec::new()),
+    };
     if !is_name(&prefix) {
         return Err(ConfigError::InvalidPrefix(prefix));
     }
@@ -154,6 +162,7 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
         levels,
         checks,
         prefix,
+        writers,
     })
 }
 
@@ -213,6 +222,14 @@ mod tests {
     #[test]
     fn an_empty_file_turns_nothing_on() {
         assert_eq!(parse("").unwrap(), Config::default());
+    }
+
+    #[test]
+    fn the_file_may_name_more_accounts_whose_records_count() {
+        assert!(parse("").unwrap().writers.is_empty());
+        let config = parse("[records]\nwriters = [\"our-bot\"]\n").unwrap();
+        assert_eq!(config.writers, ["our-bot"]);
+        assert_eq!(config.prefix, "mergelint");
     }
 
     #[test]

@@ -35,6 +35,17 @@ A line that starts like a record and does not hold together is not a record.
 It is kept as a rejected line, and `mergelint/records-hold-together` reports it
 with the reason.
 
+## Whose records count
+
+A record counts only when the account that wrote the comment can write to the
+repository: its owner, a member of the organisation that owns it, or a
+collaborator. `[records] writers` in `mergelint.toml` names more accounts, such
+as the app an agent or CI comments through. A record from anyone else is a
+rejected line and is reported.
+
+This is not a rule and cannot be turned off. Anyone may comment on a public
+pull request; only those the repository already trusts may say it was verified.
+
 ## Who a record is by
 
 - With `by=<name>`: the agent of that name.
@@ -44,7 +55,9 @@ The author of a change is the `by` of its newest `submit` record. Without one,
 it is the account that opened the pull request.
 
 Names are declared, not proven. Agents that share one account are told apart
-only by the names they give, and mergelint takes those names as written.
+only by the names they give, and mergelint takes those names as written. The
+account is checked; the name is not. Whoever can write records can claim any
+name.
 
 ## Verdicts
 

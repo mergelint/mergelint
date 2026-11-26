@@ -161,6 +161,21 @@ pub enum Actor {
     Agent(String),
 }
 
+impl fmt::Display for Actor {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Person(name) | Self::Agent(name) => formatter.write_str(name),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Comment {
+    pub writer: Actor,
+    pub may_record: bool,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
     Pass,
@@ -282,14 +297,18 @@ impl Change {
         opened_by: Actor,
         title: String,
         body: String,
-        comments: &[(Actor, String)],
+        comments: &[Comment],
         prefix: &str,
     ) -> Self {
         let mut records = Vec::new();
         let mut rejected = Vec::new();
-        for (writer, text) in comments {
-            let first = text.lines().next().unwrap_or_default().trim_end();
-            match Record::parse(first, prefix, writer) {
+        for comment in comments {
+            let first = comment.text.lines().next().unwrap_or_default().trim_end();
+            match Record::parse(first, prefix, &comment.writer) {
+                Some(_) if !comment.may_record => rejected.push(format!(
+                    "{} may not write records here, so this one does not count: \"{first}\"",
+                    comment.writer
+                )),
                 Some(Ok(record)) => records.push(record),
                 Some(Err(invalid)) => rejected.push(invalid.0),
                 None => {}
@@ -516,9 +535,13 @@ mod tests {
     }
 
     fn assembled(comments: &[(&str, String)]) -> Change {
-        let comments: Vec<(Actor, String)> = comments
+        let comments: Vec<Comment> = comments
             .iter()
-            .map(|(writer, text)| (person(writer), text.clone()))
+            .map(|(writer, text)| Comment {
+                writer: person(writer),
+                may_record: *writer != "passerby",
+                text: text.clone(),
+            })
             .collect();
         Change::assemble(
             Sha::parse(&"b".repeat(40)).unwrap(),
@@ -560,6 +583,24 @@ mod tests {
         assert_eq!(change.records[1].by, person("hubot"));
         assert_eq!(change.rejected.len(), 1);
         assert_eq!(change.author, person("octo"));
+    }
+
+    #[test]
+    fn a_record_from_someone_who_may_not_write_records_does_not_count() {
+        let sha = "b".repeat(40);
+        let pass = format!("mergelint-verdict sha={sha} verdict=PASS by=verifier");
+        let change = assembled(&[
+            ("passerby", pass.clone()),
+            ("passerby", format!("mergelint-submit sha={sha} by=someone")),
+            ("passerby", "Nice work!".to_owned()),
+        ]);
+        assert!(change.records.is_empty());
+        assert_eq!(change.author, person("octo"));
+        assert_eq!(change.rejected.len(), 2);
+        assert_eq!(
+            change.rejected[0],
+            format!("passerby may not write records here, so this one does not count: \"{pass}\"")
+        );
     }
 
     #[test]

@@ -1,21 +1,24 @@
-use mergelint_model::{Actor, Change, Sha};
+use mergelint_model::{Actor, Change, Comment, Sha};
 use mergelint_ports::{ChangeSource, SourceError};
 use serde_json::Value;
 use std::process::Command;
 
 const FIELDS: &str = "headRefOid,author,title,body,comments";
+const WRITERS: [&str; 3] = ["OWNER", "MEMBER", "COLLABORATOR"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Github {
     program: String,
     prefix: String,
+    writers: Vec<String>,
 }
 
 impl Github {
-    pub fn new(program: &str, prefix: &str) -> Self {
+    pub fn new(program: &str, prefix: &str, writers: &[String]) -> Self {
         Self {
             program: program.to_owned(),
             prefix: prefix.to_owned(),
+            writers: writers.to_vec(),
         }
     }
 }
@@ -63,7 +66,13 @@ impl ChangeSource for Github {
             let body = comment["body"]
                 .as_str()
                 .ok_or_else(|| missing("comment body"))?;
-            comments.push((Actor::Person(writer.to_owned()), body.to_owned()));
+            let association = comment["authorAssociation"].as_str().unwrap_or_default();
+            comments.push(Comment {
+                writer: Actor::Person(writer.to_owned()),
+                may_record: WRITERS.contains(&association)
+                    || self.writers.iter().any(|allowed| allowed == writer),
+                text: body.to_owned(),
+            });
         }
         Ok(Change::assemble(
             head,
