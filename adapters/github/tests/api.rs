@@ -1,6 +1,6 @@
 use mergelint_adapter_github::{Endpoints, Github, repository_of};
 use mergelint_fakes::github::{
-    Commit, Pull, branch, check_run, comment, commit_files, compared, listed, no_commit,
+    Commit, Pull, branch, branches, check_run, comment, commit_files, compared, listed, no_commit,
 };
 use mergelint_fakes::{Heard, http};
 use mergelint_model::{Actor, Outcome, RecordKind, Verdict};
@@ -153,7 +153,7 @@ fn a_reference_that_names_nothing_is_an_error_that_says_what_it_could_have_been(
     let api = api(&url);
     assert_eq!(
         api.change("fix/flicker").unwrap_err().0,
-        "fix/flicker is not a pull request number, a full commit hash or a URL, and no pull request in acme/widgets has it as its branch"
+        "fix/flicker is not a pull request number, a full commit hash or a URL, and no pull request in acme/widgets was opened from a branch of that name in the repository itself"
     );
     assert_eq!(
         api.change("8").unwrap_err().0,
@@ -691,4 +691,26 @@ fn a_pull_request_says_how_many_commits_it_is_and_what_it_is_based_on() {
         ("c".repeat(40).as_str(), 4)
     );
     heard.join().unwrap();
+}
+
+#[test]
+fn a_branch_names_the_repositorys_own_pull_request_never_one_opened_from_a_fork() {
+    let (url, heard) = http(vec![
+        (
+            "200 OK",
+            branches(&[(30, true), (29, true), (7, false), (3, false)]),
+        ),
+        ("200 OK", Pull::at(&head()).reply()),
+        ("200 OK", branches(&[(30, true)])),
+    ])
+    .unwrap();
+    let api = api(&url);
+    api.change("patch-1").unwrap();
+    let error = api.change("patch-1").unwrap_err().0;
+    assert!(
+        error.contains("was opened from a branch of that name in the repository itself"),
+        "{error}"
+    );
+    let heard = heard.join().unwrap();
+    assert_eq!(sent(&heard[1])["variables"]["number"], 7);
 }

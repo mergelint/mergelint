@@ -26,3 +26,15 @@ one of them to qualify or all.
 Once `main` has moved to a commit, the range is gone: the commit is judged
 alone from then on. A record written when it lands, naming the base, would keep
 it.
+
+## How audit sees changes that had no pull request
+
+`audit` lists merged pull requests. Commits that reached the default branch
+without one are invisible to it, and moving a branch forward leaves no mark in
+the history of where one change ended and the next began.
+
+Leaning towards two steps. First, walk the default branch and take each commit
+that carries records as the head of a change, reaching back to the one before
+it or to a merged pull request; commits with no records after them are changes
+that landed unverified. Second, write a record when a change lands that names
+its base, so the boundary is stated and not inferred.

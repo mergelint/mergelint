@@ -26,8 +26,10 @@
 Every command that takes a `<change>` accepts either of:
 
 - **A pull request**: its number (`7` or `#7`), its URL, or the name of its
-  branch. A branch means the pull request opened from it most recently, open
-  or not.
+  branch. A branch means the pull request opened most recently from a branch
+  of that name in the repository itself, open or not. A pull request opened
+  from a fork is never found by its branch: anyone can open one under any
+  name.
 - **A commit**: its full hash, its URL, or `HEAD` for the commit checked out
   here. An abbreviated hash is not accepted. The commit has to be pushed:
   mergelint reads and writes on the forge.
@@ -162,6 +164,10 @@ it was merged with, by the rules in force today.
 One line per pull request, then the totals, then each rule with the number of
 pull requests it would have stopped, most first. It changes nothing and writes
 nothing. The exit code is `0` whatever it finds.
+
+It lists merged pull requests and nothing else. A change that reached the
+default branch without a pull request, pushed to a branch, recorded on its
+commit and then moved to, is not listed and not counted yet.
 
 It answers "what would these rules have caught", which is how to choose rules
 before turning them on. Rules that ask for records stop every pull request

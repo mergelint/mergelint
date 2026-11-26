@@ -13,7 +13,7 @@ const HEAD: &str = "fragment head on Commit { comments(first: 100) { nodes { id 
 const PULL: &str = "fragment pull on PullRequest { number headRefOid baseRefOid title body changedFiles author { login __typename } comments(first: 100, after: $comments) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } files(first: 100, after: $files) { nodes { path } pageInfo { hasNextPage endCursor } } commits(last: 1) { totalCount nodes { commit { ...head } } } }";
 const ONE: &str = "query($owner: String!, $name: String!, $number: Int!, $comments: String, $files: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { ...pull } } }";
 const LIST: &str = "query($owner: String!, $name: String!, $limit: Int!, $after: String, $comments: String, $files: String) { repository(owner: $owner, name: $name) { pullRequests(states: [MERGED], first: $limit, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { ...pull } pageInfo { hasNextPage endCursor } } } }";
-const BRANCH: &str = "query($owner: String!, $name: String!, $branch: String!) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $branch, first: 1, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number } } } }";
+const BRANCH: &str = "query($owner: String!, $name: String!, $branch: String!) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $branch, first: 50, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number isCrossRepository } } } }";
 const MINIMIZE: &str = "mutation($id: ID!) { minimizeComment(input: {subjectId: $id, classifier: OUTDATED}) { minimizedComment { isMinimized } } }";
 const COMMIT: &str = "query($owner: String!, $name: String!, $sha: GitObjectID!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } object(oid: $sha) { ... on Commit { oid messageHeadline messageBody changedFilesIfAvailable author { name user { login __typename } } associatedPullRequests(first: 10) { nodes { number headRefOid isCrossRepository repository { nameWithOwner } } } ...head } } } }";
 
@@ -144,13 +144,19 @@ impl Github {
             BRANCH,
             json!({ "owner": here.owner, "name": here.name, "branch": reference }),
         )?;
-        match data["repository"]["pullRequests"]["nodes"][0]["number"].as_u64() {
+        let own = data["repository"]["pullRequests"]["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|pull| pull["isCrossRepository"].as_bool() == Some(false))
+            .and_then(|pull| pull["number"].as_u64());
+        match own {
             Some(number) => Ok(Place::Pull(here, number)),
             None => {
                 let hashlike =
                     reference.len() >= 7 && reference.bytes().all(|byte| byte.is_ascii_hexdigit());
                 Err(SourceError(format!(
-                    "{reference} is not a pull request number, a full commit hash or a URL, and no pull request in {}/{} has it as its branch{}",
+                    "{reference} is not a pull request number, a full commit hash or a URL, and no pull request in {}/{} was opened from a branch of that name in the repository itself{}",
                     here.owner,
                     here.name,
                     if hashlike {

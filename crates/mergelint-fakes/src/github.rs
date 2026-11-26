@@ -111,9 +111,14 @@ pub fn listed(nodes: Vec<Value>, more: Option<&str>) -> String {
 }
 
 pub fn branch(number: Option<u64>) -> String {
-    let nodes: Vec<Value> = number
-        .into_iter()
-        .map(|number| json!({ "number": number }))
+    let own: Vec<(u64, bool)> = number.into_iter().map(|number| (number, false)).collect();
+    branches(&own)
+}
+
+pub fn branches(pulls: &[(u64, bool)]) -> String {
+    let nodes: Vec<Value> = pulls
+        .iter()
+        .map(|(number, from_a_fork)| json!({ "number": number, "isCrossRepository": from_a_fork }))
         .collect();
     json!({ "data": { "repository": { "pullRequests": { "nodes": nodes } } } }).to_string()
 }
