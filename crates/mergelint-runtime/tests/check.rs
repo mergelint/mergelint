@@ -1,7 +1,7 @@
 use mergelint_config::parse;
 use mergelint_model::{Actor, Change, Sha};
 use mergelint_ports::{ChangeSource, Checkout, LocalError, Ran, RecordWriter, Runner, SourceError};
-use mergelint_runtime::{Bench, CheckError, check};
+use mergelint_runtime::{Bench, CheckError, check, rehearse};
 use std::cell::RefCell;
 
 fn sha(letter: &str) -> Sha {
@@ -175,4 +175,22 @@ fn a_file_that_declares_no_checks_is_an_error_not_a_pass() {
         CheckError::NoChecks
     );
     assert!(forge.written.borrow().is_empty());
+}
+
+#[test]
+fn a_rehearsal_runs_the_checks_on_whatever_is_there_and_records_nothing() {
+    let dirty = machine("a", false);
+    let failed = rehearse(&dirty, &parse(FAILING).unwrap()).unwrap();
+    let names: Vec<&str> = failed.iter().map(|check| check.name.as_str()).collect();
+    assert_eq!(names, ["lint", "types"]);
+    assert_eq!(dirty.ran.borrow().len(), 3);
+    assert!(
+        rehearse(&dirty, &parse(PASSING).unwrap())
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        rehearse(&dirty, &parse("").unwrap()).unwrap_err(),
+        CheckError::NoChecks
+    );
 }

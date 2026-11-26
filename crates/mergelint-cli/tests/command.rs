@@ -43,6 +43,8 @@ fn an_unknown_command_prints_the_usage_and_exits_2() {
         &["rules", "extra"][..],
         &["can-merge"][..],
         &["can-merge", "--web"][..],
+        &["check", "--fix"][..],
+        &["check", "7", "8"][..],
     ] {
         let output = mergelint(arguments);
         assert_eq!(output.status.code(), Some(2));

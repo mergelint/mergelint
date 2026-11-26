@@ -3,7 +3,8 @@
 | Command | Does | State |
 | --- | --- | --- |
 | `mergelint can-merge <pull request>` | judges one pull request by the rules in `mergelint.toml` | built |
-| `mergelint check <pull request>` | runs the checks in `mergelint.toml` on this checkout and records the result | built |
+| `mergelint check` | runs the checks in `mergelint.toml` on this checkout as it is; records nothing | built |
+| `mergelint check <pull request>` | runs them on the pull request's head and records the result | built |
 | `mergelint rules` | lists the rules and presets the installed plugins define | built |
 | `mergelint --version` | prints the version | built |
 | `mergelint audit` | lints changes already merged | planned |
@@ -62,10 +63,20 @@ evidence here that does not rest on what a record's writer says.
 A pull request whose changed files the GitHub CLI lists only in part is not
 judged: a rule limited to some paths could be skipped without anyone knowing.
 
+## `mergelint check`
+
+Run at the root of a checkout, where `mergelint.toml` is. Runs every
+`[checks.<name>]` command on the checkout as it is, uncommitted work included,
+and records nothing. It needs no pull request and no GitHub CLI. This is the
+one to run while working.
+
+The last line is `checks passed; nothing was recorded` or
+`checks failed: <names>; nothing was recorded`.
+
 ## `mergelint check <pull request>`
 
 Run at the root of a checkout of the pull request's head, where
-`mergelint.toml` is.
+`mergelint.toml` is. This is the one to run once the work is pushed.
 
 1. Refuses, running nothing, when the checkout has changes that are not
    committed, including files git does not track yet, or when its commit is
@@ -78,8 +89,8 @@ Run at the root of a checkout of the pull request's head, where
    names of the checks that failed.
 
 Prints nothing for a check that passed. For one that failed, prints its name,
-its command and its output. The last line is `checks passed at <sha>` or
-`checks failed at <sha>: <names>`.
+its command and its output. The last line is `checks passed at <sha>; recorded`
+or `checks failed at <sha>: <names>; recorded`.
 
 The record is written through the GitHub CLI, as the account signed in to it.
 Nothing proves that a `checks` record was written by this command rather than

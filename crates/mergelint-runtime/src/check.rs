@@ -56,6 +56,24 @@ impl fmt::Display for CheckError {
 
 impl Error for CheckError {}
 
+pub fn rehearse(runner: &dyn Runner, config: &Config) -> Result<Vec<Failed>, CheckError> {
+    if config.checks.is_empty() {
+        return Err(CheckError::NoChecks);
+    }
+    let mut failed = Vec::new();
+    for check in &config.checks {
+        let ran = runner.run(&check.run).map_err(CheckError::Local)?;
+        if !ran.passed {
+            failed.push(Failed {
+                name: check.name.clone(),
+                run: check.run.clone(),
+                output: ran.output,
+            });
+        }
+    }
+    Ok(failed)
+}
+
 pub fn check(bench: Bench<'_>, reference: &str, config: &Config) -> Result<Checked, CheckError> {
     if config.checks.is_empty() {
         return Err(CheckError::NoChecks);
@@ -74,17 +92,7 @@ pub fn check(bench: Bench<'_>, reference: &str, config: &Config) -> Result<Check
             checkout,
         });
     }
-    let mut failed = Vec::new();
-    for check in &config.checks {
-        let ran = bench.runner.run(&check.run).map_err(CheckError::Local)?;
-        if !ran.passed {
-            failed.push(Failed {
-                name: check.name.clone(),
-                run: check.run.clone(),
-                output: ran.output,
-            });
-        }
-    }
+    let failed = rehearse(bench.runner, config)?;
     let kind = RecordKind::Checks {
         passed: failed.is_empty(),
     };

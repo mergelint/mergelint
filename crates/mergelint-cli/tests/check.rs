@@ -63,13 +63,17 @@ fn checkout(name: &str, config: &str) -> Checkout {
 
 impl Checkout {
     fn check(&self) -> Output {
+        self.run(&["check", "7"])
+    }
+
+    fn run(&self, arguments: &[&str]) -> Output {
         let path = format!(
             "{}:{}",
             self.tools.display(),
             std::env::var("PATH").unwrap()
         );
         Command::new(env!("CARGO_BIN_EXE_mergelint"))
-            .args(["check", "7"])
+            .args(arguments)
             .current_dir(&self.folder)
             .env("PATH", path)
             .output()
@@ -94,7 +98,7 @@ fn passing_checks_are_recorded_on_the_pull_request_at_the_head() {
     let output = checkout.check();
     assert_eq!(
         text(output.stdout),
-        format!("checks passed at {}\n", checkout.head)
+        format!("checks passed at {}; recorded\n", checkout.head)
     );
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
@@ -118,7 +122,10 @@ fn a_failing_check_shows_its_output_exits_1_and_is_recorded_as_failed() {
     );
     assert!(shown.contains("no-such-file"), "{shown}");
     assert!(
-        shown.ends_with(&format!("checks failed at {}: missing\n", checkout.head)),
+        shown.ends_with(&format!(
+            "checks failed at {}: missing; recorded\n",
+            checkout.head
+        )),
         "{shown}"
     );
     assert_eq!(output.status.code(), Some(1));
@@ -157,5 +164,19 @@ fn a_file_without_checks_is_an_error_and_nothing_is_recorded() {
         "mergelint: mergelint.toml declares no checks; add [checks.<name>] with a command to run\n"
     );
     assert_eq!(output.status.code(), Some(3));
+    assert_eq!(checkout.commented(), None);
+}
+
+#[test]
+fn without_a_pull_request_the_checks_run_on_work_in_progress_and_nothing_is_recorded() {
+    let config = "[checks.scratch]\nrun = \"ls scratch.txt\"\n";
+    let checkout = checkout("check-tries", config);
+    let before = checkout.run(&["check"]);
+    assert_eq!(before.status.code(), Some(1));
+    assert!(text(before.stdout).ends_with("checks failed: scratch; nothing was recorded\n"));
+    fs::write(checkout.folder.join("scratch.txt"), "wip\n").unwrap();
+    let after = checkout.run(&["check"]);
+    assert_eq!(text(after.stdout), "checks passed; nothing was recorded\n");
+    assert_eq!(after.status.code(), Some(0));
     assert_eq!(checkout.commented(), None);
 }
