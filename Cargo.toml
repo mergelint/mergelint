@@ -1,0 +1,38 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "adapters/*", "plugins/*", "xtask"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/mergelint/mergelint"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "deny"
+
+[workspace.lints.clippy]
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+
+[workspace.dependencies]
+mergelint-model = { path = "crates/mergelint-model" }
+mergelint-engine = { path = "crates/mergelint-engine" }
+mergelint-ports = { path = "crates/mergelint-ports" }
+mergelint-config = { path = "crates/mergelint-config" }
+mergelint-runtime = { path = "crates/mergelint-runtime" }
+mergelint-adapter-jev = { path = "adapters/jev" }
+mergelint-plugin-mergelint = { path = "plugins/mergelint" }
+mergelint-plugin-pstack = { path = "plugins/pstack" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+ureq = { version = "3", features = ["json"] }

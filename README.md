@@ -1,0 +1,53 @@
+# mergelint
+
+A linter for changes. A code linter reads the code; mergelint reads how a change
+was verified before it reaches `main`: which checks ran on which commit, who
+gave the verdict, and whether that verdict still covers the head.
+
+Agents do the work. mergelint holds the process: the rules are in one file, they
+are judged by a program, and the same facts always give the same answer.
+
+```toml
+extends = ["pstack/recommended"]
+
+[rules]
+"pstack/pr-body-format" = ["error", { max_lines = 60 }]
+"pstack/description-says-why" = "warn"
+
+[checks.test]
+run = "pnpm vitest run"
+```
+
+Rules come from plugins. `pstack/recommended` brings the conventions of
+[pstack](https://github.com/cursor/plugins/tree/main/pstack); a repository
+loosens, tightens or turns off each rule in its own `mergelint.toml`.
+
+## Status
+
+Early. The core, the plugin model, the configuration reader and the first rules
+exist and are tested; the only command so far is `mergelint rules`. Nothing is
+published. [docs/commands.md](docs/commands.md) says what is built and what is
+planned.
+
+## Read
+
+- [docs/concept.md](docs/concept.md): what mergelint is for, and what it leaves alone
+- [docs/architecture.md](docs/architecture.md): the crates, what may depend on what, how plugins and adapters fit
+- [docs/record-format.md](docs/record-format.md): the lines that record a check or a verdict
+- [docs/commands.md](docs/commands.md): the commands
+- [AGENTS.md](AGENTS.md): how to work in this repository
+
+## Build
+
+```sh
+cargo xtask check
+cargo run -p mergelint-cli -- rules
+```
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
+[MIT license](LICENSE-MIT) at your option. Unless you explicitly state
+otherwise, any contribution intentionally submitted for inclusion in this work
+by you, as defined in the Apache-2.0 license, shall be dual licensed as above,
+without any additional terms or conditions.

@@ -1,0 +1,21 @@
+[package]
+name = "mergelint-cli"
+description = "The mergelint command."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mergelint-engine.workspace = true
+mergelint-plugin-mergelint.workspace = true
+mergelint-plugin-pstack.workspace = true
+
+[[bin]]
+name = "mergelint"
+path = "src/main.rs"

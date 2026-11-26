@@ -1,0 +1,15 @@
+[package]
+name = "mergelint-engine"
+description = "Rules, plugins and their evaluation, as pure computation."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mergelint-model.workspace = true

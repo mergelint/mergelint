@@ -1,0 +1,159 @@
+use mergelint_engine::{Registry, Ruleset, evaluate};
+use mergelint_model::{
+    Actor, Answers, Change, Level, Likelihood, Options, Record, RecordKind, RuleId, Setting,
+    Severity, Sha, Verdict,
+};
+
+fn sha(letter: &str) -> Sha {
+    Sha::parse(&letter.repeat(40)).unwrap()
+}
+
+fn agent(name: &str) -> Actor {
+    Actor::Agent(name.to_owned())
+}
+
+fn pass(by: Actor, at: &str) -> Record {
+    Record {
+        kind: RecordKind::Verdict(Verdict::Pass),
+        sha: sha(at),
+        by,
+    }
+}
+
+fn change(body: &str, records: Vec<Record>) -> Change {
+    Change {
+        head: sha("b"),
+        author: agent("worker"),
+        title: "fix(list): stop the flicker".to_owned(),
+        body: body.to_owned(),
+        records,
+    }
+}
+
+fn registry() -> Registry {
+    Registry::with([
+        mergelint_plugin_mergelint::plugin(),
+        mergelint_plugin_pstack::plugin(),
+    ])
+    .unwrap()
+}
+
+fn only(rule: &str, options: &[(&str, i64)]) -> Ruleset {
+    let level = Level {
+        rule: RuleId::parse(rule).unwrap(),
+        severity: Severity::Error,
+        options: options
+            .iter()
+            .map(|(name, number)| ((*name).to_owned(), Setting::Number(*number)))
+            .collect::<Options>(),
+    };
+    registry().ruleset(&[], &[level]).unwrap()
+}
+
+fn found(ruleset: &Ruleset, change: &Change) -> Vec<String> {
+    evaluate(change, ruleset, &Answers::new())
+        .findings
+        .into_iter()
+        .map(|finding| finding.message)
+        .collect()
+}
+
+#[test]
+fn a_verdict_from_someone_else_is_fine() {
+    let rule = only("pstack/author-not-verifier", &[]);
+    assert!(found(&rule, &change("", vec![pass(agent("verifier"), "b")])).is_empty());
+    let person = Actor::Person("worker".to_owned());
+    assert!(found(&rule, &change("", vec![pass(person, "b")])).is_empty());
+}
+
+#[test]
+fn the_authors_own_verdict_on_head_is_found() {
+    let rule = only("pstack/author-not-verifier", &[]);
+    assert_eq!(
+        found(&rule, &change("", vec![pass(agent("worker"), "b")])).len(),
+        1
+    );
+}
+
+#[test]
+fn the_authors_checks_and_older_verdicts_are_not_verdicts_on_head() {
+    let rule = only("pstack/author-not-verifier", &[]);
+    let checks = Record {
+        kind: RecordKind::ChecksPassed,
+        sha: sha("b"),
+        by: agent("worker"),
+    };
+    let records = vec![checks, pass(agent("worker"), "a")];
+    assert!(found(&rule, &change("", records)).is_empty());
+}
+
+#[test]
+fn a_description_in_pstacks_shape_is_fine_with_headings_left_out() {
+    let rule = only("pstack/pr-body-format", &[]);
+    let full = "## Why\nIt flickered.\n\n## What changed\nOne render.\n\n## Scope\nThe list.\n\n## Tradeoffs\nNone.\n\n## Blast Radius\nSmall.\n\n## Verification\nWatched it.\n";
+    assert!(found(&rule, &change(full, Vec::new())).is_empty());
+    let short = "## Why\nIt flickered.\n\n## Verification\nWatched it.\n";
+    assert!(found(&rule, &change(short, Vec::new())).is_empty());
+}
+
+#[test]
+fn a_heading_out_of_order_or_of_another_name_is_found() {
+    let rule = only("pstack/pr-body-format", &[]);
+    let swapped = "## Verification\nWatched it.\n\n## Why\nIt flickered.\n";
+    assert_eq!(
+        found(&rule, &change(swapped, Vec::new())),
+        [
+            "the heading Why is out of order; the order is Why, What changed, Scope, Tradeoffs, Blast Radius, Verification"
+        ]
+    );
+    let other = "## Why\nIt flickered.\n\n## Summary\nOne render.\n";
+    assert_eq!(
+        found(&rule, &change(other, Vec::new())),
+        [
+            "the heading Summary is not one of Why, What changed, Scope, Tradeoffs, Blast Radius, Verification"
+        ]
+    );
+}
+
+#[test]
+fn the_line_limit_is_40_until_the_repository_sets_its_own() {
+    let long = "line\n".repeat(41);
+    let default = only("pstack/pr-body-format", &[]);
+    assert_eq!(
+        found(&default, &change(&long, Vec::new())),
+        ["the description has 41 lines; the limit is 40"]
+    );
+    assert!(found(&default, &change(&"line\n".repeat(40), Vec::new())).is_empty());
+    let loosened = only("pstack/pr-body-format", &[("max_lines", 60)]);
+    assert!(found(&loosened, &change(&long, Vec::new())).is_empty());
+}
+
+#[test]
+fn the_question_about_the_reason_is_asked_of_the_title_and_the_body() {
+    let rule = only("pstack/description-says-why", &[]);
+    let described = change("## Why\nIt flickered.\n", Vec::new());
+    let questions = rule.questions(&described);
+    assert_eq!(
+        questions[0].state,
+        "fix(list): stop the flicker\n\n## Why\nIt flickered.\n"
+    );
+    let unlikely: Answers = [(
+        RuleId::parse("pstack/description-says-why").unwrap(),
+        Likelihood::from_probability(0.02).unwrap(),
+    )]
+    .into_iter()
+    .collect();
+    assert!(evaluate(&described, &rule, &unlikely).blocked());
+}
+
+#[test]
+fn the_recommended_preset_needs_a_passing_verdict_from_someone_else_and_asks_nothing() {
+    let ruleset = registry()
+        .ruleset(&["pstack/recommended".to_owned()], &[])
+        .unwrap();
+    assert!(ruleset.questions(&change("", Vec::new())).is_empty());
+    let blocked = |records| evaluate(&change("", records), &ruleset, &Answers::new()).blocked();
+    assert!(blocked(vec![pass(agent("worker"), "b")]));
+    assert!(blocked(Vec::new()));
+    assert!(!blocked(vec![pass(agent("verifier"), "b")]));
+}

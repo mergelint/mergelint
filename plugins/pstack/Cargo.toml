@@ -1,0 +1,19 @@
+[package]
+name = "mergelint-plugin-pstack"
+description = "pstack's conventions as rules."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mergelint-model.workspace = true
+mergelint-engine.workspace = true
+
+[dev-dependencies]
+mergelint-plugin-mergelint.workspace = true

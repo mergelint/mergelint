@@ -1,0 +1,15 @@
+[package]
+name = "mergelint-ports"
+description = "The traits through which mergelint reaches the outside."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mergelint-model.workspace = true

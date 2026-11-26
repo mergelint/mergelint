@@ -1,0 +1,18 @@
+[package]
+name = "mergelint-runtime"
+description = "Collects a change, judges it and reports."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mergelint-model.workspace = true
+mergelint-engine.workspace = true
+mergelint-ports.workspace = true
+mergelint-config.workspace = true

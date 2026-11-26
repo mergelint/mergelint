@@ -1,0 +1,146 @@
+# Architecture
+
+## Flow
+
+```text
+collect                 judge                    report
+adapters -> facts  ->   rules over facts   ->    findings
+(ports)    (model)      (engine, plugins)        (runtime, cli)
+```
+
+Everything that touches the outside happens in `collect`. `judge` is pure.
+
+## Crates
+
+| Path | Holds | May depend on | Pure |
+| --- | --- | --- | --- |
+| `crates/mergelint-model` | `Change`, `Record`, `Verdict`, `Finding`, `RuleId`, `Question`, `Likelihood` | nothing | yes |
+| `crates/mergelint-engine` | `Plugin`, `Registry`, `Ruleset`, `evaluate` | model | yes |
+| `crates/mergelint-ports` | `ChangeSource`, `Oracle` | model | yes |
+| `crates/mergelint-config` | `mergelint.toml` into `Config` | model; `serde`, `toml` | yes |
+| `crates/mergelint-runtime` | `judge`: resolve the rules, collect, ask, evaluate | model, engine, ports, config | yes |
+| `crates/mergelint-cli` | the `mergelint` binary | anything | no |
+| `plugins/<name>` | rules and presets | model, engine | yes |
+| `adapters/<name>` | one implementation of a port | model, ports; any outside library | no |
+| `xtask` | repository checks | no workspace crate | no |
+
+Pure means the crate names no `std::fs`, `std::process`, `std::net`, `std::env`,
+`std::thread`, `std::time` or `std::io`, and depends on no library outside its
+row. `cargo xtask rules` checks both, and the dependency column, from
+`cargo metadata` and the sources. The table it enforces is
+`xtask/src/layers.rs`.
+
+Two consequences are the point of the table:
+
+- A plugin cannot do I/O. A rule sees a `Change` and its options and returns
+  messages; there is nothing else in reach.
+- An adapter cannot judge. It cannot see the engine.
+
+Only `mergelint-cli` knows which plugins and adapters exist. It builds the
+`Registry` in `crates/mergelint-cli/src/plugins.rs`.
+
+## Plugins
+
+A plugin is a name, rules and presets:
+
+```rust
+pub fn plugin() -> Plugin {
+    Plugin {
+        name: "pstack",
+        rules: vec![RuleDefinition {
+            name: "author-not-verifier",
+            summary: "No verdict at the change's head comes from the change's author.",
+            options: &[],
+            judgment: Judgment::Facts(author_not_verifier),
+        }],
+        presets: vec![PresetDefinition { name: "recommended", levels: &[/* ... */] }],
+    }
+}
+```
+
+- A rule's id is `<plugin>/<name>`. The registry builds it, so a plugin cannot
+  define a rule outside its own name. Two plugins defining the same id is an
+  error.
+- A rule judges in one of two ways. `Judgment::Facts` is a function from the
+  change and the rule's options to messages. `Judgment::Answer` is a yes/no
+  question about a part of the change; the engine turns the answer into a
+  finding by fixed thresholds (yes at 0.7 or more, no at 0.3 or less, a warning
+  in between, or when no oracle is configured or it gave no answer).
+- A rule declares its options and their kinds. An option a rule does not
+  declare, or of the wrong kind, is refused when the rules are resolved.
+- A preset is a list of rule ids and levels. It may name rules of other plugins.
+- Every rule is off until a preset the repository extends, or the repository's
+  own `[rules]`, gives it a level. The repository's level wins over a preset's.
+
+Plugins in this repository:
+
+| Path | Name | Holds |
+| --- | --- | --- |
+| `plugins/mergelint` | `mergelint` | rules any process needs; `mergelint/recommended` |
+| `plugins/pstack` | `pstack` | pstack's conventions; `pstack/recommended` |
+
+A plugin's tests may use another plugin; its code may not.
+
+## Where a rule comes from
+
+| Source | For | Written as | State |
+| --- | --- | --- | --- |
+| A plugin in this repository | conventions many teams share | Rust, compiled into the binary | built |
+| The repository's `mergelint.toml` | a team's own rules | a condition over facts, or one yes/no question; no code | planned |
+| A command the repository names | what a condition cannot express | any language; the change as JSON on standard input, findings as JSON on standard output | planned |
+
+A rule from any source has an id, a level and findings, and is listed, turned
+off and reported the same way. A rule declared in `mergelint.toml` stays pure.
+A command is trusted like the commands under `[checks]` and is the one kind of
+rule that runs outside the engine. Plugins are not loaded at run time.
+
+What a plugin gives an agent besides rules, such as a skill that teaches the
+commands or playbooks for a process, lives beside its rules in
+`plugins/<name>/skills/`. None exists yet.
+
+## Adapters
+
+An adapter implements one port for one outside system.
+
+| Path | Port | Reaches |
+| --- | --- | --- |
+| `adapters/jev` | `Oracle` | TypeSafe's Jev over HTTP: one question as one Noul, the probability of yes back |
+
+Ports that exist: `ChangeSource` (a change and its records, by reference) and
+`Oracle` (the likelihood that a question's answer is yes). Ports are added when
+a command needs them, and each new outside system is one more folder under
+`adapters/`.
+
+## Configuration
+
+`mergelint.toml`, at the root of the repository that uses mergelint:
+
+```toml
+extends = ["pstack/recommended"]
+
+[rules]
+"pstack/pr-body-format" = ["error", { max_lines = 60 }]
+"pstack/author-not-verifier" = "error"
+"pstack/description-says-why" = "warn"
+
+[checks.test]
+run = "pnpm vitest run"
+```
+
+- `extends`: presets, applied in order.
+- `[rules]`: a level (`off`, `warn`, `error`), or a level and options.
+- `[checks.<name>]`: a command that checks the repository.
+
+Unknown keys are refused. This file is the one place that says which rules are
+in force.
+
+## Repository checks
+
+`cargo xtask check` runs `cargo fmt --check`, clippy with warnings denied,
+clippy again on library and binary code with `unwrap`, `expect` and `panic`
+denied, the tests, then `cargo xtask rules`:
+
+- dependency directions and outside libraries, per the table above
+- purity of the pure crates
+- no comments in Rust other than doc comments and `// SAFETY:`
+- no lint levels set in code

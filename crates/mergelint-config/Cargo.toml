@@ -1,0 +1,17 @@
+[package]
+name = "mergelint-config"
+description = "Reads mergelint.toml into a typed configuration."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mergelint-model.workspace = true
+serde.workspace = true
+toml.workspace = true

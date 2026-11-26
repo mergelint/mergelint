@@ -1,0 +1,16 @@
+[package]
+name = "mergelint-plugin-mergelint"
+description = "The rules mergelint ships with."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mergelint-model.workspace = true
+mergelint-engine.workspace = true

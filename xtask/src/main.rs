@@ -1,0 +1,134 @@
+mod layers;
+mod source;
+
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+
+const USAGE: &str = "Usage: cargo xtask <command>
+
+Commands:
+  rules  Check dependency directions, purity and source rules
+  check  Run formatting, clippy, the tests and the rules
+";
+
+fn main() -> ExitCode {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    match words.as_slice() {
+        ["rules"] => finish(rules(&root)),
+        ["check"] => finish(check(&root)),
+        _ => {
+            say(USAGE);
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn say(text: &str) {
+    let _ = io::stdout().lock().write_all(text.as_bytes());
+}
+
+fn finish(problems: Vec<String>) -> ExitCode {
+    if problems.is_empty() {
+        say("ok\n");
+        return ExitCode::SUCCESS;
+    }
+    for problem in &problems {
+        say(&format!("FAIL {problem}\n"));
+    }
+    ExitCode::from(1)
+}
+
+fn check(root: &Path) -> Vec<String> {
+    let steps: [&[&str]; 4] = [
+        &["fmt", "--all", "--check"],
+        &[
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--locked",
+            "--",
+            "-D",
+            "warnings",
+        ],
+        &[
+            "clippy",
+            "--workspace",
+            "--lib",
+            "--bins",
+            "--locked",
+            "--",
+            "-D",
+            "clippy::unwrap_used",
+            "-D",
+            "clippy::expect_used",
+            "-D",
+            "clippy::panic",
+        ],
+        &["test", "--workspace", "--locked"],
+    ];
+    let mut problems = Vec::new();
+    for step in steps {
+        let passed = Command::new("cargo")
+            .args(step)
+            .current_dir(root)
+            .status()
+            .is_ok_and(|status| status.success());
+        if !passed {
+            problems.push(format!("cargo {}", step.join(" ")));
+        }
+    }
+    problems.extend(rules(root));
+    problems
+}
+
+fn rules(root: &Path) -> Vec<String> {
+    let packages = match layers::packages(root) {
+        Ok(packages) => packages,
+        Err(problem) => return vec![problem],
+    };
+    let mut problems = layers::problems(&packages);
+    for package in &packages {
+        let pure = layers::layer(&package.folder).is_some_and(|layer| layer.pure);
+        for file in rust_files(&root.join(&package.folder)) {
+            let shown = file
+                .strip_prefix(root)
+                .unwrap_or(&file)
+                .display()
+                .to_string();
+            match fs::read_to_string(&file) {
+                Ok(text) => problems.extend(source::problems(&shown, &text, pure)),
+                Err(error) => problems.push(format!("{shown} could not be read: {error}")),
+            }
+        }
+    }
+    problems
+}
+
+fn rust_files(folder: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut waiting = vec![folder.to_path_buf()];
+    while let Some(next) = waiting.pop() {
+        let Ok(entries) = fs::read_dir(&next) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if path.file_name().is_some_and(|name| name != "target") {
+                    waiting.push(path);
+                }
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    found
+}
