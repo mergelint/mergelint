@@ -84,6 +84,9 @@ Ask it instead of working out the state yourself from the pull request.
 3. Record what you found, at the root of that checkout:
    `mergelint verdict <pull request> <verdict> --by <your name>`
 
+   Always give `--by`. A verdict that names nobody, from an account the
+   author also uses, counts as the author's own.
+
    | Verdict | When |
    | --- | --- |
    | `PASS` | you tried it and it holds |
@@ -115,9 +118,10 @@ the merge. It does not mean you may skip a step the user asked for.
 - Run the checks through `mergelint check`, not by calling the test command
   yourself first. Calling it yourself is a second run that nothing remembers.
 - Do not run `mergelint check` in a loop while nothing changes.
-- Use `--fresh` only when something the files do not show has changed: a tool
-  was upgraded, a dependency outside the repository moved, the environment is
-  different.
+- Use `--fresh` in two cases only: something the files do not show has changed
+  (a tool was upgraded, a dependency outside the repository moved, the
+  environment is different), or you are verifying someone else's change and
+  need a run of your own.
 
 ## Do not work around it
 

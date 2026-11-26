@@ -15,11 +15,12 @@ const USAGE: &str = "Usage: mergelint <command>
 Commands:
   audit [--limit <n>]       Judge the last merged pull requests by today's rules
   can-merge <pull request>  Judge a pull request by the rules in mergelint.toml
-  check                     Run the checks in mergelint.toml; record nothing
+  check [--fresh]           Run the checks in mergelint.toml; record nothing.
+                            A check that passed on these exact files is not run
+                            again unless --fresh is given
   check <pull request> [--by <name>]
                             Run them on the pull request's head and record the result;
-                            --by also records who the author is
-                            --fresh runs checks that already passed on these files
+                            --by also records who the author is; --fresh as above
   submit <pull request> --by <name>
                             Record who the author of the pull request is
   verdict <pull request> <verdict> [--by <name>]

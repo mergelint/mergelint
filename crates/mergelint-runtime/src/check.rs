@@ -30,6 +30,7 @@ pub struct Failed {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Tried {
+    pub passed: Vec<String>,
     pub failed: Vec<Failed>,
     pub reused: Vec<String>,
 }
@@ -92,6 +93,7 @@ pub fn rehearse(machine: Machine<'_>, config: &Config, fresh: bool) -> Result<Tr
         }
         let ran = machine.runner.run(&check.run).map_err(CheckError::Local)?;
         if ran.passed {
+            tried.passed.push(check.name.clone());
             if let Some(tree) = &tree {
                 machine.cache.remember(tree, &check.name, &check.run);
             }

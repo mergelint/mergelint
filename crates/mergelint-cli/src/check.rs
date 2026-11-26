@@ -47,6 +47,9 @@ fn shown(tried: &Tried) -> String {
             text.push('\n');
         }
     }
+    if !tried.passed.is_empty() {
+        text.push_str(&format!("ran and passed: {}\n", tried.passed.join(", ")));
+    }
     if !tried.reused.is_empty() {
         text.push_str(&format!(
             "not run again, passed earlier on exactly these files: {} (--fresh runs them)\n",

@@ -52,19 +52,43 @@ pub fn plugin() -> Plugin {
 }
 
 fn author_not_verifier(change: &Change, _: &Options) -> Vec<Found> {
-    let own = change.records.iter().any(|record| {
-        matches!(record.kind, RecordKind::Verdict(_))
-            && record.sha == change.head
-            && record.by == change.author
-    });
-    if own {
-        vec![Found::verifier(
+    let authors_account = change
+        .records
+        .iter()
+        .rev()
+        .find(|record| record.kind == RecordKind::Submitted)
+        .map(|record| &record.account);
+    let at_head = |record: &&mergelint_model::Record| {
+        matches!(record.kind, RecordKind::Verdict(_)) && record.sha == change.head
+    };
+    let action = "someone who did not write the change verifies the head, then records it with `mergelint verdict <pull request> <verdict> --by <name>`";
+    let mut found = Vec::new();
+    if change
+        .records
+        .iter()
+        .filter(at_head)
+        .any(|record| record.by == change.author)
+    {
+        found.push(Found::verifier(
             "the change's author recorded a verdict on its own head".to_owned(),
-            "someone who did not write the change verifies the head, then records it with `mergelint verdict <pull request> <verdict> --by <name>`",
-        )]
-    } else {
-        Vec::new()
+            action,
+        ));
     }
+    if change
+        .records
+        .iter()
+        .filter(at_head)
+        .any(|record| !record.names_who() && Some(&record.account) == authors_account)
+    {
+        found.push(Found::verifier(
+            format!(
+                "a verdict on the head comes from {}, the account the author uses, and does not say who it is by",
+                authors_account.map(ToString::to_string).unwrap_or_default()
+            ),
+            action,
+        ));
+    }
+    found
 }
 
 fn pr_body_format(change: &Change, options: &Options) -> Vec<Found> {

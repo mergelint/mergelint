@@ -12,11 +12,25 @@ fn agent(name: &str) -> Actor {
     Actor::Agent(name.to_owned())
 }
 
+fn shared() -> Actor {
+    Actor::Person("shared".to_owned())
+}
+
 fn pass(by: Actor, at: &str) -> Record {
     Record {
         kind: RecordKind::Verdict(Verdict::Pass),
         sha: sha(at),
         by,
+        account: shared(),
+    }
+}
+
+fn submitted(by: Actor) -> Record {
+    Record {
+        kind: RecordKind::Submitted,
+        sha: sha("b"),
+        by,
+        account: shared(),
     }
 }
 
@@ -79,12 +93,38 @@ fn the_authors_own_verdict_on_head_is_found() {
 }
 
 #[test]
+fn a_verdict_from_the_authors_account_that_names_nobody_is_not_independent() {
+    let rule = only("pstack/author-not-verifier", &[]);
+    let unnamed = vec![submitted(agent("worker")), pass(shared(), "b")];
+    assert_eq!(
+        found(&rule, &change("", unnamed)),
+        [
+            "a verdict on the head comes from shared, the account the author uses, and does not say who it is by"
+        ]
+    );
+    let named = vec![submitted(agent("worker")), pass(agent("verifier"), "b")];
+    assert!(found(&rule, &change("", named)).is_empty());
+    let mut elsewhere = pass(Actor::Person("hubot".to_owned()), "b");
+    elsewhere.account = Actor::Person("hubot".to_owned());
+    assert!(
+        found(
+            &rule,
+            &change("", vec![submitted(agent("worker")), elsewhere])
+        )
+        .is_empty()
+    );
+    let older = vec![submitted(agent("worker")), pass(shared(), "a")];
+    assert!(found(&rule, &change("", older)).is_empty());
+}
+
+#[test]
 fn the_authors_checks_and_older_verdicts_are_not_verdicts_on_head() {
     let rule = only("pstack/author-not-verifier", &[]);
     let checks = Record {
         kind: RecordKind::Checks { passed: true },
         sha: sha("b"),
         by: agent("worker"),
+        account: shared(),
     };
     let records = vec![checks, pass(agent("worker"), "a")];
     assert!(found(&rule, &change("", records)).is_empty());
@@ -160,6 +200,7 @@ fn the_recommended_preset_needs_checks_and_a_verdict_from_someone_else_and_asks_
         kind: RecordKind::Checks { passed: true },
         sha: sha("b"),
         by: agent("worker"),
+        account: shared(),
     };
     assert!(blocked(vec![checks(), pass(agent("worker"), "b")]));
     assert!(blocked(vec![pass(agent("verifier"), "b")]));

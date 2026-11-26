@@ -100,7 +100,10 @@ fn passing_checks_are_recorded_on_the_pull_request_at_the_head() {
     let output = checkout.check();
     assert_eq!(
         text(output.stdout),
-        format!("checks passed at {}; recorded\n", checkout.head)
+        format!(
+            "ran and passed: files\nchecks passed at {}; recorded\n",
+            checkout.head
+        )
     );
     assert_eq!(output.status.code(), Some(0));
     let commented = checkout.commented().unwrap();
@@ -190,7 +193,10 @@ fn without_a_pull_request_the_checks_run_on_work_in_progress_and_nothing_is_reco
     assert!(text(before.stdout).ends_with("checks failed: scratch; nothing was recorded\n"));
     fs::write(checkout.folder.join("scratch.txt"), "wip\n").unwrap();
     let after = checkout.run(&["check"]);
-    assert_eq!(text(after.stdout), "checks passed; nothing was recorded\n");
+    assert_eq!(
+        text(after.stdout),
+        "ran and passed: scratch\nchecks passed; nothing was recorded\n"
+    );
     assert_eq!(after.status.code(), Some(0));
     assert_eq!(checkout.commented(), None);
 }
@@ -209,7 +215,7 @@ fn a_check_that_passed_on_these_files_is_not_run_again_until_they_change() {
     );
     assert_eq!(
         text(checkout.run(&["check"]).stdout),
-        "checks passed; nothing was recorded\n"
+        "ran and passed: slow\nchecks passed; nothing was recorded\n"
     );
     assert_eq!(
         text(checkout.run(&["check"]).stdout),

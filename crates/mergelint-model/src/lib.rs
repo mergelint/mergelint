@@ -269,6 +269,13 @@ pub struct Record {
     pub kind: RecordKind,
     pub sha: Sha,
     pub by: Actor,
+    pub account: Actor,
+}
+
+impl Record {
+    pub fn names_who(&self) -> bool {
+        self.by != self.account
+    }
 }
 
 impl Record {
@@ -332,7 +339,12 @@ impl Record {
             Some(name) => Actor::Agent((*name).to_owned()),
             None => writer.clone(),
         };
-        Ok(Self { kind, sha, by })
+        Ok(Self {
+            kind,
+            sha,
+            by,
+            account: writer.clone(),
+        })
     }
 }
 
@@ -586,6 +598,7 @@ mod tests {
                 kind: RecordKind::Verdict(Verdict::PassWithNotes),
                 sha: Sha::parse(&sha).unwrap(),
                 by: Actor::Agent("verifier".to_owned()),
+                account: person("octo"),
             }))
         );
         let kinds = [

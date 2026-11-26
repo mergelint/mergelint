@@ -108,11 +108,11 @@ fn verdict_covers_head(change: &Change, _: &Options) -> Vec<Found> {
                 change.head,
                 verdict.token()
             ),
-            "verify the head where it can be run, then record it with `mergelint verdict <pull request> <verdict>`",
+            "verify the head where it can be run, then record it with `mergelint verdict <pull request> <verdict> --by <your name>`",
         )],
         None => vec![Found::verifier(
             format!("no verdict was recorded at head {}", change.head),
-            "verify the head, then record it with `mergelint verdict <pull request> <verdict>`",
+            "verify the head, then record it with `mergelint verdict <pull request> <verdict> --by <your name>`",
         )],
     }
 }

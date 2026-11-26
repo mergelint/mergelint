@@ -242,7 +242,7 @@ fn next_names_the_one_thing_to_do_and_who_does_it() {
     assert_eq!(
         next("next-unverified", &[checks()], &[]),
         format!(
-            "verifier: verify the head, then record it with `mergelint verdict 7 <verdict>` (no verdict was recorded at head {head})\n"
+            "verifier: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name>` (no verdict was recorded at head {head})\n"
         )
     );
     assert_eq!(
@@ -266,7 +266,7 @@ fn next_answers_for_the_role_that_asks() {
     );
     assert_eq!(
         next("next-author-waits", &[checks()], &["--as", "author"]),
-        "wait: the verifier acts first: verify the head, then record it with `mergelint verdict 7 <verdict>`\n"
+        "wait: the verifier acts first: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name>`\n"
     );
     assert_eq!(
         next(
@@ -310,7 +310,7 @@ fn a_repository_can_name_its_own_command_as_the_forge() {
     assert_eq!(
         text(output.stdout),
         format!(
-            "verifier: verify the head, then record it with `mergelint verdict !42 <verdict>` (no verdict was recorded at head {head})\n"
+            "verifier: verify the head, then record it with `mergelint verdict !42 <verdict> --by <your name>` (no verdict was recorded at head {head})\n"
         )
     );
 }

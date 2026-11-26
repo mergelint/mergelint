@@ -211,7 +211,7 @@ do next, and who does it.
 
 ```text
 author: run `mergelint check 7` in a clean checkout of the head (no checks were recorded at head 4f0c...)
-verifier: verify the head, then record it with `mergelint verdict 7 <verdict>` (no verdict was recorded at head 4f0c...)
+verifier: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name>` (no verdict was recorded at head 4f0c...)
 wait: the CI check "build" has not finished
 done: can merge
 ```
