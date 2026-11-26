@@ -76,6 +76,8 @@ impl Checkout {
             .args(arguments)
             .current_dir(&self.folder)
             .env("PATH", path)
+            .env_remove("GITHUB_TOKEN")
+            .env_remove("GH_TOKEN")
             .output()
             .unwrap()
     }

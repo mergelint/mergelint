@@ -30,8 +30,9 @@ repository has a `mergelint.toml`. Ask mergelint and repeat what it says.
    run = "<the command that runs the tests>"
    ```
 
-3. Commands that read or write a pull request go through the GitHub CLI. `gh`
-   must be installed and signed in.
+3. Commands that read or write a pull request need a way to reach GitHub:
+   `GITHUB_TOKEN` or `GH_TOKEN` in the environment, or the GitHub CLI `gh`
+   installed and signed in. If a command says neither works, tell the user.
 
 ## Reading the answer
 

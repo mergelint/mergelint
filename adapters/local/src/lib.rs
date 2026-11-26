@@ -37,6 +37,10 @@ impl Local {
         }
     }
 
+    pub fn origin(&self) -> Option<String> {
+        self.git(&["remote", "get-url", "origin"], None).ok()
+    }
+
     fn kept(&self) -> Result<PathBuf, LocalError> {
         let common = self.git(&["rev-parse", "--git-common-dir"], None)?;
         Ok(self.folder.join(common).join("mergelint"))

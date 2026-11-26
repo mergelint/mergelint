@@ -154,7 +154,7 @@ fn a_reply_without_a_head_is_an_error() {
     let error = Github::new(&program, "mergelint", &[])
         .change("7")
         .unwrap_err();
-    assert_eq!(error.0, "the GitHub CLI gave no headRefOid");
+    assert_eq!(error.0, "GitHub gave no headRefOid");
 }
 
 #[test]
@@ -167,7 +167,7 @@ fn a_pull_request_whose_files_are_only_partly_listed_is_an_error() {
         .unwrap_err();
     assert_eq!(
         error.0,
-        "the pull request 7 changes 250 files and the GitHub CLI listed 2; it cannot be judged from part of its files"
+        "the pull request 7 changes 250 files and GitHub listed 2; it cannot be judged from part of its files"
     );
 }
 

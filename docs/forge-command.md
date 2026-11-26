@@ -1,6 +1,6 @@
 # A forge as a command
 
-mergelint reads pull requests and writes records through the GitHub CLI unless
+mergelint reads pull requests and writes records on GitHub unless
 `mergelint.toml` names a command to do it instead:
 
 ```toml

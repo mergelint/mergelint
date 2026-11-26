@@ -120,7 +120,7 @@ An adapter implements one port for one outside system.
 | Path | Port | Reaches |
 | --- | --- | --- |
 | `adapters/command` | `ChangeSource`, `MergedSource`, `RecordWriter` | whatever forge an executable named in `mergelint.toml` speaks for, over JSON; see [forge-command.md](forge-command.md) |
-| `adapters/github` | `ChangeSource`, `MergedSource`, `RecordWriter` | a pull request, its comments and CI results, and writing a comment, through the GitHub CLI |
+| `adapters/github` | `ChangeSource`, `MergedSource`, `RecordWriter` | a pull request, its comments and CI results, the pull requests merged last, and writing a comment: through GitHub's API with a token, or through the GitHub CLI |
 | `adapters/local` | `Checkout`, `Runner`, `PassCache` | this machine: the commit checked out, whether it is clean and the tree of its files, through git; a command, through `sh`; passes remembered under `.git/mergelint/` |
 | `adapters/jev` | `Oracle` | TypeSafe's Jev over HTTP: one question as one Noul, the probability of yes back |
 
@@ -162,7 +162,7 @@ run = "pnpm vitest run"
 - `[records] writers`: accounts whose records count besides those that can
   write to the repository.
 - `[forge] command`: an executable that reads changes and writes records in
-  place of the GitHub CLI.
+  place of GitHub.
 
 Unknown keys are refused. This file is the one place that says which rules are
 in force.

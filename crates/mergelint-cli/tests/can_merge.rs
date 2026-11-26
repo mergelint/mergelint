@@ -49,6 +49,8 @@ fn asked(
         .args(arguments)
         .current_dir(&folder)
         .env("PATH", &tools)
+        .env_remove("GITHUB_TOKEN")
+        .env_remove("GH_TOKEN")
         .output()
         .unwrap()
 }

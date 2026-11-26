@@ -21,6 +21,22 @@
 | `mergelint land` | merges a change that may merge, and writes its receipt | planned |
 | `mergelint dashboard` | the same facts in a terminal UI | planned |
 
+## Reaching the pull requests
+
+Commands that read or write a pull request reach it in the first of these ways
+that applies:
+
+1. The command under `[forge] command` in `mergelint.toml`, when there is one.
+   See [forge-command.md](forge-command.md).
+2. GitHub's API, directly, when `GITHUB_TOKEN` or `GH_TOKEN` is set and the
+   repository is known: from `GITHUB_REPOSITORY`, or from the `origin` remote
+   when it is on github.com. `GITHUB_API_URL` and `GITHUB_GRAPHQL_URL` name
+   another host. This is what runs in GitHub Actions with nothing installed.
+3. The GitHub CLI, `gh`, installed and signed in.
+
+So `gh` is needed only when there is no token. `mergelint check` without a
+pull request, and `mergelint rules`, reach nothing.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -41,7 +57,7 @@ it was merged with, by the rules in force today.
 ```text
 #412  would pass  feat: add search
 #411  stopped by team/migration-needs-plan  fix: widen the id column
-#410  not judged: the pull request #410 changes 900 files and the GitHub CLI listed 100; ...
+#410  not judged: the pull request #410 changes 900 files and GitHub listed 100; ...
 3 merged pull requests judged by today's rules: 1 would be stopped, 1 would pass, 1 could not be judged
    1  team/migration-needs-plan
 ```
@@ -59,8 +75,7 @@ question are not counted.
 ## `mergelint can-merge <pull request>`
 
 Run in a directory that holds `mergelint.toml`. The pull request is a number, a
-URL or a branch, as the GitHub CLI (`gh`) accepts them; `gh` must be installed
-and signed in.
+URL or a branch.
 
 Prints one line per finding, then one last line that is `can merge` or
 `cannot merge`:
@@ -85,7 +100,7 @@ The CI checks the forge reports for the head are read with the pull request.
 the repository turns it on, because CI is not required. It is the one piece of
 evidence here that does not rest on what a record's writer says.
 
-A pull request whose changed files the GitHub CLI lists only in part is not
+A pull request whose changed files are listed only in part is not
 judged: a rule limited to some paths could be skipped without anyone knowing.
 
 ## `mergelint check`
@@ -138,7 +153,7 @@ Prints nothing for a check that passed. For one that failed, prints its name,
 its command and its output. The last line is `checks passed at <sha>; recorded`
 or `checks failed at <sha>: <names>; recorded`.
 
-The record is written through the GitHub CLI, as the account signed in to it.
+The record is written as the account the token or the GitHub CLI belongs to.
 Nothing proves that a `checks` record was written by this command rather than
 by hand; `mergelint/ci-passes` is the evidence that does not depend on that.
 

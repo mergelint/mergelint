@@ -1,0 +1,96 @@
+use mergelint_model::{Actor, Change, CiCheck, Comment, Outcome, Pull, Sha};
+use mergelint_ports::SourceError;
+use serde_json::Value;
+
+const WRITERS: [&str; 3] = ["OWNER", "MEMBER", "COLLABORATOR"];
+
+pub fn read(
+    pull: &Value,
+    reference: &str,
+    prefix: &str,
+    writers: &[String],
+) -> Result<Change, SourceError> {
+    let missing = |field: &str| SourceError(format!("GitHub gave no {field}"));
+    let text = |field: &str| pull[field].as_str().ok_or_else(|| missing(field));
+    let head = Sha::parse(text("headRefOid")?)
+        .map_err(|invalid| SourceError(format!("the head is {invalid}")))?;
+    let login = pull["author"]["login"]
+        .as_str()
+        .ok_or_else(|| missing("author"))?
+        .to_owned();
+    let opened_by = if pull["author"]["is_bot"].as_bool() == Some(true) {
+        Actor::Agent(login)
+    } else {
+        Actor::Person(login)
+    };
+    let mut comments = Vec::new();
+    for comment in pull["comments"]
+        .as_array()
+        .ok_or_else(|| missing("comments"))?
+    {
+        let writer = comment["author"]["login"]
+            .as_str()
+            .ok_or_else(|| missing("comment author"))?;
+        let body = comment["body"]
+            .as_str()
+            .ok_or_else(|| missing("comment body"))?;
+        let association = comment["authorAssociation"].as_str().unwrap_or_default();
+        comments.push(Comment {
+            writer: Actor::Person(writer.to_owned()),
+            may_record: WRITERS.contains(&association)
+                || writers.iter().any(|allowed| allowed == writer),
+            text: body.to_owned(),
+        });
+    }
+    let mut paths = Vec::new();
+    for file in pull["files"].as_array().ok_or_else(|| missing("files"))? {
+        let path = file["path"].as_str().ok_or_else(|| missing("file path"))?;
+        paths.push(path.to_owned());
+    }
+    let changed = pull["changedFiles"]
+        .as_u64()
+        .ok_or_else(|| missing("changedFiles"))?;
+    if u64::try_from(paths.len()).ok() != Some(changed) {
+        return Err(SourceError(format!(
+            "the pull request {reference} changes {changed} files and GitHub listed {}; it cannot be judged from part of its files",
+            paths.len()
+        )));
+    }
+    let mut ci = Vec::new();
+    for check in pull["statusCheckRollup"]
+        .as_array()
+        .ok_or_else(|| missing("statusCheckRollup"))?
+    {
+        let name = check["name"]
+            .as_str()
+            .or_else(|| check["context"].as_str())
+            .ok_or_else(|| missing("CI check name"))?;
+        ci.push(CiCheck {
+            name: name.to_owned(),
+            outcome: outcome(check),
+        });
+    }
+    let pull = Pull {
+        head,
+        opened_by,
+        title: text("title")?.to_owned(),
+        body: text("body")?.to_owned(),
+        paths,
+        ci,
+        comments,
+    };
+    Ok(Change::assemble(pull, prefix))
+}
+
+fn outcome(check: &Value) -> Outcome {
+    let word = |field: &str| check[field].as_str().unwrap_or_default();
+    match (word("status"), word("conclusion"), word("state")) {
+        ("COMPLETED", "SUCCESS" | "NEUTRAL" | "SKIPPED", _) | ("", "", "SUCCESS") => {
+            Outcome::Passed
+        }
+        ("COMPLETED", _, _) | ("", "", "FAILURE" | "ERROR") => Outcome::Failed,
+        ("QUEUED" | "IN_PROGRESS" | "WAITING" | "PENDING" | "REQUESTED", _, _)
+        | ("", "", "PENDING" | "EXPECTED") => Outcome::Pending,
+        _ => Outcome::Failed,
+    }
+}

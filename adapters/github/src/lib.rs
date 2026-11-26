@@ -1,10 +1,15 @@
-use mergelint_model::{Actor, Change, CiCheck, Comment, Outcome, Pull, Sha};
+mod api;
+mod pull;
+
+pub use api::{Endpoints, GithubApi, repository_of};
+
+use mergelint_model::Change;
 use mergelint_ports::{ChangeSource, Merged, MergedSource, RecordWriter, SourceError};
+use pull::read;
 use serde_json::Value;
 use std::process::Command;
 
 const FIELDS: &str = "headRefOid,author,title,body,comments,files,changedFiles,statusCheckRollup";
-const WRITERS: [&str; 3] = ["OWNER", "MEMBER", "COLLABORATOR"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Github {
@@ -43,79 +48,6 @@ impl Github {
             )))
         }
     }
-
-    fn read(&self, pull: &Value, reference: &str) -> Result<Change, SourceError> {
-        let missing = |field: &str| SourceError(format!("the GitHub CLI gave no {field}"));
-        let text = |field: &str| pull[field].as_str().ok_or_else(|| missing(field));
-        let head = Sha::parse(text("headRefOid")?)
-            .map_err(|invalid| SourceError(format!("the head is {invalid}")))?;
-        let login = pull["author"]["login"]
-            .as_str()
-            .ok_or_else(|| missing("author"))?
-            .to_owned();
-        let opened_by = if pull["author"]["is_bot"].as_bool() == Some(true) {
-            Actor::Agent(login)
-        } else {
-            Actor::Person(login)
-        };
-        let mut comments = Vec::new();
-        for comment in pull["comments"]
-            .as_array()
-            .ok_or_else(|| missing("comments"))?
-        {
-            let writer = comment["author"]["login"]
-                .as_str()
-                .ok_or_else(|| missing("comment author"))?;
-            let body = comment["body"]
-                .as_str()
-                .ok_or_else(|| missing("comment body"))?;
-            let association = comment["authorAssociation"].as_str().unwrap_or_default();
-            comments.push(Comment {
-                writer: Actor::Person(writer.to_owned()),
-                may_record: WRITERS.contains(&association)
-                    || self.writers.iter().any(|allowed| allowed == writer),
-                text: body.to_owned(),
-            });
-        }
-        let mut paths = Vec::new();
-        for file in pull["files"].as_array().ok_or_else(|| missing("files"))? {
-            let path = file["path"].as_str().ok_or_else(|| missing("file path"))?;
-            paths.push(path.to_owned());
-        }
-        let changed = pull["changedFiles"]
-            .as_u64()
-            .ok_or_else(|| missing("changedFiles"))?;
-        if u64::try_from(paths.len()).ok() != Some(changed) {
-            return Err(SourceError(format!(
-                "the pull request {reference} changes {changed} files and the GitHub CLI listed {}; it cannot be judged from part of its files",
-                paths.len()
-            )));
-        }
-        let mut ci = Vec::new();
-        for check in pull["statusCheckRollup"]
-            .as_array()
-            .ok_or_else(|| missing("statusCheckRollup"))?
-        {
-            let name = check["name"]
-                .as_str()
-                .or_else(|| check["context"].as_str())
-                .ok_or_else(|| missing("CI check name"))?;
-            ci.push(CiCheck {
-                name: name.to_owned(),
-                outcome: outcome(check),
-            });
-        }
-        let pull = Pull {
-            head,
-            opened_by,
-            title: text("title")?.to_owned(),
-            body: text("body")?.to_owned(),
-            paths,
-            ci,
-            comments,
-        };
-        Ok(Change::assemble(pull, &self.prefix))
-    }
 }
 
 fn json(printed: &[u8]) -> Result<Value, SourceError> {
@@ -129,7 +61,7 @@ impl ChangeSource for Github {
             &["pr", "view", "--json", FIELDS, "--", reference],
             &format!("the pull request {reference} could not be read"),
         )?;
-        self.read(&json(&printed)?, reference)
+        read(&json(&printed)?, reference, &self.prefix, &self.writers)
     }
 }
 
@@ -158,7 +90,7 @@ impl MergedSource for Github {
                 let reference = format!("#{}", pull["number"].as_u64().unwrap_or_default());
                 Merged {
                     title: pull["title"].as_str().unwrap_or_default().to_owned(),
-                    change: self.read(pull, &reference),
+                    change: read(pull, &reference, &self.prefix, &self.writers),
                     reference,
                 }
             })
@@ -173,18 +105,5 @@ impl RecordWriter for Github {
             &format!("the record could not be written to the pull request {reference}"),
         )
         .map(|_| ())
-    }
-}
-
-fn outcome(check: &Value) -> Outcome {
-    let word = |field: &str| check[field].as_str().unwrap_or_default();
-    match (word("status"), word("conclusion"), word("state")) {
-        ("COMPLETED", "SUCCESS" | "NEUTRAL" | "SKIPPED", _) | ("", "", "SUCCESS") => {
-            Outcome::Passed
-        }
-        ("COMPLETED", _, _) | ("", "", "FAILURE" | "ERROR") => Outcome::Failed,
-        ("QUEUED" | "IN_PROGRESS" | "WAITING" | "PENDING" | "REQUESTED", _, _)
-        | ("", "", "PENDING" | "EXPECTED") => Outcome::Pending,
-        _ => Outcome::Failed,
     }
 }

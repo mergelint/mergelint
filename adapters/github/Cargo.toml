@@ -12,6 +12,7 @@ publish.workspace = true
 mergelint-model.workspace = true
 mergelint-ports.workspace = true
 serde_json.workspace = true
+ureq.workspace = true
 
 [lints]
 workspace = true

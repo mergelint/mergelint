@@ -331,6 +331,7 @@ dependencies = [
  "mergelint-model",
  "mergelint-ports",
  "serde_json",
+ "ureq",
 ]
 
 [[package]]

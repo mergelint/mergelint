@@ -48,6 +48,8 @@ fn audit_lists_each_merged_pull_request_and_counts_what_stops_them() {
         .args(["audit", "--limit", "4"])
         .current_dir(&folder)
         .env("PATH", &tools)
+        .env_remove("GITHUB_TOKEN")
+        .env_remove("GH_TOKEN")
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(0));
@@ -56,7 +58,7 @@ fn audit_lists_each_merged_pull_request_and_counts_what_stops_them() {
         "#14  would pass  feat: add search\n\
          #13  stopped by team/why  fix: typo\n\
          #12  stopped by team/small, team/why  chore: bump\n\
-         #11  not judged: the pull request #11 changes 900 files and the GitHub CLI listed 2; it cannot be judged from part of its files  chore: move everything\n\
+         #11  not judged: the pull request #11 changes 900 files and GitHub listed 2; it cannot be judged from part of its files  chore: move everything\n\
          4 merged pull requests judged by today's rules: 2 would be stopped, 1 would pass, 1 could not be judged\n\
          \x20\x20\x202  team/why\n\
          \x20\x20\x201  team/small\n"
