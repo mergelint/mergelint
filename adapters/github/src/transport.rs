@@ -134,7 +134,12 @@ impl Cli {
         }
     }
 
-    fn run(&self, arguments: &[&str], input: Option<&Value>) -> Result<Value, SourceError> {
+    fn run(
+        &self,
+        arguments: &[&str],
+        input: Option<&Value>,
+        query: bool,
+    ) -> Result<Value, SourceError> {
         let mut command = Command::new(&self.program);
         command.arg("api").args(arguments);
         if let Some(hostname) = &self.hostname {
@@ -170,7 +175,9 @@ impl Cli {
             .map_err(|error| SourceError(format!("the GitHub CLI did not finish: {error}")))?;
         let printed: Option<Value> = serde_json::from_slice(&output.stdout).ok();
         match printed {
-            Some(reply) if output.status.success() || !reply["errors"].is_null() => Ok(reply),
+            Some(reply) if output.status.success() || query && !reply["errors"].is_null() => {
+                Ok(reply)
+            }
             None if output.status.success()
                 && output.stdout.iter().all(u8::is_ascii_whitespace) =>
             {
@@ -191,18 +198,26 @@ impl Cli {
 
 impl Transport for Cli {
     fn graphql(&self, body: &Value) -> Result<Value, SourceError> {
-        self.run(&["graphql", "--input", "-"], Some(body))
+        self.run(&["graphql", "--input", "-"], Some(body), true)
     }
 
     fn get(&self, path: &str) -> Result<Value, SourceError> {
-        self.run(&[path], None)
+        self.run(&[path], None, false)
     }
 
     fn post(&self, path: &str, body: &Value) -> Result<Value, SourceError> {
-        self.run(&[path, "--method", "POST", "--input", "-"], Some(body))
+        self.run(
+            &[path, "--method", "POST", "--input", "-"],
+            Some(body),
+            false,
+        )
     }
 
     fn patch(&self, path: &str, body: &Value) -> Result<Value, SourceError> {
-        self.run(&[path, "--method", "PATCH", "--input", "-"], Some(body))
+        self.run(
+            &[path, "--method", "PATCH", "--input", "-"],
+            Some(body),
+            false,
+        )
     }
 }

@@ -53,7 +53,7 @@ pub fn read(
         .ok_or_else(|| missing("changedFiles"))?;
     if u64::try_from(paths.len()).ok() != Some(changed) {
         return Err(SourceError(format!(
-            "the pull request {reference} changes {changed} files and GitHub listed {}; it cannot be judged from part of its files",
+            "{reference} changes {changed} files and GitHub listed {}; it cannot be judged from part of its files",
             paths.len()
         )));
     }

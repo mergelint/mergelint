@@ -199,3 +199,16 @@ fn a_comment_is_amended_through_the_github_cli() {
     let patched: Value = serde_json::from_str(&stand.read("patched")).unwrap();
     assert_eq!(patched, json!({ "body": "again" }));
 }
+
+#[test]
+fn a_write_github_rejects_through_the_cli_is_an_error_and_never_reported_as_written() {
+    let github = failing(
+        "cli-rejected",
+        "/bin/cat > /dev/null\necho '{\"message\":\"Validation Failed\",\"errors\":[{\"resource\":\"CommitComment\",\"code\":\"custom\",\"field\":\"body\"}]}'\necho 'gh: Validation Failed (HTTP 422)' >&2\nexit 1",
+    );
+    assert_eq!(
+        github.write("7", "too long").unwrap_err().0,
+        "GitHub did not accept the request: Validation Failed (HTTP 422)"
+    );
+    assert!(github.amend("7", "41", "too long").is_err());
+}

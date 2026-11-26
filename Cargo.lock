@@ -319,6 +319,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 name = "mergelint-adapter-command"
 version = "0.0.0"
 dependencies = [
+ "mergelint-fakes",
  "mergelint-model",
  "mergelint-ports",
  "serde_json",
@@ -339,6 +340,7 @@ dependencies = [
 name = "mergelint-adapter-jev"
 version = "0.0.0"
 dependencies = [
+ "mergelint-fakes",
  "mergelint-model",
  "mergelint-ports",
  "serde_json",

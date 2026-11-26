@@ -1,48 +1,20 @@
 #![cfg(unix)]
 
 use mergelint_fakes::github::Pull;
-use mergelint_fakes::github_cli;
+use mergelint_fakes::{Heard, github_cli, http};
 use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Command, Output};
-use std::thread::{self, JoinHandle};
+use std::thread::JoinHandle;
 
 const RULE: &str = "[rule.\"team/says-why\"]\nsummary = \"The description says why.\"\nask = \"Does this say why the change is needed?\"\notherwise = \"the description does not say why\"\n";
 
-fn jev(probability: &str) -> (String, JoinHandle<(String, String)>) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}/v1/systemone", listener.local_addr().unwrap());
+fn jev(probability: &str) -> (String, JoinHandle<Vec<Heard>>) {
     let reply =
         format!("{{\"answers\":{{\"answer\":{{\"type\":\"noul\",\"noul\":{probability}}}}}}}");
-    let heard = thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
-        let mut reader = BufReader::new(stream.try_clone().unwrap());
-        let mut head = String::new();
-        let mut length = 0;
-        loop {
-            let mut line = String::new();
-            reader.read_line(&mut line).unwrap();
-            if line == "\r\n" {
-                break;
-            }
-            let line = line.to_ascii_lowercase();
-            if let Some(value) = line.strip_prefix("content-length:") {
-                length = value.trim().parse().unwrap();
-            }
-            head.push_str(&line);
-        }
-        let mut sent = vec![0; length];
-        reader.read_exact(&mut sent).unwrap();
-        let answer = format!(
-            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}",
-            reply.len()
-        );
-        stream.write_all(answer.as_bytes()).unwrap();
-        (head, String::from_utf8(sent).unwrap())
-    });
-    (url, heard)
+    let (url, heard) = http(vec![("200 OK", reply)]).unwrap();
+    (format!("{url}/v1/systemone"), heard)
 }
 
 fn judged(name: &str, config: &str, key: Option<&str>) -> Output {
@@ -84,7 +56,8 @@ fn with_a_key_the_oracle_is_asked_and_a_likely_no_stops_the_merge() {
         "error  team/says-why  the description does not say why\ncannot merge\n"
     );
     assert_eq!(output.status.code(), Some(1));
-    let (head, sent) = heard.join().unwrap();
+    let heard = heard.join().unwrap();
+    let (head, sent) = (&heard[0].head, &heard[0].body);
     assert!(head.contains("authorization: bearer secret-key\r\n"));
     assert!(sent.contains("jev-test"), "{sent}");
     assert!(
@@ -103,7 +76,8 @@ fn with_a_key_a_likely_yes_finds_nothing() {
     let config = format!("{RULE}\n[oracle]\nuse = \"jev\"\nurl = \"{url}\"\n");
     let output = judged("oracle-yes", &config, Some("secret-key"));
     assert_eq!(text(output.stdout), "can merge\n");
-    let (_, sent) = heard.join().unwrap();
+    let heard = heard.join().unwrap();
+    let sent = &heard[0].body;
     assert!(sent.contains("jev-latest"), "{sent}");
 }
 

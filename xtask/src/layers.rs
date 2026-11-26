@@ -133,6 +133,13 @@ pub fn problems(packages: &[Package]) -> Vec<String> {
             continue;
         };
         for dependency in &package.dependencies {
+            if dependency.name == "mergelint-fakes" && !dependency.development {
+                problems.push(format!(
+                    "{} ({}) depends on mergelint-fakes outside its tests; the fakes are for tests only",
+                    package.name, package.folder
+                ));
+                continue;
+            }
             let allowed = if dependency.local {
                 layer.workspace
             } else {
@@ -231,6 +238,7 @@ mod tests {
             "adapters/github",
             "crates/mergelint-runtime",
             "plugins/pstack",
+            "crates/mergelint-cli",
         ] {
             let in_tests = package(folder, &[("mergelint-fakes", true, true)]);
             assert!(problems(&[in_tests]).is_empty(), "{folder}");

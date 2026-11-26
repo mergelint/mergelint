@@ -13,5 +13,8 @@ mergelint-model.workspace = true
 mergelint-ports.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+mergelint-fakes.workspace = true
+
 [lints]
 workspace = true

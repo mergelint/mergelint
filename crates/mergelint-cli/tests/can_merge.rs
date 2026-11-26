@@ -3,7 +3,6 @@
 use mergelint_fakes::github::{Pull, check_run, comment};
 use mergelint_fakes::github_cli;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
@@ -286,13 +285,12 @@ fn a_repository_can_name_its_own_command_as_the_forge() {
         "{{\"head\":\"{head}\",\"opened_by\":{{\"name\":\"octo\",\"agent\":false}},\"title\":\"t\",\"body\":\"b\",\"paths\":[],\"ci\":[],\"comments\":[{{\"writer\":\"hubot\",\"may_record\":true,\"text\":\"mergelint-checks sha={head} result=pass\"}}]}}"
     );
     fs::write(folder.join("reply.json"), reply).unwrap();
-    let program = folder.join("our-forge");
-    let script = format!(
-        "#!/bin/sh\n/bin/cat '{}'\n",
-        folder.join("reply.json").display()
-    );
-    fs::write(&program, script).unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    let program = mergelint_fakes::script(
+        &folder,
+        "our-forge",
+        &format!("/bin/cat '{}'", folder.join("reply.json").display()),
+    )
+    .unwrap();
     let config = format!(
         "extends = [\"mergelint/recommended\"]\n\n[forge]\ncommand = \"{}\"\n",
         program.display()

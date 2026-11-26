@@ -13,9 +13,9 @@ const HEAD: &str = "fragment head on Commit { comments(first: 100) { nodes { id 
 const PULL: &str = "fragment pull on PullRequest { number headRefOid title body changedFiles author { login __typename } comments(first: 100, after: $comments) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } files(first: 100, after: $files) { nodes { path } pageInfo { hasNextPage endCursor } } commits(last: 1) { nodes { commit { ...head } } } }";
 const ONE: &str = "query($owner: String!, $name: String!, $number: Int!, $comments: String, $files: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { ...pull } } }";
 const LIST: &str = "query($owner: String!, $name: String!, $limit: Int!, $after: String, $comments: String, $files: String) { repository(owner: $owner, name: $name) { pullRequests(states: [MERGED], first: $limit, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { ...pull } pageInfo { hasNextPage endCursor } } } }";
-const BRANCH: &str = "query($owner: String!, $name: String!, $branch: String!) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $branch, states: [OPEN], first: 1) { nodes { number } } } }";
+const BRANCH: &str = "query($owner: String!, $name: String!, $branch: String!) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $branch, first: 1, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number } } } }";
 const MINIMIZE: &str = "mutation($id: ID!) { minimizeComment(input: {subjectId: $id, classifier: OUTDATED}) { minimizedComment { isMinimized } } }";
-const COMMIT: &str = "query($owner: String!, $name: String!, $sha: GitObjectID!) { repository(owner: $owner, name: $name) { object(oid: $sha) { ... on Commit { oid messageHeadline messageBody changedFilesIfAvailable author { name user { login __typename } } associatedPullRequests(first: 10) { nodes { number headRefOid } } ...head } } } }";
+const COMMIT: &str = "query($owner: String!, $name: String!, $sha: GitObjectID!) { repository(owner: $owner, name: $name) { object(oid: $sha) { ... on Commit { oid messageHeadline messageBody changedFilesIfAvailable author { name user { login __typename } } associatedPullRequests(first: 10) { nodes { number headRefOid isCrossRepository repository { nameWithOwner } } } ...head } } } }";
 
 const PAGES: usize = 200;
 const LISTED_AT_ONCE: usize = 25;
@@ -121,12 +121,12 @@ impl Github {
     }
 
     fn place(&self, reference: &str) -> Result<Place, SourceError> {
+        if let Ok(sha) = Sha::parse(reference) {
+            return Ok(Place::Commit(self.here()?, sha));
+        }
         let plain = reference.strip_prefix('#').unwrap_or(reference);
         if let Ok(number) = plain.parse() {
             return Ok(Place::Pull(self.here()?, number));
-        }
-        if let Ok(sha) = Sha::parse(reference) {
-            return Ok(Place::Commit(self.here()?, sha));
         }
         if let Some(place) = linked(reference) {
             return Ok(place);
@@ -138,10 +138,20 @@ impl Github {
         )?;
         match data["repository"]["pullRequests"]["nodes"][0]["number"].as_u64() {
             Some(number) => Ok(Place::Pull(here, number)),
-            None => Err(SourceError(format!(
-                "{reference} is not a pull request number, a full commit hash or a URL, and no open pull request in {}/{} has it as its branch",
-                here.owner, here.name
-            ))),
+            None => {
+                let hashlike =
+                    reference.len() >= 7 && reference.bytes().all(|byte| byte.is_ascii_hexdigit());
+                Err(SourceError(format!(
+                    "{reference} is not a pull request number, a full commit hash or a URL, and no pull request in {}/{} has it as its branch{}",
+                    here.owner,
+                    here.name,
+                    if hashlike {
+                        "; a commit is named by its full hash, in lower case"
+                    } else {
+                        ""
+                    }
+                )))
+            }
         }
     }
 
@@ -208,16 +218,24 @@ impl Github {
                 at.owner, at.name
             )));
         }
+        let here = format!("{}/{}", at.owner, at.name);
         let heading = object["associatedPullRequests"]["nodes"]
             .as_array()
             .into_iter()
             .flatten()
-            .find(|pull| pull["headRefOid"].as_str() == Some(sha.as_str()))
+            .find(|pull| {
+                pull["headRefOid"].as_str() == Some(sha.as_str())
+                    && pull["isCrossRepository"].as_bool() == Some(false)
+                    && pull["repository"]["nameWithOwner"]
+                        .as_str()
+                        .is_some_and(|name| name.eq_ignore_ascii_case(&here))
+            })
             .and_then(|pull| pull["number"].as_u64());
         if let Some(number) = heading {
             return self.pull(at, number);
         }
         let mut files = Vec::new();
+        let mut whole = false;
         for page in 1..=FILE_PAGES {
             let listed = self.transport.get(&format!(
                 "repos/{}/{}/commits/{sha}?per_page={FILES_AT_ONCE}&page={page}",
@@ -229,11 +247,16 @@ impl Github {
                 .flatten()
                 .map(|file| json!({ "path": file["filename"] }))
                 .collect();
-            let last = names.len() < FILES_AT_ONCE;
+            whole = names.len() < FILES_AT_ONCE;
             files.extend(names);
-            if last {
+            if whole {
                 break;
             }
+        }
+        if !whole {
+            return Err(SourceError(format!(
+                "the commit {sha} changes more files than GitHub lists; it cannot be judged from part of its files"
+            )));
         }
         let author = &object["author"];
         let login = author["user"]["login"]
@@ -258,7 +281,8 @@ impl Github {
 }
 
 fn linked(reference: &str) -> Option<Place> {
-    let mut parts = reference.split_once("://")?.1.split('/');
+    let address = reference.split(['#', '?']).next()?;
+    let mut parts = address.split_once("://")?.1.split('/');
     let (_, owner, name, kind, which) = (
         parts.next()?,
         parts.next()?,
@@ -432,9 +456,12 @@ impl RecordWriter for Github {
     }
 
     fn retire(&self, comments: &[String]) -> Result<(), SourceError> {
+        let mut first = Ok(());
         for comment in comments {
-            self.query(MINIMIZE, json!({ "id": comment }))?;
+            if let Err(error) = self.query(MINIMIZE, json!({ "id": comment })) {
+                first = first.and(Err(error));
+            }
         }
-        Ok(())
+        first
     }
 }

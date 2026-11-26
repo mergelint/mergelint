@@ -14,5 +14,8 @@ mergelint-ports.workspace = true
 serde_json.workspace = true
 ureq.workspace = true
 
+[dev-dependencies]
+mergelint-fakes.workspace = true
+
 [lints]
 workspace = true

@@ -128,9 +128,13 @@ fn a_branch_is_looked_up_and_a_link_names_its_own_repository() {
     .unwrap();
     let api = api(&url);
     api.change("fix/flicker").unwrap();
-    api.change("https://github.com/other/place/pull/9").unwrap();
+    api.change("https://github.com/other/place/pull/9#issuecomment-7196692348")
+        .unwrap();
     let heard = heard.join().unwrap();
     assert_eq!(sent(&heard[0])["variables"]["branch"], "fix/flicker");
+    let lookup = sent(&heard[0])["query"].as_str().unwrap().to_owned();
+    assert!(!lookup.contains("OPEN"), "{lookup}");
+    assert!(lookup.contains("direction: DESC"), "{lookup}");
     assert_eq!(sent(&heard[1])["variables"]["number"], 7);
     assert_eq!(
         sent(&heard[2])["variables"],
@@ -145,7 +149,7 @@ fn a_reference_that_names_nothing_is_an_error_that_says_what_it_could_have_been(
     let api = api(&url);
     assert_eq!(
         api.change("fix/flicker").unwrap_err().0,
-        "fix/flicker is not a pull request number, a full commit hash or a URL, and no open pull request in acme/widgets has it as its branch"
+        "fix/flicker is not a pull request number, a full commit hash or a URL, and no pull request in acme/widgets has it as its branch"
     );
     assert_eq!(
         api.change("8").unwrap_err().0,
@@ -192,7 +196,10 @@ fn a_commit_without_a_pull_request_is_read_from_its_message_files_and_comments()
 #[test]
 fn a_commit_that_is_the_head_of_a_pull_request_is_read_as_that_pull_request() {
     let mut commit = Commit::at(&head());
-    commit.pulls = vec![(4, "a".repeat(40)), (7, head())];
+    commit.pulls = vec![
+        (4, "a".repeat(40), "acme/widgets".to_owned()),
+        (7, head(), "acme/widgets".to_owned()),
+    ];
     let mut pull = Pull::at(&head());
     pull.title = "the pull request's title".to_owned();
     let (url, heard) = http(vec![("200 OK", commit.reply()), ("200 OK", pull.reply())]).unwrap();
@@ -500,5 +507,93 @@ fn a_comment_already_folded_or_not_ours_to_fold_is_not_offered_for_retiring() {
         .map(|record| record.comment.as_deref())
         .collect();
     assert_eq!(sources, [None, None, Some("comment-12")]);
+    heard.join().unwrap();
+}
+
+#[test]
+fn a_pull_request_in_another_repository_or_from_a_fork_does_not_stand_in_for_the_commit() {
+    for (repository, cross) in [("upstream/widgets", false), ("acme/widgets", true)] {
+        let mut commit = Commit::at(&head());
+        commit.pulls = vec![(14783, head(), repository.to_owned())];
+        let mut reply: Value = serde_json::from_str(&commit.reply()).unwrap();
+        reply["data"]["repository"]["object"]["associatedPullRequests"]["nodes"][0]["isCrossRepository"] =
+            json!(cross);
+        let (url, heard) = http(vec![
+            ("200 OK", reply.to_string()),
+            ("200 OK", commit_files(&["src/list.rs"])),
+        ])
+        .unwrap();
+        let change = api(&url).change(&head()).unwrap();
+        assert_eq!(change.title, "fix: stop the flicker", "{repository}");
+        let heard = heard.join().unwrap();
+        assert!(
+            heard[1]
+                .head
+                .starts_with("get /repos/acme/widgets/commits/")
+        );
+    }
+}
+
+#[test]
+fn forty_zeros_are_a_commit_hash_and_a_short_or_shouted_hash_gets_a_hint() {
+    let zeros = "0".repeat(40);
+    let (url, heard) = http(vec![
+        ("200 OK", no_commit()),
+        ("200 OK", branch(None)),
+        ("200 OK", branch(None)),
+    ])
+    .unwrap();
+    let api = api(&url);
+    assert_eq!(
+        api.change(&zeros).unwrap_err().0,
+        format!("there is no commit {zeros} in acme/widgets; push it first")
+    );
+    for hashlike in ["73c545e", &"B".repeat(40)] {
+        let error = api.change(hashlike).unwrap_err().0;
+        assert!(
+            error.ends_with("; a commit is named by its full hash, in lower case"),
+            "{error}"
+        );
+    }
+    let heard = heard.join().unwrap();
+    assert_eq!(sent(&heard[0])["variables"]["sha"], zeros);
+}
+
+#[test]
+fn a_commit_with_more_files_than_can_be_listed_is_not_judged_from_part_of_them() {
+    let names: Vec<String> = (0..100)
+        .map(|index| format!("src/file{index}.rs"))
+        .collect();
+    let page: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut commit = Commit::at(&head());
+    commit.changed_files = None;
+    let mut replies = vec![("200 OK", commit.reply())];
+    replies.extend((0..30).map(|_| ("200 OK", commit_files(&page))));
+    let (url, heard) = http(replies).unwrap();
+    assert_eq!(
+        api(&url).change(&head()).unwrap_err().0,
+        format!(
+            "the commit {} changes more files than GitHub lists; it cannot be judged from part of its files",
+            head()
+        )
+    );
+    assert_eq!(heard.join().unwrap().len(), 31);
+}
+
+#[test]
+fn a_write_github_rejects_is_an_error_and_never_reported_as_written() {
+    let rejected = json!({
+        "message": "Validation Failed",
+        "errors": [{ "resource": "CommitComment", "code": "custom", "field": "body" }]
+    });
+    let (url, heard) = http(vec![
+        ("422 Unprocessable Entity", rejected.to_string()),
+        ("422 Unprocessable Entity", rejected.to_string()),
+    ])
+    .unwrap();
+    let api = api(&url);
+    let written = api.write("7", "too long").unwrap_err().0;
+    assert!(written.contains("422"), "{written}");
+    assert!(api.amend("7", "41", "too long").is_err());
     heard.join().unwrap();
 }

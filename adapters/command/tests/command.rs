@@ -5,7 +5,6 @@ use mergelint_model::{Actor, Outcome, RecordKind, Verdict};
 use mergelint_ports::{ChangeSource, MergedSource, RecordWriter};
 use serde_json::{Value, json};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
 fn folder(name: &str) -> PathBuf {
@@ -15,10 +14,10 @@ fn folder(name: &str) -> PathBuf {
 }
 
 fn script(name: &str, body: &str) -> String {
-    let program = folder(name).join("forge");
-    fs::write(&program, format!("#!/bin/sh\n{body}\n")).unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
-    program.to_string_lossy().into_owned()
+    mergelint_fakes::script(&folder(name), "forge", body)
+        .unwrap()
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn printing(name: &str, reply: &Value) -> String {

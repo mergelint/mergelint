@@ -120,7 +120,7 @@ pub struct Commit {
     pub comments: Vec<Value>,
     pub checks: Vec<Value>,
     pub changed_files: Option<u64>,
-    pub pulls: Vec<(u64, String)>,
+    pub pulls: Vec<(u64, String, String)>,
 }
 
 impl Commit {
@@ -143,7 +143,14 @@ impl Commit {
         let pulls: Vec<Value> = self
             .pulls
             .iter()
-            .map(|(number, head)| json!({ "number": number, "headRefOid": head }))
+            .map(|(number, head, repository)| {
+                json!({
+                    "number": number,
+                    "headRefOid": head,
+                    "isCrossRepository": repository != "acme/widgets",
+                    "repository": { "nameWithOwner": repository }
+                })
+            })
             .collect();
         let user = self
             .login
