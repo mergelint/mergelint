@@ -55,6 +55,9 @@ In Claude Code, as a plugin:
 /plugin install mergelint --marketplace mergelint/mergelint
 ```
 
+`plugin.json` at the root makes the repository a Codex plugin with the same
+skill.
+
 ## Read
 
 - [docs/concept.md](docs/concept.md): what mergelint is for, and what it leaves alone

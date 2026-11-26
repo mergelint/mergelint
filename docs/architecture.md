@@ -101,8 +101,9 @@ rule that runs outside the engine. Plugins are not loaded at run time.
 What an agent is told lives in `skills/<name>/SKILL.md`, one folder per skill,
 at the root of the repository. That is where the `skills` CLI of skills.sh
 looks, so `npx skills add mergelint/mergelint` finds them for any agent it
-supports. `.claude-plugin/` makes the same folder a Claude Code plugin; it
-holds no skill of its own.
+supports. `.claude-plugin/` makes the same folder a Claude Code plugin, and
+`plugin.json` at the root makes it a Codex plugin; neither holds a skill of its
+own.
 
 | Path | For |
 | --- | --- |

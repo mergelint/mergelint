@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "mergelint",
+  "version": "0.0.0",
+  "description": "A linter for changes: check, record and judge how a change was verified before it merges."
+}
