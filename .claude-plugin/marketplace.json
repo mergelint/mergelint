@@ -1,0 +1,11 @@
+{
+  "name": "mergelint",
+  "owner": { "name": "The mergelint contributors" },
+  "plugins": [
+    {
+      "name": "mergelint",
+      "source": "./",
+      "description": "A linter for changes: check, record and judge how a change was verified before it merges."
+    }
+  ]
+}

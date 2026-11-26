@@ -94,9 +94,21 @@ off and reported the same way. A rule declared in `mergelint.toml` stays pure.
 A command is trusted like the commands under `[checks]` and is the one kind of
 rule that runs outside the engine. Plugins are not loaded at run time.
 
-What a plugin gives an agent besides rules, such as a skill that teaches the
-commands or playbooks for a process, lives beside its rules in
-`plugins/<name>/skills/`. None exists yet.
+## Skills
+
+What an agent is told lives in `skills/<name>/SKILL.md`, one folder per skill,
+at the root of the repository. That is where the `skills` CLI of skills.sh
+looks, so `npx skills add mergelint/mergelint` finds them for any agent it
+supports. `.claude-plugin/` makes the same folder a Claude Code plugin; it
+holds no skill of its own.
+
+| Path | For |
+| --- | --- |
+| `skills/mergelint` | using the commands: as the author, as a verifier, before merging |
+
+A skill that teaches one plugin's process is one more folder here, named
+`mergelint-<plugin>`. A skill describes commands that exist. A change to a
+command's behaviour or output updates the skill in the same commit.
 
 ## Adapters
 

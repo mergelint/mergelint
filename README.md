@@ -39,6 +39,20 @@ rules in `mergelint.toml`. `mergelint verdict` records a verifier's verdict.
 All of them go through the GitHub CLI. Nothing is published. [docs/commands.md](docs/commands.md) says what is built and what is
 planned.
 
+## For agents
+
+The skill that teaches an agent the commands is in `skills/mergelint`.
+
+```sh
+npx skills add mergelint/mergelint
+```
+
+In Claude Code, as a plugin:
+
+```text
+/plugin install mergelint --marketplace mergelint/mergelint
+```
+
 ## Read
 
 - [docs/concept.md](docs/concept.md): what mergelint is for, and what it leaves alone

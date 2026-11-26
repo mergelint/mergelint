@@ -1,0 +1,8 @@
+{
+  "name": "mergelint",
+  "description": "A linter for changes: check, record and judge how a change was verified before it merges.",
+  "version": "0.0.0",
+  "author": { "name": "The mergelint contributors" },
+  "repository": "https://github.com/mergelint/mergelint",
+  "license": "MIT OR Apache-2.0"
+}

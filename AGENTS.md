@@ -63,6 +63,7 @@ cargo run -p mergelint-cli -- rules
 | `plugins/<name>` | rules and presets | model, engine |
 | `adapters/<name>` | one implementation of a port | model, ports, outside libraries |
 | `xtask` | the checks on this repository | no workspace crate |
+| `skills/<name>` | what an agent is told, as `SKILL.md` | nothing; it describes the commands |
 
 `cargo xtask rules` enforces the last column. A new crate under `crates/` gets
 a row in `xtask/src/layers.rs` in the same change.
@@ -73,6 +74,7 @@ a row in `xtask/src/layers.rs` in the same change.
 - Commit titles are `type: summary` with `feat`, `fix`, `docs`, `chore`,
   `refactor` or `test`. The summary names the behaviour that changes.
 - A change to a contract updates its page under `docs/` in place, in the same
-  commit. Pages state what is true now, not how it came to be.
+  commit. A change to what a command does or prints also updates
+  `skills/mergelint/SKILL.md`. Pages state what is true now, not how it came to be.
 - Something undecided goes to [docs/open-questions.md](docs/open-questions.md)
   and leaves it when decided.

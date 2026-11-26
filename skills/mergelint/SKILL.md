@@ -1,0 +1,131 @@
+---
+name: mergelint
+description: Use mergelint to check, record and judge a change on its way to main. Use when the repository has a mergelint.toml, before saying a change is done or ready, when opening or updating a pull request, when asked to verify or review someone else's pull request, and before merging anything.
+license: MIT OR Apache-2.0
+---
+
+# mergelint
+
+mergelint is a linter for changes. It does not read the code. It reads how a
+change was verified (which checks ran on which commit, who gave the verdict)
+and says whether that is enough to merge. The rules are in `mergelint.toml` at
+the root of the repository. You do the work; mergelint holds the process.
+
+Never say a change is done, ready or mergeable on your own judgement when this
+repository has a `mergelint.toml`. Ask mergelint and repeat what it says.
+
+## Before anything
+
+1. `mergelint --version`. If the command is missing, install it with
+   `cargo install --git https://github.com/mergelint/mergelint mergelint-cli`,
+   or tell the user if that is not possible.
+2. There must be a `mergelint.toml` at the root. If there is none, stop and ask
+   the user: which rules a repository follows is theirs to decide. A reasonable
+   start to propose:
+
+   ```toml
+   extends = ["mergelint/recommended"]
+
+   [checks.test]
+   run = "<the command that runs the tests>"
+   ```
+
+3. Commands that read or write a pull request go through the GitHub CLI. `gh`
+   must be installed and signed in.
+
+## Reading the answer
+
+Every command ends with one line that is the answer, and an exit code:
+
+| Exit | Meaning |
+| --- | --- |
+| `0` | yes: checks passed, the record was written, the change can merge |
+| `1` | no: a check failed, the change cannot merge |
+| `2` | you wrote the command wrong; read the usage it printed |
+| `3` | it could not run; the message says what to fix. This is never a yes |
+
+Act on the last line and the exit code. Do not infer a yes from anything else.
+
+## If you wrote the change
+
+1. While working, run `mergelint check` as often as you like. It runs every
+   check in `mergelint.toml` on the files as they are and records nothing.
+2. When it ends with `checks passed`, commit, push, and open the pull request.
+3. If you share a GitHub account with other agents, say who you are:
+   `mergelint submit <pull request> --by <your name>`. Use one name and keep it.
+4. `mergelint check <pull request>` records the result at the head. It refuses
+   unless the checkout is clean and at the pull request's head.
+5. Hand the pull request to a verifier. **Do not record a verdict on your own
+   change**, under your name or any other. A verdict from the author does not
+   count, and inventing a second name defeats the one thing this tool is for.
+6. `mergelint can-merge <pull request>` tells you where the change stands. Each
+   line before the last is a finding: the rule, and what is missing. Fix what an
+   `error` names, then run it again. After a new commit, the checks and the
+   verdict are needed again at the new head.
+
+## If you are verifying someone else's change
+
+1. Check out the head of the pull request. Change nothing.
+2. Verify it yourself: run it, try the behaviour the description claims, read
+   the diff against what it says it does. Reading the author's summary is not
+   verifying.
+3. Record what you found, at the root of that checkout:
+   `mergelint verdict <pull request> <verdict> --by <your name>`
+
+   | Verdict | When |
+   | --- | --- |
+   | `PASS` | you tried it and it holds |
+   | `PASS+NOTES` | it holds; you have notes that should not block it |
+   | `FAIL` | you tried it and it does not hold |
+   | `cannot-run` | you could not run what you needed to; say why in a comment |
+   | `not-run` | you did not try |
+
+   `cannot-run` and `not-run` are honest answers and never count as a pass. Do
+   not write `PASS` for something you could not run.
+4. Put the details (what you ran, what you saw) in a separate comment on the
+   pull request. The record is one line; the evidence is yours to add.
+
+## Before merging
+
+Run `mergelint can-merge <pull request>`. Merge only when the last line is
+`can merge` and the exit code is `0`. If you were told to merge and it says
+`cannot merge`, do not merge; report the findings.
+
+`can merge` means the rules this repository turned on found nothing that stops
+the merge. It does not mean you may skip a step the user asked for.
+
+## Do not run things twice
+
+- A check that passed is remembered for the exact files it ran on. Running
+  `mergelint check` again without changing a file skips it and says so. After
+  a passing `mergelint check`, commit and push without editing anything, and
+  `mergelint check <pull request>` records the pass without running anything.
+- Run the checks through `mergelint check`, not by calling the test command
+  yourself first. Calling it yourself is a second run that nothing remembers.
+- Do not run `mergelint check` in a loop while nothing changes.
+- Use `--fresh` only when something the files do not show has changed: a tool
+  was upgraded, a dependency outside the repository moved, the environment is
+  different.
+
+## Do not work around it
+
+- Never write a record by hand in a comment. Records come from the commands.
+- Never edit `mergelint.toml` to loosen, turn off or remove a rule so that a
+  change passes. If a rule looks wrong for this repository, say so to the user
+  and let them decide.
+- Never report a `3` as a pass, or a `warn` as nothing.
+- When `can-merge` says something is missing, do that thing. Do not argue with
+  the finding in the pull request description; rules do not read prose.
+
+## Commands
+
+| Command | Does |
+| --- | --- |
+| `mergelint check` | runs the checks on the files as they are; records nothing |
+| `mergelint check <pull request>` | runs them at the head and records the result |
+| `mergelint submit <pull request> --by <name>` | records who the author is |
+| `mergelint verdict <pull request> <verdict> [--by <name>]` | records a verdict at the head |
+| `mergelint can-merge <pull request>` | judges the pull request by the rules |
+| `mergelint rules` | lists the rules and presets that exist |
+
+`<pull request>` is a number, a URL or a branch name.
