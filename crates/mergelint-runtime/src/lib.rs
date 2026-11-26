@@ -1,6 +1,6 @@
 use mergelint_config::Config;
 use mergelint_engine::{Registry, RegistryError, Report, evaluate};
-use mergelint_model::Answers;
+use mergelint_model::{Answers, Level, Options};
 use mergelint_ports::{ChangeSource, Oracle, SourceError};
 use std::error::Error;
 use std::fmt;
@@ -34,8 +34,19 @@ pub fn judge(
     registry: &Registry,
     config: &Config,
 ) -> Result<Report, JudgeError> {
+    let mut registry = registry.clone();
+    let mut levels = Vec::new();
+    for declared in &config.declared {
+        registry.declare(declared).map_err(JudgeError::Rules)?;
+        levels.push(Level {
+            rule: declared.id.clone(),
+            severity: declared.severity,
+            options: Options::new(),
+        });
+    }
+    levels.extend(config.levels.iter().cloned());
     let ruleset = registry
-        .ruleset(&config.extends, &config.levels)
+        .ruleset(&config.extends, &levels)
         .map_err(JudgeError::Rules)?;
     let change = outside
         .changes

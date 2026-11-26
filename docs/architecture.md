@@ -14,7 +14,7 @@ Everything that touches the outside happens in `collect`. `judge` is pure.
 
 | Path | Holds | May depend on | Pure |
 | --- | --- | --- | --- |
-| `crates/mergelint-model` | `Change`, `Record`, `Verdict`, `Finding`, `RuleId`, `Question`, `Likelihood` | nothing | yes |
+| `crates/mergelint-model` | `Change`, `Record`, `Verdict`, `Finding`, `RuleId`, `DeclaredRule`, `Question`, `Likelihood` | nothing | yes |
 | `crates/mergelint-engine` | `Plugin`, `Registry`, `Ruleset`, `evaluate` | model | yes |
 | `crates/mergelint-ports` | `ChangeSource`, `Oracle` | model | yes |
 | `crates/mergelint-config` | `mergelint.toml` into `Config` | model; `serde`, `toml` | yes |
@@ -86,7 +86,7 @@ A plugin's tests may use another plugin; its code may not.
 | Source | For | Written as | State |
 | --- | --- | --- | --- |
 | A plugin in this repository | conventions many teams share | Rust, compiled into the binary | built |
-| The repository's `mergelint.toml` | a team's own rules | a condition over facts, or one yes/no question; no code | planned |
+| The repository's `mergelint.toml` | a team's own rules | a condition over facts, or one yes/no question; no code | built |
 | A command the repository names | what a condition cannot express | any language; the change as JSON on standard input, findings as JSON on standard output | planned |
 
 A rule from any source has an id, a level and findings, and is listed, turned
@@ -138,6 +138,39 @@ run = "pnpm vitest run"
 
 Unknown keys are refused. This file is the one place that says which rules are
 in force.
+
+### Rules a repository declares
+
+```toml
+[rule."team/migration-needs-plan"]
+summary = "A migration comes with a plan."
+when    = { paths = ["db/migrations/**"] }
+require = { heading = "Migration plan" }
+
+[rule."team/title-says-what-changes"]
+summary = "The title says what behaviour changes."
+level   = "warn"
+ask     = "Does this title say what behaviour changes?"
+about   = "title"
+```
+
+- The name is `<yours>/<name>`. The first part may not be the name of an
+  installed plugin.
+- `summary` is required.
+- `level` is `error` when left out. An entry under `[rules]` for the same id
+  overrides it, as for any rule.
+- `when.paths` limits the rule to changes that touch a matching path. A pattern
+  is matched against the whole path from the root of the repository: `*` and
+  `?` stay within one folder, `**` spans folders. Without `when`, the rule
+  applies to every change.
+- Exactly one of:
+  - `require = { heading = "..." }`: the description has a heading of that
+    name, at any level.
+  - `ask = "..."`: a yes/no question, judged like any rule that asks. `about`
+    is `title`, `body` or `description` (both; the default). `otherwise` is the
+    message when the answer is no.
+
+A declared rule is data the engine interprets. It runs no code and stays pure.
 
 ## Repository checks
 

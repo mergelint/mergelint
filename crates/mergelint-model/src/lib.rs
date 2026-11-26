@@ -155,6 +155,32 @@ pub struct Level {
     pub options: Options,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    Title,
+    Body,
+    Description,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Demand {
+    Heading(String),
+    Answer {
+        ask: String,
+        otherwise: String,
+        about: Part,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeclaredRule {
+    pub id: RuleId,
+    pub summary: String,
+    pub severity: Severity,
+    pub when: Vec<String>,
+    pub demand: Demand,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Actor {
     Person(String),
@@ -287,22 +313,26 @@ pub struct Change {
     pub author: Actor,
     pub title: String,
     pub body: String,
+    pub paths: Vec<String>,
     pub records: Vec<Record>,
     pub rejected: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pull {
+    pub head: Sha,
+    pub opened_by: Actor,
+    pub title: String,
+    pub body: String,
+    pub paths: Vec<String>,
+    pub comments: Vec<Comment>,
+}
+
 impl Change {
-    pub fn assemble(
-        head: Sha,
-        opened_by: Actor,
-        title: String,
-        body: String,
-        comments: &[Comment],
-        prefix: &str,
-    ) -> Self {
+    pub fn assemble(pull: Pull, prefix: &str) -> Self {
         let mut records = Vec::new();
         let mut rejected = Vec::new();
-        for comment in comments {
+        for comment in &pull.comments {
             let first = comment.text.lines().next().unwrap_or_default().trim_end();
             match Record::parse(first, prefix, &comment.writer) {
                 Some(_) if !comment.may_record => rejected.push(format!(
@@ -318,12 +348,13 @@ impl Change {
             .iter()
             .rev()
             .find(|record| record.kind == RecordKind::Submitted)
-            .map_or(opened_by, |record| record.by.clone());
+            .map_or(pull.opened_by, |record| record.by.clone());
         Self {
-            head,
+            head: pull.head,
             author,
-            title,
-            body,
+            title: pull.title,
+            body: pull.body,
+            paths: pull.paths,
             records,
             rejected,
         }
@@ -543,14 +574,15 @@ mod tests {
                 text: text.clone(),
             })
             .collect();
-        Change::assemble(
-            Sha::parse(&"b".repeat(40)).unwrap(),
-            person("octo"),
-            "title".to_owned(),
-            "body".to_owned(),
-            &comments,
-            "mergelint",
-        )
+        let pull = Pull {
+            head: Sha::parse(&"b".repeat(40)).unwrap(),
+            opened_by: person("octo"),
+            title: "title".to_owned(),
+            body: "body".to_owned(),
+            paths: vec!["src/list.rs".to_owned()],
+            comments,
+        };
+        Change::assemble(pull, "mergelint")
     }
 
     #[test]

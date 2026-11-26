@@ -24,7 +24,7 @@ fn judged(name: &str, config: Option<&str>, comments: &[(&str, String)]) -> Outp
         })
         .collect();
     let pull = format!(
-        "{{\"headRefOid\":\"{}\",\"author\":{{\"login\":\"octo\",\"is_bot\":false}},\"title\":\"fix(list): stop the flicker\",\"body\":\"## Why\\nIt flickered.\\n\",\"comments\":[{}]}}",
+        "{{\"headRefOid\":\"{}\",\"author\":{{\"login\":\"octo\",\"is_bot\":false}},\"title\":\"fix(list): stop the flicker\",\"body\":\"## Why\\nIt flickered.\\n\",\"comments\":[{}],\"files\":[{{\"path\":\"db/migrations/001.sql\"}}],\"changedFiles\":1}}",
         "b".repeat(40),
         comments.join(",")
     );
@@ -140,7 +140,38 @@ fn a_file_that_names_an_unknown_rule_is_an_error_not_a_pass() {
     let output = judged("unknown", Some(config), &[("hubot", verdict("PASS"))]);
     assert_eq!(
         text(output.stderr),
-        "mergelint: mergelint.toml: no plugin defines the rule team/missing\n"
+        "mergelint: mergelint.toml: nothing defines the rule team/missing\n"
+    );
+    assert_eq!(output.status.code(), Some(3));
+}
+
+const DECLARING: &str = "[rule.\"team/migration-needs-plan\"]\nsummary = \"A migration comes with a plan.\"\nwhen = { paths = [\"db/migrations/**\"] }\nrequire = { heading = \"Migration plan\" }\n";
+
+#[test]
+fn a_rule_the_repository_declares_is_judged_like_any_other() {
+    let output = judged("declared", Some(DECLARING), &[]);
+    assert_eq!(
+        text(output.stdout),
+        "error  team/migration-needs-plan  the description has no heading \"Migration plan\"\ncannot merge\n"
+    );
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn a_declared_rule_can_be_loosened_under_rules_like_any_other() {
+    let config = format!("{DECLARING}\n[rules]\n\"team/migration-needs-plan\" = \"warn\"\n");
+    let output = judged("loosened", Some(&config), &[]);
+    assert!(text(output.stdout).ends_with("\ncan merge\n"));
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn a_rule_declared_under_a_plugins_name_is_refused() {
+    let config = DECLARING.replace("team/", "pstack/");
+    let output = judged("reserved", Some(&config), &[]);
+    assert_eq!(
+        text(output.stderr),
+        "mergelint: mergelint.toml: the rule pstack/migration-needs-plan is declared under the name of an installed plugin; use a name of your own, such as team/migration-needs-plan\n"
     );
     assert_eq!(output.status.code(), Some(3));
 }

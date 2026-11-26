@@ -1,7 +1,6 @@
 mod can_merge;
 mod plugins;
 
-use mergelint_engine::Judgment;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
@@ -44,10 +43,7 @@ fn rules() -> Result<String, String> {
     let registry = plugins::registry().map_err(|error| error.to_string())?;
     let mut text = String::new();
     for rule in registry.rules() {
-        let asks = match rule.judgment {
-            Judgment::Answer(_) => " (asks an oracle)",
-            Judgment::Facts(_) => "",
-        };
+        let asks = if rule.asks() { " (asks an oracle)" } else { "" };
         text.push_str(&format!("{}  {}{asks}\n", rule.id, rule.summary));
     }
     for preset in registry.presets() {

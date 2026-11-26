@@ -1,4 +1,6 @@
-use mergelint_model::{Level, Options, RuleId, Setting, Severity, is_name};
+use mergelint_model::{
+    DeclaredRule, Demand, Level, Options, Part, RuleId, Setting, Severity, is_name,
+};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -10,6 +12,7 @@ pub const PREFIX: &str = "mergelint";
 pub struct Config {
     pub extends: Vec<String>,
     pub levels: Vec<Level>,
+    pub declared: Vec<DeclaredRule>,
     pub checks: Vec<CheckCommand>,
     pub prefix: String,
     pub writers: Vec<String>,
@@ -20,6 +23,7 @@ impl Default for Config {
         Self {
             extends: Vec::new(),
             levels: Vec::new(),
+            declared: Vec::new(),
             checks: Vec::new(),
             prefix: PREFIX.to_owned(),
             writers: Vec::new(),
@@ -41,6 +45,7 @@ pub enum ConfigError {
     InvalidOption { rule: String, option: String },
     InvalidCheck(String),
     InvalidPrefix(String),
+    InvalidDeclaredRule { rule: String, problem: String },
 }
 
 impl fmt::Display for ConfigError {
@@ -58,6 +63,9 @@ impl fmt::Display for ConfigError {
                 formatter,
                 "[rules] gives {rule} the option {option}, which is not true, false, a whole number or a string"
             ),
+            Self::InvalidDeclaredRule { rule, problem } => {
+                write!(formatter, "[rule.\"{rule}\"] {problem}")
+            }
             Self::InvalidPrefix(prefix) => write!(
                 formatter,
                 "[records] gives the prefix {prefix}, which is not lowercase words joined by hyphens"
@@ -87,6 +95,30 @@ struct RawCheck {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RawWhen {
+    paths: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawRequire {
+    heading: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawRule {
+    summary: String,
+    level: Option<String>,
+    when: Option<RawWhen>,
+    require: Option<RawRequire>,
+    ask: Option<String>,
+    otherwise: Option<String>,
+    about: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawRecords {
     prefix: Option<String>,
     #[serde(default)]
@@ -100,6 +132,8 @@ struct File {
     extends: Vec<String>,
     #[serde(default)]
     rules: BTreeMap<String, RawLevel>,
+    #[serde(default)]
+    rule: BTreeMap<String, RawRule>,
     #[serde(default)]
     checks: BTreeMap<String, RawCheck>,
     records: Option<RawRecords>,
@@ -115,11 +149,8 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
             RawLevel::Plain(level) => (level, BTreeMap::new()),
             RawLevel::WithOptions(level, options) => (level, options),
         };
-        let severity = match level.as_str() {
-            "off" => Severity::Off,
-            "warn" => Severity::Warn,
-            "error" => Severity::Error,
-            _ => return Err(ConfigError::UnknownLevel { rule, level }),
+        let Some(severity) = severity(&level) else {
+            return Err(ConfigError::UnknownLevel { rule, level });
         };
         let mut options = Options::new();
         for (option, value) in raw_options {
@@ -136,6 +167,14 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
             severity,
             options,
         });
+    }
+    let mut declared = Vec::new();
+    for (rule, raw) in file.rule {
+        let invalid = |problem: &str| ConfigError::InvalidDeclaredRule {
+            rule: rule.clone(),
+            problem: problem.to_owned(),
+        };
+        declared.push(declare(&rule, raw).map_err(|problem| invalid(&problem))?);
     }
     let mut checks = Vec::new();
     for (name, check) in file.checks {
@@ -160,9 +199,75 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
     Ok(Config {
         extends: file.extends,
         levels,
+        declared,
         checks,
         prefix,
         writers,
+    })
+}
+
+fn severity(level: &str) -> Option<Severity> {
+    match level {
+        "off" => Some(Severity::Off),
+        "warn" => Some(Severity::Warn),
+        "error" => Some(Severity::Error),
+        _ => None,
+    }
+}
+
+fn declare(rule: &str, raw: RawRule) -> Result<DeclaredRule, String> {
+    let id = RuleId::parse(rule).map_err(|_| "is not named plugin/name".to_owned())?;
+    if raw.summary.trim().is_empty() {
+        return Err("needs a summary".to_owned());
+    }
+    let level = raw.level.as_deref().unwrap_or("error");
+    let severity =
+        severity(level).ok_or_else(|| format!("has the level {level}; use off, warn or error"))?;
+    let when = raw.when.map(|when| when.paths).unwrap_or_default();
+    if when.iter().any(|pattern| pattern.trim().is_empty()) {
+        return Err("has an empty pattern in when.paths".to_owned());
+    }
+    let demand = match (raw.require, raw.ask) {
+        (Some(require), None) => {
+            if raw.otherwise.is_some() || raw.about.is_some() {
+                return Err("uses otherwise or about, which belong to ask".to_owned());
+            }
+            if require.heading.trim().is_empty() {
+                return Err("requires an empty heading".to_owned());
+            }
+            Demand::Heading(require.heading)
+        }
+        (None, Some(ask)) => {
+            if ask.trim().is_empty() {
+                return Err("asks an empty question".to_owned());
+            }
+            let about = match raw.about.as_deref() {
+                None | Some("description") => Part::Description,
+                Some("title") => Part::Title,
+                Some("body") => Part::Body,
+                Some(other) => {
+                    return Err(format!(
+                        "asks about {other}; use title, body or description"
+                    ));
+                }
+            };
+            let otherwise = raw
+                .otherwise
+                .unwrap_or_else(|| format!("the answer to \"{ask}\" is no"));
+            Demand::Answer {
+                ask,
+                otherwise,
+                about,
+            }
+        }
+        _ => return Err("needs exactly one of require and ask".to_owned()),
+    };
+    Ok(DeclaredRule {
+        id,
+        summary: raw.summary,
+        severity,
+        when,
+        demand,
     })
 }
 
@@ -216,6 +321,96 @@ mod tests {
                 name: "test".to_owned(),
                 run: "pnpm vitest run".to_owned()
             }]
+        );
+    }
+
+    #[test]
+    fn a_file_declares_rules_of_its_own() {
+        let config = parse(concat!(
+            "[rule.\"team/migration-needs-plan\"]\n",
+            "summary = \"A migration comes with a plan.\"\n",
+            "when = { paths = [\"db/migrations/**\"] }\n",
+            "require = { heading = \"Migration plan\" }\n\n",
+            "[rule.\"team/title-says-what-changes\"]\n",
+            "summary = \"The title says what changes.\"\n",
+            "level = \"warn\"\n",
+            "ask = \"Does this title say what behaviour changes?\"\n",
+            "about = \"title\"\n",
+        ))
+        .unwrap();
+        assert_eq!(
+            config.declared,
+            [
+                DeclaredRule {
+                    id: RuleId::parse("team/migration-needs-plan").unwrap(),
+                    summary: "A migration comes with a plan.".to_owned(),
+                    severity: Severity::Error,
+                    when: vec!["db/migrations/**".to_owned()],
+                    demand: Demand::Heading("Migration plan".to_owned()),
+                },
+                DeclaredRule {
+                    id: RuleId::parse("team/title-says-what-changes").unwrap(),
+                    summary: "The title says what changes.".to_owned(),
+                    severity: Severity::Warn,
+                    when: Vec::new(),
+                    demand: Demand::Answer {
+                        ask: "Does this title say what behaviour changes?".to_owned(),
+                        otherwise:
+                            "the answer to \"Does this title say what behaviour changes?\" is no"
+                                .to_owned(),
+                        about: Part::Title,
+                    },
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_declared_rule_that_does_not_hold_together_says_why() {
+        let cases = [
+            ("summary = \"S\"\n", "needs exactly one of require and ask"),
+            (
+                "summary = \"S\"\nask = \"Q?\"\nrequire = { heading = \"H\" }\n",
+                "needs exactly one of require and ask",
+            ),
+            ("summary = \" \"\nask = \"Q?\"\n", "needs a summary"),
+            (
+                "summary = \"S\"\nask = \"Q?\"\nlevel = \"fatal\"\n",
+                "has the level fatal; use off, warn or error",
+            ),
+            (
+                "summary = \"S\"\nask = \"Q?\"\nabout = \"diff\"\n",
+                "asks about diff; use title, body or description",
+            ),
+            (
+                "summary = \"S\"\nrequire = { heading = \"H\" }\nabout = \"title\"\n",
+                "uses otherwise or about, which belong to ask",
+            ),
+            (
+                "summary = \"S\"\nrequire = { heading = \"\" }\n",
+                "requires an empty heading",
+            ),
+            (
+                "summary = \"S\"\nask = \"Q?\"\nwhen = { paths = [\"\"] }\n",
+                "has an empty pattern in when.paths",
+            ),
+        ];
+        for (table, problem) in cases {
+            assert_eq!(
+                parse(&format!("[rule.\"team/x\"]\n{table}")).unwrap_err(),
+                ConfigError::InvalidDeclaredRule {
+                    rule: "team/x".to_owned(),
+                    problem: problem.to_owned()
+                },
+                "{table}"
+            );
+        }
+        assert_eq!(
+            parse("[rule.plan]\nsummary = \"S\"\nask = \"Q?\"\n").unwrap_err(),
+            ConfigError::InvalidDeclaredRule {
+                rule: "plan".to_owned(),
+                problem: "is not named plugin/name".to_owned()
+            }
         );
     }
 

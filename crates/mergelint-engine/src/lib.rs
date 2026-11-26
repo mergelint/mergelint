@@ -1,17 +1,21 @@
+mod glob;
+
 use mergelint_model::{
-    Answers, Change, Finding, Level, Options, Question, RuleId, SettingKind, Severity, is_name,
+    Answers, Change, DeclaredRule, Demand, Finding, Level, Options, Part, Question, RuleId,
+    SettingKind, Severity, is_name,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt;
 
 pub type Check = fn(&Change, &Options) -> Vec<String>;
+pub type State = fn(&Change) -> String;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Asked {
     pub ask: &'static str,
     pub otherwise: &'static str,
-    pub state: fn(&Change) -> String,
+    pub state: State,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -42,11 +46,37 @@ pub struct Plugin {
 }
 
 #[derive(Debug, Clone)]
+enum Judge {
+    Facts(Check),
+    Answer {
+        ask: String,
+        otherwise: String,
+        state: State,
+    },
+    Heading(String),
+}
+
+#[derive(Debug, Clone)]
 pub struct Rule {
     pub id: RuleId,
-    pub summary: &'static str,
+    pub summary: String,
     pub options: &'static [(&'static str, SettingKind)],
-    pub judgment: Judgment,
+    when: Vec<String>,
+    judge: Judge,
+}
+
+impl Rule {
+    pub fn asks(&self) -> bool {
+        matches!(self.judge, Judge::Answer { .. })
+    }
+
+    fn applies(&self, change: &Change) -> bool {
+        self.when.is_empty()
+            || change
+                .paths
+                .iter()
+                .any(|path| self.when.iter().any(|pattern| glob::matches(pattern, path)))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +84,7 @@ pub enum RegistryError {
     InvalidName(String),
     DuplicateRule(RuleId),
     DuplicatePreset(String),
+    PluginsName(RuleId),
     UnknownPreset(String),
     UnknownRule(String),
     UnknownOption {
@@ -73,12 +104,17 @@ impl fmt::Display for RegistryError {
             Self::InvalidName(name) => {
                 write!(formatter, "not lowercase words joined by hyphens: {name}")
             }
-            Self::DuplicateRule(id) => write!(formatter, "two plugins define the rule {id}"),
+            Self::DuplicateRule(id) => write!(formatter, "the rule {id} is defined twice"),
             Self::DuplicatePreset(name) => {
                 write!(formatter, "two plugins define the preset {name}")
             }
+            Self::PluginsName(id) => write!(
+                formatter,
+                "the rule {id} is declared under the name of an installed plugin; use a name of your own, such as team/{}",
+                id.name()
+            ),
             Self::UnknownPreset(name) => write!(formatter, "no plugin defines the preset {name}"),
-            Self::UnknownRule(id) => write!(formatter, "no plugin defines the rule {id}"),
+            Self::UnknownRule(id) => write!(formatter, "nothing defines the rule {id}"),
             Self::UnknownOption { rule, option } => {
                 write!(formatter, "the rule {rule} has no option {option}")
             }
@@ -98,6 +134,7 @@ impl Error for RegistryError {}
 
 #[derive(Debug, Clone, Default)]
 pub struct Registry {
+    plugins: BTreeSet<&'static str>,
     rules: BTreeMap<RuleId, Rule>,
     presets: BTreeMap<String, &'static [(&'static str, Severity)]>,
 }
@@ -112,18 +149,25 @@ impl Registry {
     }
 
     pub fn add(&mut self, plugin: Plugin) -> Result<(), RegistryError> {
+        self.plugins.insert(plugin.name);
         for definition in plugin.rules {
             let id = RuleId::new(plugin.name, definition.name)
                 .map_err(|invalid| RegistryError::InvalidName(invalid.0))?;
-            let rule = Rule {
-                id: id.clone(),
-                summary: definition.summary,
-                options: definition.options,
-                judgment: definition.judgment,
+            let judge = match definition.judgment {
+                Judgment::Facts(check) => Judge::Facts(check),
+                Judgment::Answer(asked) => Judge::Answer {
+                    ask: asked.ask.to_owned(),
+                    otherwise: asked.otherwise.to_owned(),
+                    state: asked.state,
+                },
             };
-            if self.rules.insert(id.clone(), rule).is_some() {
-                return Err(RegistryError::DuplicateRule(id));
-            }
+            self.insert(Rule {
+                id,
+                summary: definition.summary.to_owned(),
+                options: definition.options,
+                when: Vec::new(),
+                judge,
+            })?;
         }
         for preset in plugin.presets {
             let name = format!("{}/{}", plugin.name, preset.name);
@@ -135,6 +179,43 @@ impl Registry {
             }
         }
         Ok(())
+    }
+
+    pub fn declare(&mut self, declared: &DeclaredRule) -> Result<(), RegistryError> {
+        if self.plugins.contains(declared.id.plugin()) {
+            return Err(RegistryError::PluginsName(declared.id.clone()));
+        }
+        let judge = match &declared.demand {
+            Demand::Heading(heading) => Judge::Heading(heading.clone()),
+            Demand::Answer {
+                ask,
+                otherwise,
+                about,
+            } => Judge::Answer {
+                ask: ask.clone(),
+                otherwise: otherwise.clone(),
+                state: match about {
+                    Part::Title => title,
+                    Part::Body => body,
+                    Part::Description => description,
+                },
+            },
+        };
+        self.insert(Rule {
+            id: declared.id.clone(),
+            summary: declared.summary.clone(),
+            options: &[],
+            when: declared.when.clone(),
+            judge,
+        })
+    }
+
+    fn insert(&mut self, rule: Rule) -> Result<(), RegistryError> {
+        let id = rule.id.clone();
+        match self.rules.insert(id.clone(), rule) {
+            Some(_) => Err(RegistryError::DuplicateRule(id)),
+            None => Ok(()),
+        }
     }
 
     pub fn rules(&self) -> impl Iterator<Item = &Rule> {
@@ -196,6 +277,25 @@ impl Registry {
     }
 }
 
+fn title(change: &Change) -> String {
+    change.title.clone()
+}
+
+fn body(change: &Change) -> String {
+    change.body.clone()
+}
+
+fn description(change: &Change) -> String {
+    format!("{}\n\n{}", change.title, change.body)
+}
+
+fn has_heading(text: &str, heading: &str) -> bool {
+    text.lines().any(|line| {
+        let name = line.trim_start_matches('#');
+        name.len() < line.len() && name.trim() == heading
+    })
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Ruleset {
     rules: Vec<(Rule, Severity, Options)>,
@@ -211,13 +311,14 @@ impl Ruleset {
     pub fn questions(&self, change: &Change) -> Vec<Question> {
         self.rules
             .iter()
-            .filter_map(|(rule, _, _)| match rule.judgment {
-                Judgment::Answer(asked) => Some(Question {
+            .filter(|(rule, _, _)| rule.applies(change))
+            .filter_map(|(rule, _, _)| match &rule.judge {
+                Judge::Answer { ask, state, .. } => Some(Question {
                     rule: rule.id.clone(),
-                    ask: asked.ask.to_owned(),
-                    state: (asked.state)(change),
+                    ask: ask.clone(),
+                    state: state(change),
                 }),
-                Judgment::Facts(_) => None,
+                Judge::Facts(_) | Judge::Heading(_) => None,
             })
             .collect()
     }
@@ -239,26 +340,29 @@ impl Report {
 pub fn evaluate(change: &Change, ruleset: &Ruleset, answers: &Answers) -> Report {
     let mut findings = Vec::new();
     for (rule, severity, options) in &ruleset.rules {
-        let found = match rule.judgment {
-            Judgment::Facts(check) => check(change, options)
+        if !rule.applies(change) {
+            continue;
+        }
+        let found = match &rule.judge {
+            Judge::Facts(check) => check(change, options)
                 .into_iter()
                 .map(|message| (*severity, message))
                 .collect(),
-            Judgment::Answer(asked) => match answers.get(&rule.id) {
+            Judge::Heading(heading) if has_heading(&change.body, heading) => Vec::new(),
+            Judge::Heading(heading) => vec![(
+                *severity,
+                format!("the description has no heading \"{heading}\""),
+            )],
+            Judge::Answer { ask, otherwise, .. } => match answers.get(&rule.id) {
                 Some(likelihood) if likelihood.holds() => Vec::new(),
-                Some(likelihood) if likelihood.fails() => {
-                    vec![(*severity, asked.otherwise.to_owned())]
-                }
+                Some(likelihood) if likelihood.fails() => vec![(*severity, otherwise.clone())],
                 Some(likelihood) => vec![(
                     Severity::Warn,
-                    format!(
-                        "the answer to \"{}\" was unsure, at {likelihood}",
-                        asked.ask
-                    ),
+                    format!("the answer to \"{ask}\" was unsure, at {likelihood}"),
                 )],
                 None => vec![(
                     Severity::Warn,
-                    format!("not judged: no oracle answered \"{}\"", asked.ask),
+                    format!("not judged: no oracle answered \"{ask}\""),
                 )],
             },
         };

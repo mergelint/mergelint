@@ -23,6 +23,7 @@ fn messages(records: Vec<Record>) -> Vec<String> {
         author: Actor::Agent("worker".to_owned()),
         title: String::new(),
         body: String::new(),
+        paths: Vec::new(),
         records,
         rejected: Vec::new(),
     };
@@ -102,6 +103,7 @@ fn a_record_that_could_not_be_read_is_reported_as_a_warning() {
         author: Actor::Agent("worker".to_owned()),
         title: String::new(),
         body: String::new(),
+        paths: Vec::new(),
         records: vec![verdict(Verdict::Pass, "b")],
         rejected: vec![
             "sha is missing in the record \"mergelint-verdict verdict=PASS\"".to_owned(),

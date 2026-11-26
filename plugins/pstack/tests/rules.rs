@@ -26,6 +26,7 @@ fn change(body: &str, records: Vec<Record>) -> Change {
         author: agent("worker"),
         title: "fix(list): stop the flicker".to_owned(),
         body: body.to_owned(),
+        paths: Vec::new(),
         records,
         rejected: Vec::new(),
     }

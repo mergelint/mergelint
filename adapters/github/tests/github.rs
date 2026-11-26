@@ -39,7 +39,9 @@ fn pull(comments: Value) -> Value {
         "author": { "login": "octo", "is_bot": false },
         "title": "fix(list): stop the flicker",
         "body": "## Why\nIt flickered.\n",
-        "comments": comments
+        "comments": comments,
+        "files": [{ "path": "src/list.rs" }, { "path": "db/migrations/001.sql" }],
+        "changedFiles": 2
     })
 }
 
@@ -59,13 +61,14 @@ fn a_pull_request_becomes_a_change_with_the_records_in_its_comments() {
     assert_eq!(change.author, Actor::Agent("worker".to_owned()));
     assert_eq!(change.title, "fix(list): stop the flicker");
     assert_eq!(change.body, "## Why\nIt flickered.\n");
+    assert_eq!(change.paths, ["src/list.rs", "db/migrations/001.sql"]);
     assert_eq!(change.records.len(), 2);
     assert_eq!(change.records[1].kind, RecordKind::Verdict(Verdict::Pass));
     assert_eq!(change.records[1].by, Actor::Person("hubot".to_owned()));
     let asked = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("reads/asked");
     assert_eq!(
         fs::read_to_string(asked).unwrap(),
-        "pr\nview\n--json\nheadRefOid,author,title,body,comments\n--\n7\n"
+        "pr\nview\n--json\nheadRefOid,author,title,body,comments,files,changedFiles\n--\n7\n"
     );
 }
 
@@ -151,4 +154,18 @@ fn a_reply_without_a_head_is_an_error() {
         .change("7")
         .unwrap_err();
     assert_eq!(error.0, "the GitHub CLI gave no headRefOid");
+}
+
+#[test]
+fn a_pull_request_whose_files_are_only_partly_listed_is_an_error() {
+    let mut partial = pull(json!([]));
+    partial["changedFiles"] = json!(250);
+    let program = printing("partial", &partial);
+    let error = Github::new(&program, "mergelint", &[])
+        .change("7")
+        .unwrap_err();
+    assert_eq!(
+        error.0,
+        "the pull request 7 changes 250 files and the GitHub CLI listed 2; it cannot be judged from part of its files"
+    );
 }

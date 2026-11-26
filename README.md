@@ -20,7 +20,15 @@ run = "pnpm vitest run"
 
 Rules come from plugins. `pstack/recommended` brings the conventions of
 [pstack](https://github.com/cursor/plugins/tree/main/pstack); a repository
-loosens, tightens or turns off each rule in its own `mergelint.toml`.
+loosens, tightens or turns off each rule in its own `mergelint.toml`, and adds
+rules of its own there without writing code:
+
+```toml
+[rule."team/migration-needs-plan"]
+summary = "A migration comes with a plan."
+when    = { paths = ["db/migrations/**"] }
+require = { heading = "Migration plan" }
+```
 
 ## Status
 

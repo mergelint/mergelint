@@ -15,6 +15,7 @@ impl ChangeSource for OneChange {
                 author: Actor::Agent("worker".to_owned()),
                 title: "fix: stop the flicker".to_owned(),
                 body: "The list flickered.".to_owned(),
+                paths: Vec::new(),
                 records: Vec::new(),
                 rejected: Vec::new(),
             })

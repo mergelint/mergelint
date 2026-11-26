@@ -2,7 +2,8 @@ use mergelint_engine::{
     Asked, Judgment, Plugin, PresetDefinition, Registry, RegistryError, RuleDefinition, evaluate,
 };
 use mergelint_model::{
-    Actor, Answers, Change, Level, Likelihood, Options, RuleId, Setting, SettingKind, Severity, Sha,
+    Actor, Answers, Change, DeclaredRule, Demand, Level, Likelihood, Options, Part, RuleId,
+    Setting, SettingKind, Severity, Sha,
 };
 
 fn change() -> Change {
@@ -11,6 +12,7 @@ fn change() -> Change {
         author: Actor::Agent("worker".to_owned()),
         title: "fix: stop the flicker".to_owned(),
         body: "The list flickered.".to_owned(),
+        paths: Vec::new(),
         records: Vec::new(),
         rejected: Vec::new(),
     }
@@ -251,5 +253,123 @@ fn an_unsure_or_missing_answer_warns_and_never_blocks() {
             Severity::Warn,
             "not judged: no oracle answered \"Is this text kind?\"".to_owned()
         )]
+    );
+}
+
+fn declared(when: &[&str], demand: Demand) -> DeclaredRule {
+    DeclaredRule {
+        id: id("team/ours"),
+        summary: "Ours.".to_owned(),
+        severity: Severity::Error,
+        when: when.iter().map(|pattern| (*pattern).to_owned()).collect(),
+        demand,
+    }
+}
+
+fn judged(rule: &DeclaredRule, change: &Change, answers: &Answers) -> Vec<String> {
+    let mut registry = registry();
+    registry.declare(rule).unwrap();
+    let ruleset = registry
+        .ruleset(&[], &[level("team/ours", Severity::Error, &[])])
+        .unwrap();
+    evaluate(change, &ruleset, answers)
+        .findings
+        .into_iter()
+        .map(|finding| finding.message)
+        .collect()
+}
+
+#[test]
+fn a_declared_rule_requires_a_heading_in_the_description() {
+    let rule = declared(&[], Demand::Heading("Migration plan".to_owned()));
+    assert_eq!(
+        judged(&rule, &change(), &Answers::new()),
+        ["the description has no heading \"Migration plan\""]
+    );
+    for body in [
+        "## Migration plan\nBackfill first.",
+        "intro\n### Migration plan  \n",
+    ] {
+        let mut planned = change();
+        planned.body = body.to_owned();
+        assert!(
+            judged(&rule, &planned, &Answers::new()).is_empty(),
+            "{body}"
+        );
+    }
+    let mut mentioned = change();
+    mentioned.body = "The Migration plan is below.\n## Migration plans\n".to_owned();
+    assert_eq!(judged(&rule, &mentioned, &Answers::new()).len(), 1);
+}
+
+#[test]
+fn a_declared_rule_applies_only_when_a_changed_path_matches() {
+    let rule = declared(
+        &["db/migrations/**", "schema.sql"],
+        Demand::Heading("Migration plan".to_owned()),
+    );
+    let mut elsewhere = change();
+    elsewhere.paths = vec!["src/list.rs".to_owned()];
+    assert!(judged(&rule, &elsewhere, &Answers::new()).is_empty());
+    let mut migrating = change();
+    migrating.paths = vec!["src/list.rs".to_owned(), "db/migrations/001.sql".to_owned()];
+    assert_eq!(judged(&rule, &migrating, &Answers::new()).len(), 1);
+}
+
+#[test]
+fn a_declared_rule_asks_its_question_about_the_part_it_names() {
+    let asking = |about| {
+        declared(
+            &["db/**"],
+            Demand::Answer {
+                ask: "Is it kind?".to_owned(),
+                otherwise: "it is not kind".to_owned(),
+                about,
+            },
+        )
+    };
+    let mut migrating = change();
+    migrating.paths = vec!["db/001.sql".to_owned()];
+    let states = [
+        (Part::Title, "fix: stop the flicker"),
+        (Part::Body, "The list flickered."),
+        (
+            Part::Description,
+            "fix: stop the flicker\n\nThe list flickered.",
+        ),
+    ];
+    for (about, state) in states {
+        let mut registry = registry();
+        registry.declare(&asking(about)).unwrap();
+        let ruleset = registry
+            .ruleset(&[], &[level("team/ours", Severity::Error, &[])])
+            .unwrap();
+        assert_eq!(ruleset.questions(&migrating)[0].state, state);
+        assert!(ruleset.questions(&change()).is_empty());
+    }
+    let no: Answers = [(id("team/ours"), Likelihood::from_probability(0.1).unwrap())]
+        .into_iter()
+        .collect();
+    assert_eq!(
+        judged(&asking(Part::Title), &migrating, &no),
+        ["it is not kind"]
+    );
+    assert!(judged(&asking(Part::Title), &change(), &no).is_empty());
+}
+
+#[test]
+fn a_declared_rule_cannot_take_a_plugins_name_or_an_existing_id() {
+    let mut registry = registry();
+    let mut borrowed = declared(&[], Demand::Heading("Plan".to_owned()));
+    borrowed.id = id("sample/ours");
+    assert_eq!(
+        registry.declare(&borrowed).unwrap_err(),
+        RegistryError::PluginsName(id("sample/ours"))
+    );
+    let ours = declared(&[], Demand::Heading("Plan".to_owned()));
+    registry.declare(&ours).unwrap();
+    assert_eq!(
+        registry.declare(&ours).unwrap_err(),
+        RegistryError::DuplicateRule(id("team/ours"))
     );
 }

@@ -48,7 +48,11 @@ cannot merge
 An `error` stops the merge. A `warn` is shown and does not. No oracle is asked
 yet, so a rule that asks a question warns.
 
+A pull request whose changed files the GitHub CLI lists only in part is not
+judged: a rule limited to some paths could be skipped without anyone knowing.
+
 ## `mergelint rules`
 
 Prints one line per rule, `<plugin>/<name>  <summary>`, with `(asks an oracle)`
-after a rule that asks a question, then one line per preset.
+after a rule that asks a question, then one line per preset. It lists what the
+plugins define; rules declared in `mergelint.toml` are not listed yet.

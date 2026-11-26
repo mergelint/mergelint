@@ -1,9 +1,9 @@
-use mergelint_model::{Actor, Change, Comment, Sha};
+use mergelint_model::{Actor, Change, Comment, Pull, Sha};
 use mergelint_ports::{ChangeSource, SourceError};
 use serde_json::Value;
 use std::process::Command;
 
-const FIELDS: &str = "headRefOid,author,title,body,comments";
+const FIELDS: &str = "headRefOid,author,title,body,comments,files,changedFiles";
 const WRITERS: [&str; 3] = ["OWNER", "MEMBER", "COLLABORATOR"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,13 +74,28 @@ impl ChangeSource for Github {
                 text: body.to_owned(),
             });
         }
-        Ok(Change::assemble(
+        let mut paths = Vec::new();
+        for file in pull["files"].as_array().ok_or_else(|| missing("files"))? {
+            let path = file["path"].as_str().ok_or_else(|| missing("file path"))?;
+            paths.push(path.to_owned());
+        }
+        let changed = pull["changedFiles"]
+            .as_u64()
+            .ok_or_else(|| missing("changedFiles"))?;
+        if u64::try_from(paths.len()).ok() != Some(changed) {
+            return Err(SourceError(format!(
+                "the pull request {reference} changes {changed} files and the GitHub CLI listed {}; it cannot be judged from part of its files",
+                paths.len()
+            )));
+        }
+        let pull = Pull {
             head,
             opened_by,
-            text("title")?.to_owned(),
-            text("body")?.to_owned(),
-            &comments,
-            &self.prefix,
-        ))
+            title: text("title")?.to_owned(),
+            body: text("body")?.to_owned(),
+            paths,
+            comments,
+        };
+        Ok(Change::assemble(pull, &self.prefix))
     }
 }
