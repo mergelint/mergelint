@@ -1,3 +1,4 @@
+use crate::card;
 use mergelint_config::Config;
 use mergelint_model::{Record, RecordKind, Sha, Verdict, is_agent_name};
 use mergelint_ports::{
@@ -110,24 +111,28 @@ pub fn check(
     reference: &str,
     config: &Config,
     fresh: bool,
+    author: Option<&str>,
 ) -> Result<Checked, CheckError> {
     if config.checks.is_empty() {
         return Err(CheckError::NoChecks);
     }
+    let author = named(author)?;
     let checkout = at_head(bench, reference)?;
     let tried = rehearse(bench.machine, config, fresh)?;
     let kind = RecordKind::Checks {
         passed: tried.failed.is_empty(),
     };
-    let mut comment = Record::compose(&config.prefix, &kind, &checkout, None);
-    if !tried.failed.is_empty() {
-        let names: Vec<&str> = tried
-            .failed
-            .iter()
-            .map(|check| check.name.as_str())
-            .collect();
-        comment.push_str(&format!("\n\nFailed: {}", names.join(", ")));
+    let mut lines = Vec::new();
+    if author.is_some() {
+        lines.push(Record::compose(
+            &config.prefix,
+            &RecordKind::Submitted,
+            &checkout,
+            author,
+        ));
     }
+    lines.push(Record::compose(&config.prefix, &kind, &checkout, None));
+    let comment = card::checks(&lines, &checkout, config, &tried, author);
     bench
         .records
         .write(reference, &comment)
@@ -175,7 +180,7 @@ pub fn verdict(
     let line = Record::compose(&config.prefix, &RecordKind::Verdict(verdict), &checkout, by);
     bench
         .records
-        .write(reference, &line)
+        .write(reference, &card::verdict(line, &checkout, verdict, by))
         .map_err(CheckError::Source)?;
     Ok(checkout)
 }
@@ -191,7 +196,10 @@ pub fn submit(
     let head = changes.change(reference).map_err(CheckError::Source)?.head;
     let line = Record::compose(&config.prefix, &RecordKind::Submitted, &head, by);
     records
-        .write(reference, &line)
+        .write(
+            reference,
+            &card::submitted(line, &head, by.unwrap_or_default()),
+        )
         .map_err(CheckError::Source)?;
     Ok(head)
 }

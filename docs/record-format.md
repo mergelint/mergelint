@@ -5,12 +5,38 @@ specific commit. Records are the only evidence rules accept.
 
 ## Where records live
 
-- While a change is open: the first line of a comment on its pull request. The
-  rest of the comment is for people.
+- While a change is open: in a comment on its pull request, as described under
+  "In a comment" below.
 - After it merges: trailers on the commit that lands on `main`. Not built yet.
 
 Nothing else stores them. Where a change stands is computed from its records
 each time it is asked.
+
+## In a comment
+
+A comment holds records in one of two places:
+
+- An HTML comment that opens the text, one record per line. This is what the
+  commands write. It does not show when the comment is rendered, so the rest of
+  the comment is free for people:
+
+  ```text
+  <!--
+  mergelint-submit sha=4f0c... by=worker
+  mergelint-checks sha=4f0c... result=pass
+  -->
+  ### ✅ Checks passed
+  ...
+  ```
+
+- Or the first line of the text, as it is.
+
+Nothing else in a comment is read. A record quoted lower down, in a reply or an
+example, is not a record.
+
+What the commands write below the records says, in words and a table, what was
+run on which commit and how it went. It is for readers. Rules read the records
+and nothing else.
 
 ## Lines
 

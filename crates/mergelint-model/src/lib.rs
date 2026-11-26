@@ -372,20 +372,31 @@ pub struct Pull {
     pub comments: Vec<Comment>,
 }
 
+fn record_lines(text: &str) -> Vec<&str> {
+    match text.trim_start().strip_prefix("<!--") {
+        Some(rest) => rest
+            .split_once("-->")
+            .map(|(block, _)| block.lines().map(str::trim).collect())
+            .unwrap_or_default(),
+        None => text.lines().next().map(str::trim_end).into_iter().collect(),
+    }
+}
+
 impl Change {
     pub fn assemble(pull: Pull, prefix: &str) -> Self {
         let mut records = Vec::new();
         let mut rejected = Vec::new();
         for comment in &pull.comments {
-            let first = comment.text.lines().next().unwrap_or_default().trim_end();
-            match Record::parse(first, prefix, &comment.writer) {
-                Some(_) if !comment.may_record => rejected.push(format!(
-                    "{} may not write records here, so this one does not count: \"{first}\"",
-                    comment.writer
-                )),
-                Some(Ok(record)) => records.push(record),
-                Some(Err(invalid)) => rejected.push(invalid.0),
-                None => {}
+            for line in record_lines(&comment.text) {
+                match Record::parse(line, prefix, &comment.writer) {
+                    Some(_) if !comment.may_record => rejected.push(format!(
+                        "{} may not write records here, so this one does not count: \"{line}\"",
+                        comment.writer
+                    )),
+                    Some(Ok(record)) => records.push(record),
+                    Some(Err(invalid)) => rejected.push(invalid.0),
+                    None => {}
+                }
             }
         }
         let author = records
@@ -751,6 +762,43 @@ mod tests {
         assert_eq!(change.records[1].by, person("hubot"));
         assert_eq!(change.rejected.len(), 1);
         assert_eq!(change.author, person("octo"));
+    }
+
+    #[test]
+    fn records_may_sit_in_a_leading_html_comment_where_people_do_not_see_them() {
+        let sha = "b".repeat(40);
+        let change = assembled(&[
+            (
+                "octo",
+                format!(
+                    "<!--\nmergelint-submit sha={sha} by=worker\nmergelint-checks sha={sha} result=pass\n-->\n### Checks passed\n\nmergelint-verdict sha={sha} verdict=PASS"
+                ),
+            ),
+            (
+                "hubot",
+                format!("<!-- mergelint-verdict sha={sha} verdict=FAIL -->\n### Verdict"),
+            ),
+            ("hubot", "<!-- just a note -->\nHello.".to_owned()),
+            (
+                "hubot",
+                "<!--\nmergelint-verdict sha=short verdict=PASS\n-->".to_owned(),
+            ),
+            (
+                "hubot",
+                format!("<!-- mergelint-verdict sha={sha} verdict=PASS"),
+            ),
+        ]);
+        let kinds: Vec<&RecordKind> = change.records.iter().map(|record| &record.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                &RecordKind::Submitted,
+                &RecordKind::Checks { passed: true },
+                &RecordKind::Verdict(Verdict::Fail)
+            ]
+        );
+        assert_eq!(change.author, Actor::Agent("worker".to_owned()));
+        assert_eq!(change.rejected.len(), 1);
     }
 
     #[test]

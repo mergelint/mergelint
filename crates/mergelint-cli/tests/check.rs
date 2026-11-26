@@ -103,13 +103,16 @@ fn passing_checks_are_recorded_on_the_pull_request_at_the_head() {
         format!("checks passed at {}; recorded\n", checkout.head)
     );
     assert_eq!(output.status.code(), Some(0));
-    assert_eq!(
-        checkout.commented().unwrap(),
-        format!(
-            "pr\ncomment\n--body\nmergelint-checks sha={} result=pass\n--\n7\n",
+    let commented = checkout.commented().unwrap();
+    assert!(
+        commented.starts_with(&format!(
+            "pr\ncomment\n--body\n<!--\nmergelint-checks sha={} result=pass\n-->\n### ✅ Checks passed\n",
             checkout.head
-        )
+        )),
+        "{commented}"
     );
+    assert!(commented.contains("| `files` | `ls mergelint.toml` | ✅ passed |\n"));
+    assert!(commented.ends_with("</sub>\n\n--\n7\n"), "{commented}");
 }
 
 #[test]
@@ -131,13 +134,22 @@ fn a_failing_check_shows_its_output_exits_1_and_is_recorded_as_failed() {
         "{shown}"
     );
     assert_eq!(output.status.code(), Some(1));
-    assert_eq!(
-        checkout.commented().unwrap(),
-        format!(
-            "pr\ncomment\n--body\nmergelint-checks sha={} result=fail\n\nFailed: missing\n--\n7\n",
+    let commented = checkout.commented().unwrap();
+    assert!(
+        commented.contains(&format!(
+            "<!--\nmergelint-checks sha={} result=fail\n-->\n### ❌ Checks failed\n",
             checkout.head
-        )
+        )),
+        "{commented}"
     );
+    assert!(commented.contains(
+        "| `files` | `ls mergelint.toml` | ✅ passed |\n| `missing` | `echo looking; ls no-such-file` | ❌ failed |\n"
+    ));
+    assert!(
+        commented.contains("The output is not posted here"),
+        "{commented}"
+    );
+    assert!(!commented.contains("No such file"), "{commented}");
 }
 
 #[test]
@@ -226,12 +238,13 @@ fn a_verdict_is_written_to_the_pull_request_at_the_head() {
         format!("recorded PASS+NOTES at {} by verifier\n", checkout.head)
     );
     assert_eq!(output.status.code(), Some(0));
-    assert_eq!(
-        checkout.commented().unwrap(),
-        format!(
-            "pr\ncomment\n--body\nmergelint-verdict sha={} verdict=PASS+NOTES by=verifier\n--\n7\n",
+    let commented = checkout.commented().unwrap();
+    assert!(
+        commented.starts_with(&format!(
+            "pr\ncomment\n--body\n<!--\nmergelint-verdict sha={} verdict=PASS+NOTES by=verifier\n-->\n### ✅ Verdict: PASS+NOTES\n\n`verifier` verified commit `",
             checkout.head
-        )
+        )),
+        "{commented}"
     );
 }
 
@@ -255,11 +268,31 @@ fn a_submit_names_the_author_on_the_pull_request() {
         text(output.stdout),
         format!("recorded worker as the author at {}\n", checkout.head)
     );
-    assert_eq!(
-        checkout.commented().unwrap(),
-        format!(
-            "pr\ncomment\n--body\nmergelint-submit sha={} by=worker\n--\n7\n",
+    let commented = checkout.commented().unwrap();
+    assert!(
+        commented.starts_with(&format!(
+            "pr\ncomment\n--body\n<!--\nmergelint-submit sha={} by=worker\n-->\n### 📝 Author: `worker`\n",
             checkout.head
-        )
+        )),
+        "{commented}"
+    );
+}
+
+#[test]
+fn a_check_recorded_with_by_names_the_author_in_the_same_comment() {
+    let checkout = checkout("check-by", "[checks.files]\nrun = \"ls mergelint.toml\"\n");
+    let output = checkout.run(&["check", "7", "--by", "worker", "--fresh"]);
+    assert_eq!(output.status.code(), Some(0));
+    let commented = checkout.commented().unwrap();
+    assert!(
+        commented.contains(&format!(
+            "<!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass\n-->\n",
+            head = checkout.head
+        )),
+        "{commented}"
+    );
+    assert!(
+        commented.contains("The author of this change is `worker`."),
+        "{commented}"
     );
 }

@@ -128,23 +128,41 @@ const FAILING: &str = "[checks.lint]\nrun = \"broken lint\"\n\n[checks.test]\nru
 #[test]
 fn every_declared_check_runs_and_a_pass_is_recorded_at_the_head() {
     let (forge, desk) = (forge("b"), desk("b", true));
-    let checked = check(bench(&forge, &desk), "7", &parse(PASSING).unwrap(), false).unwrap();
+    let checked = check(
+        bench(&forge, &desk),
+        "7",
+        &parse(PASSING).unwrap(),
+        false,
+        None,
+    )
+    .unwrap();
     assert!(checked.tried.failed.is_empty());
     assert_eq!(checked.head, sha("b"));
     assert_eq!(*desk.ran.borrow(), ["lint .", "test all"]);
-    assert_eq!(
-        *forge.written.borrow(),
-        [format!(
-            "7: mergelint-checks sha={} result=pass",
-            "b".repeat(40)
-        )]
+    let written = forge.written.borrow();
+    let head = "b".repeat(40);
+    assert_eq!(written.len(), 1);
+    assert!(
+        written[0].starts_with(&format!(
+            "7: <!--\nmergelint-checks sha={head} result=pass\n-->\n### ✅ Checks passed\n\nThe checks this repository declares in `mergelint.toml` were run on commit `bbbbbbbbbbbb`, and all of them passed.\n\n| Check | Command | Result |\n| --- | --- | --- |\n| `lint` | `lint .` | ✅ passed |\n| `test` | `test all` | ✅ passed |\n"
+        )),
+        "{}",
+        written[0]
     );
+    assert!(written[0].contains(&format!("it counts for commit {head} only")));
 }
 
 #[test]
 fn a_failing_check_does_not_stop_the_others_and_a_fail_is_recorded_with_their_names() {
     let (forge, desk) = (forge("b"), desk("b", true));
-    let checked = check(bench(&forge, &desk), "7", &parse(FAILING).unwrap(), false).unwrap();
+    let checked = check(
+        bench(&forge, &desk),
+        "7",
+        &parse(FAILING).unwrap(),
+        false,
+        None,
+    )
+    .unwrap();
     assert_eq!(desk.ran.borrow().len(), 3);
     let failed: Vec<(&str, &str)> = checked
         .tried
@@ -159,28 +177,42 @@ fn a_failing_check_does_not_stop_the_others_and_a_fail_is_recorded_with_their_na
             ("types", "output of broken types\n")
         ]
     );
-    assert_eq!(
-        *forge.written.borrow(),
-        [format!(
-            "7: mergelint-checks sha={} result=fail\n\nFailed: lint, types",
+    let written = forge.written.borrow();
+    assert!(
+        written[0].starts_with(&format!(
+            "7: <!--\nmergelint-checks sha={} result=fail\n-->\n### ❌ Checks failed\n\nThe checks this repository declares in `mergelint.toml` were run on commit `bbbbbbbbbbbb`, and 2 of 3 failed.\n",
             "b".repeat(40)
-        )]
+        )),
+        "{}",
+        written[0]
     );
+    assert!(written[0].contains(
+        "| `lint` | `broken lint` | ❌ failed |\n| `test` | `test all` | ✅ passed |\n| `types` | `broken types` | ❌ failed |\n"
+    ));
+    assert!(written[0].contains("The output is not posted here"));
+    assert!(!written[0].contains("output of broken lint"));
 }
 
 #[test]
 fn the_configured_prefix_starts_the_record() {
     let (forge, desk) = (forge("b"), desk("b", true));
     let config = parse(&format!("{PASSING}\n[records]\nprefix = \"acme\"\n")).unwrap();
-    check(bench(&forge, &desk), "7", &config, false).unwrap();
-    assert!(forge.written.borrow()[0].starts_with("7: acme-checks sha="));
+    check(bench(&forge, &desk), "7", &config, false, None).unwrap();
+    assert!(forge.written.borrow()[0].starts_with("7: <!--\nacme-checks sha="));
 }
 
 #[test]
 fn nothing_runs_or_is_recorded_on_a_checkout_with_changes_outside_its_commit() {
     let (forge, desk) = (forge("b"), desk("b", false));
     assert_eq!(
-        check(bench(&forge, &desk), "7", &parse(PASSING).unwrap(), false).unwrap_err(),
+        check(
+            bench(&forge, &desk),
+            "7",
+            &parse(PASSING).unwrap(),
+            false,
+            None
+        )
+        .unwrap_err(),
         CheckError::Dirty(sha("b"))
     );
     assert!(desk.ran.borrow().is_empty());
@@ -191,7 +223,14 @@ fn nothing_runs_or_is_recorded_on_a_checkout_with_changes_outside_its_commit() {
 fn nothing_runs_or_is_recorded_on_a_checkout_that_is_not_the_pull_requests_head() {
     let (forge, desk) = (forge("b"), desk("a", true));
     assert_eq!(
-        check(bench(&forge, &desk), "7", &parse(PASSING).unwrap(), false).unwrap_err(),
+        check(
+            bench(&forge, &desk),
+            "7",
+            &parse(PASSING).unwrap(),
+            false,
+            None
+        )
+        .unwrap_err(),
         CheckError::NotAtHead {
             head: sha("b"),
             checkout: sha("a")
@@ -205,7 +244,7 @@ fn nothing_runs_or_is_recorded_on_a_checkout_that_is_not_the_pull_requests_head(
 fn a_file_that_declares_no_checks_is_an_error_not_a_pass() {
     let (forge, desk) = (forge("b"), desk("b", true));
     assert_eq!(
-        check(bench(&forge, &desk), "7", &parse("").unwrap(), false).unwrap_err(),
+        check(bench(&forge, &desk), "7", &parse("").unwrap(), false, None).unwrap_err(),
         CheckError::NoChecks
     );
     assert!(forge.written.borrow().is_empty());
@@ -245,7 +284,7 @@ fn a_pass_recorded_after_a_rehearsal_on_the_same_files_runs_nothing_and_still_re
     let (forge, desk) = (forge("b"), desk("b", true));
     let config = parse(PASSING).unwrap();
     rehearse(machine(&desk), &config, false).unwrap();
-    let checked = check(bench(&forge, &desk), "7", &config, false).unwrap();
+    let checked = check(bench(&forge, &desk), "7", &config, false, None).unwrap();
     assert_eq!(checked.tried.reused, ["lint", "test"]);
     assert_eq!(desk.ran.borrow().len(), 2);
     assert_eq!(forge.written.borrow().len(), 1);
@@ -310,13 +349,16 @@ fn a_verdict_is_recorded_at_the_head_by_the_name_given() {
     assert_eq!(at.unwrap(), sha("b"));
     verdict(bench(&forge, &desk), "7", Verdict::Fail, None, &config).unwrap();
     let head = "b".repeat(40);
+    let written = forge.written.borrow();
     assert_eq!(
-        *forge.written.borrow(),
-        [
-            format!("7: mergelint-verdict sha={head} verdict=PASS+NOTES by=verifier"),
-            format!("7: mergelint-verdict sha={head} verdict=FAIL"),
-        ]
+        written[0],
+        format!(
+            "7: <!--\nmergelint-verdict sha={head} verdict=PASS+NOTES by=verifier\n-->\n### ✅ Verdict: PASS+NOTES\n\n`verifier` verified commit `bbbbbbbbbbbb` and found that it holds, with notes that do not block it.\n\n<sub>Written by `mergelint verdict`. This comment is a record: it counts for commit {head} only. A new commit needs a new verdict. `mergelint next` says what is still needed and whose move it is.</sub>\n"
+        )
     );
+    assert!(written[1].starts_with(&format!(
+        "7: <!--\nmergelint-verdict sha={head} verdict=FAIL\n-->\n### ❌ Verdict: FAIL\n\nThe account that wrote this comment verified commit `bbbbbbbbbbbb` and found that it does not hold.\n"
+    )));
     assert!(desk.ran.borrow().is_empty());
 }
 
@@ -363,11 +405,34 @@ fn a_submit_names_the_author_at_the_pull_requests_head() {
     let forge = forge("b");
     let at = submit(&forge, &forge, "7", "worker", &parse("").unwrap()).unwrap();
     assert_eq!(at, sha("b"));
+    assert!(forge.written.borrow()[0].starts_with(&format!(
+        "7: <!--\nmergelint-submit sha={} by=worker\n-->\n### 📝 Author: `worker`\n\nThe author of this change is the agent named `worker`, not the account that opened it.\n",
+        "b".repeat(40)
+    )));
+}
+
+#[test]
+fn a_check_recorded_with_the_authors_name_says_both_in_one_comment() {
+    let (forge, desk) = (forge("b"), desk("b", true));
+    let config = parse(PASSING).unwrap();
+    rehearse(machine(&desk), &config, false).unwrap();
+    check(bench(&forge, &desk), "7", &config, false, Some("worker")).unwrap();
+    let head = "b".repeat(40);
+    let written = forge.written.borrow();
+    assert!(
+        written[0].starts_with(&format!(
+            "7: <!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass\n-->\n### ✅ Checks passed\n"
+        )),
+        "{}",
+        written[0]
+    );
+    assert!(written[0].contains(
+        "| `lint` | `lint .` | ✅ passed (not run again: these exact files had already passed) |\n"
+    ));
+    assert!(written[0].contains("The author of this change is `worker`.\n"));
+    drop(written);
     assert_eq!(
-        *forge.written.borrow(),
-        [format!(
-            "7: mergelint-submit sha={} by=worker",
-            "b".repeat(40)
-        )]
+        check(bench(&forge, &desk), "7", &config, false, Some("two words")).unwrap_err(),
+        CheckError::InvalidName("two words".to_owned())
     );
 }

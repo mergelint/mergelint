@@ -76,5 +76,5 @@ Print the changes merged last, newest first, at most `limit` of them.
 ## `record <reference>`
 
 Write a comment on the change. The text of the comment arrives on standard
-input; its first line is the record. Write it as it is, as an account that
+input; it opens with the records, in an HTML comment. Write it as it is, as an account that
 `change` will report with `may_record` true. Print nothing.

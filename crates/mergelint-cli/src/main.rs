@@ -16,7 +16,9 @@ Commands:
   audit [--limit <n>]       Judge the last merged pull requests by today's rules
   can-merge <pull request>  Judge a pull request by the rules in mergelint.toml
   check                     Run the checks in mergelint.toml; record nothing
-  check <pull request>      Run them on the pull request's head and record the result
+  check <pull request> [--by <name>]
+                            Run them on the pull request's head and record the result;
+                            --by also records who the author is
                             --fresh runs checks that already passed on these files
   submit <pull request> --by <name>
                             Record who the author of the pull request is
@@ -95,13 +97,13 @@ fn main() -> ExitCode {
                 .copied()
                 .filter(|word| *word != "--fresh")
                 .collect();
-            match others.as_slice() {
-                [] => match check::try_out(fresh) {
+            match named(&others) {
+                Some((None, [])) => match check::try_out(fresh) {
                     Ok(tried) => answer(&check::render_tried(&tried), tried.failed.is_empty()),
                     Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
                 },
-                [reference] if !reference.starts_with('-') => {
-                    match check::record(reference, fresh) {
+                Some((author, [reference])) if !reference.starts_with('-') => {
+                    match check::record(reference, fresh, author) {
                         Ok(checked) => answer(
                             &check::render_recorded(&checked),
                             checked.tried.failed.is_empty(),

@@ -26,7 +26,7 @@ pub fn try_out(fresh: bool) -> Result<Tried, String> {
     rehearse(machine(&local), &config()?, fresh).map_err(|error| error.to_string())
 }
 
-pub fn record(reference: &str, fresh: bool) -> Result<Checked, String> {
+pub fn record(reference: &str, fresh: bool, author: Option<&str>) -> Result<Checked, String> {
     let config = config()?;
     let forge = Forge::of(&config);
     let local = Local::new(Path::new("."));
@@ -35,7 +35,7 @@ pub fn record(reference: &str, fresh: bool) -> Result<Checked, String> {
         records: forge.records(),
         machine: machine(&local),
     };
-    check(bench, reference, &config, fresh).map_err(|error| error.to_string())
+    check(bench, reference, &config, fresh, author).map_err(|error| error.to_string())
 }
 
 fn shown(tried: &Tried) -> String {

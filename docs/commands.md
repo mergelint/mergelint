@@ -5,7 +5,7 @@
 | `mergelint audit [--limit <n>]` | judges the last merged pull requests by today's rules and counts what stops them | built |
 | `mergelint can-merge <pull request>` | judges one pull request by the rules in `mergelint.toml` | built |
 | `mergelint check` | runs the checks in `mergelint.toml` on this checkout as it is; records nothing | built |
-| `mergelint check <pull request>` | runs them on the pull request's head and records the result | built |
+| `mergelint check <pull request> [--by <name>]` | runs them on the pull request's head and records the result, and with `--by` who the author is | built |
 | `mergelint submit <pull request> --by <name>` | records who the author of the pull request is | built |
 | `mergelint verdict <pull request> <verdict> [--by <name>]` | records a verdict at the pull request's head | built |
 | `mergelint init [--extends <preset>]... [--check <name>=<command>]...` | writes a first `mergelint.toml` | built |
@@ -169,9 +169,14 @@ Run at the root of a checkout of the pull request's head, where
    run on exactly that commit.
 2. Runs every `[checks.<name>]` command with `sh`, in order, without input.
    One failing does not stop the rest.
-3. Writes one record as a comment on the pull request:
-   `mergelint-checks sha=<head> result=pass`, or `result=fail` followed by the
-   names of the checks that failed.
+3. Writes one comment on the pull request. It holds the record,
+   `mergelint-checks sha=<head> result=pass` or `result=fail`, out of sight,
+   and says for readers which checks ran, with which commands, on which commit,
+   and how each went. The output of a failed check is not posted.
+
+With `--by <name>`, the same comment also records that the author of the change
+is the agent of that name, as `mergelint submit` would. Agents that share an
+account use it, so the author's side is one comment for each commit.
 
 Prints nothing for a check that passed. For one that failed, prints its name,
 its command and its output. The last line is `checks passed at <sha>; recorded`

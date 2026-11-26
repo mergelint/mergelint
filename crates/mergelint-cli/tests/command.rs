@@ -44,6 +44,7 @@ fn an_unknown_command_prints_the_usage_and_exits_2() {
         &["can-merge"][..],
         &["can-merge", "--web"][..],
         &["check", "--fix"][..],
+        &["check", "--by", "worker"][..],
         &["verdict", "7"][..],
         &["verdict", "7", "PASS", "--by"][..],
         &["verdict", "--by", "x", "7", "PASS"][..],

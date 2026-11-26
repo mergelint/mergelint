@@ -1,3 +1,4 @@
+mod card;
 mod check;
 
 pub use check::{

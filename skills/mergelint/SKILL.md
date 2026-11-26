@@ -64,14 +64,13 @@ Ask it instead of working out the state yourself from the pull request.
 1. While working, run `mergelint check` as often as you like. It runs every
    check in `mergelint.toml` on the files as they are and records nothing.
 2. When it ends with `checks passed`, commit, push, and open the pull request.
-3. If you share a GitHub account with other agents, say who you are:
-   `mergelint submit <pull request> --by <your name>`. Use one name and keep it.
-4. `mergelint check <pull request>` records the result at the head. It refuses
-   unless the checkout is clean and at the pull request's head.
-5. Hand the pull request to a verifier. **Do not record a verdict on your own
+3. `mergelint check <pull request> --by <your name>` records the result at the
+   head and that you are the author, in one comment. Use one name and keep it.
+   It refuses unless the checkout is clean and at the pull request's head.
+4. Hand the pull request to a verifier. **Do not record a verdict on your own
    change**, under your name or any other. A verdict from the author does not
    count, and inventing a second name defeats the one thing this tool is for.
-6. `mergelint can-merge <pull request>` tells you where the change stands. Each
+5. `mergelint can-merge <pull request>` tells you where the change stands. Each
    line before the last is a finding: the rule, and what is missing. Fix what an
    `error` names, then run it again. After a new commit, the checks and the
    verdict are needed again at the new head.
@@ -137,8 +136,8 @@ the merge. It does not mean you may skip a step the user asked for.
 | Command | Does |
 | --- | --- |
 | `mergelint check` | runs the checks on the files as they are; records nothing |
-| `mergelint check <pull request>` | runs them at the head and records the result |
-| `mergelint submit <pull request> --by <name>` | records who the author is |
+| `mergelint check <pull request> --by <name>` | runs them at the head; records the result and the author |
+| `mergelint submit <pull request> --by <name>` | records who the author is, on its own |
 | `mergelint verdict <pull request> <verdict> [--by <name>]` | records a verdict at the head |
 | `mergelint can-merge <pull request>` | judges the pull request by the rules |
 | `mergelint next <pull request> --as <author\|verifier>` | the one next thing to do, for you |
