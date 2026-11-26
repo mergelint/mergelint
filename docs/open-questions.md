@@ -19,10 +19,3 @@ record at the head covers it.
 
 It checks length and the order and names of headings. Whether every heading is
 required is not settled.
-
-## Whether the forge's own check results are facts
-
-A `checks` record says what its writer ran. The result a forge reports for the
-head, from CI, does not rest on the writer's word. Leaning towards collecting
-it as a fact and adding a rule that requires it, off by default because CI is
-not required.

@@ -16,6 +16,7 @@ impl ChangeSource for OneChange {
                 title: "fix: stop the flicker".to_owned(),
                 body: "The list flickered.".to_owned(),
                 paths: Vec::new(),
+                ci: Vec::new(),
                 records: Vec::new(),
                 rejected: Vec::new(),
             })

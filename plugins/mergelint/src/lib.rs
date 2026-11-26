@@ -1,5 +1,5 @@
 use mergelint_engine::{Judgment, Plugin, PresetDefinition, RuleDefinition};
-use mergelint_model::{Change, Options, RecordKind, Severity};
+use mergelint_model::{Change, Options, Outcome, RecordKind, Severity};
 
 pub fn plugin() -> Plugin {
     Plugin {
@@ -10,6 +10,12 @@ pub fn plugin() -> Plugin {
                 summary: "The newest checks recorded at the change's head passed.",
                 options: &[],
                 judgment: Judgment::Facts(checks_pass_at_head),
+            },
+            RuleDefinition {
+                name: "ci-passes",
+                summary: "Every CI check the forge reports for the change's head passed.",
+                options: &[],
+                judgment: Judgment::Facts(ci_passes),
             },
             RuleDefinition {
                 name: "verdict-covers-head",
@@ -49,6 +55,24 @@ fn checks_pass_at_head(change: &Change, _: &Options) -> Vec<String> {
         Some(false) => vec![format!("the newest checks at head {} failed", change.head)],
         None => vec![format!("no checks were recorded at head {}", change.head)],
     }
+}
+
+fn ci_passes(change: &Change, _: &Options) -> Vec<String> {
+    if change.ci.is_empty() {
+        return vec![format!(
+            "the forge reports no CI checks for head {}",
+            change.head
+        )];
+    }
+    change
+        .ci
+        .iter()
+        .filter_map(|check| match check.outcome {
+            Outcome::Passed => None,
+            Outcome::Failed => Some(format!("the CI check \"{}\" failed", check.name)),
+            Outcome::Pending => Some(format!("the CI check \"{}\" has not finished", check.name)),
+        })
+        .collect()
 }
 
 fn verdict_covers_head(change: &Change, _: &Options) -> Vec<String> {

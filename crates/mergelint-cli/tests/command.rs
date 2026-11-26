@@ -15,6 +15,7 @@ fn rules_lists_every_plugins_rules_and_presets() {
     assert_eq!(
         text,
         "mergelint/checks-pass-at-head  The newest checks recorded at the change's head passed.\n\
+         mergelint/ci-passes  Every CI check the forge reports for the change's head passed.\n\
          mergelint/records-hold-together  Every record on the change can be read.\n\
          mergelint/verdict-covers-head  The newest verdict recorded at the change's head passes.\n\
          pstack/author-not-verifier  No verdict at the change's head comes from the change's author.\n\

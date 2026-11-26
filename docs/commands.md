@@ -54,6 +54,11 @@ happened.
 An `error` stops the merge. A `warn` is shown and does not. No oracle is asked
 yet, so a rule that asks a question warns.
 
+The CI checks the forge reports for the head are read with the pull request.
+`mergelint/ci-passes` requires all of them to have passed; it is off unless
+the repository turns it on, because CI is not required. It is the one piece of
+evidence here that does not rest on what a record's writer says.
+
 A pull request whose changed files the GitHub CLI lists only in part is not
 judged: a rule limited to some paths could be skipped without anyone knowing.
 

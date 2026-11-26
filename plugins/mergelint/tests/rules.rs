@@ -1,6 +1,7 @@
 use mergelint_engine::{Registry, evaluate};
 use mergelint_model::{
-    Actor, Answers, Change, Level, Options, Record, RecordKind, RuleId, Severity, Sha, Verdict,
+    Actor, Answers, Change, CiCheck, Level, Options, Outcome, Record, RecordKind, RuleId, Severity,
+    Sha, Verdict,
 };
 
 fn sha(letter: &str) -> Sha {
@@ -41,6 +42,7 @@ fn found(rule: &str, records: Vec<Record>) -> Vec<String> {
         title: String::new(),
         body: String::new(),
         paths: Vec::new(),
+        ci: Vec::new(),
         records,
         rejected: Vec::new(),
     };
@@ -121,6 +123,7 @@ fn a_record_that_could_not_be_read_is_reported_as_a_warning() {
         title: String::new(),
         body: String::new(),
         paths: Vec::new(),
+        ci: Vec::new(),
         records: vec![checks(true, "b"), verdict(Verdict::Pass, "b")],
         rejected: vec![
             "sha is missing in the record \"mergelint-verdict verdict=PASS\"".to_owned(),
@@ -185,6 +188,7 @@ fn the_recommended_preset_needs_both_checks_and_a_verdict_at_head() {
             title: String::new(),
             body: String::new(),
             paths: Vec::new(),
+            ci: Vec::new(),
             records,
             rejected: Vec::new(),
         };
@@ -200,4 +204,80 @@ fn the_recommended_preset_needs_both_checks_and_a_verdict_at_head() {
         checks(true, "b"),
         verdict(Verdict::Pass, "b")
     ]));
+}
+
+fn ci(checks: &[(&str, Outcome)]) -> Vec<String> {
+    let registry = Registry::with([mergelint_plugin_mergelint::plugin()]).unwrap();
+    let only = Level {
+        rule: RuleId::parse("mergelint/ci-passes").unwrap(),
+        severity: Severity::Error,
+        options: Options::new(),
+    };
+    let ruleset = registry.ruleset(&[], &[only]).unwrap();
+    let change = Change {
+        head: sha("b"),
+        author: Actor::Agent("worker".to_owned()),
+        title: String::new(),
+        body: String::new(),
+        paths: Vec::new(),
+        ci: checks
+            .iter()
+            .map(|(name, outcome)| CiCheck {
+                name: (*name).to_owned(),
+                outcome: *outcome,
+            })
+            .collect(),
+        records: Vec::new(),
+        rejected: Vec::new(),
+    };
+    evaluate(&change, &ruleset, &Answers::new())
+        .findings
+        .into_iter()
+        .map(|finding| finding.message)
+        .collect()
+}
+
+#[test]
+fn ci_passes_when_every_check_the_forge_reports_passed() {
+    assert!(ci(&[("build", Outcome::Passed), ("test", Outcome::Passed)]).is_empty());
+}
+
+#[test]
+fn a_failed_or_unfinished_ci_check_is_found_by_name() {
+    let checks = [
+        ("build", Outcome::Passed),
+        ("test", Outcome::Failed),
+        ("lint", Outcome::Pending),
+    ];
+    assert_eq!(
+        ci(&checks),
+        [
+            "the CI check \"test\" failed",
+            "the CI check \"lint\" has not finished"
+        ]
+    );
+}
+
+#[test]
+fn a_head_with_no_ci_checks_has_not_passed_ci() {
+    assert_eq!(
+        ci(&[]),
+        [format!(
+            "the forge reports no CI checks for head {}",
+            "b".repeat(40)
+        )]
+    );
+}
+
+#[test]
+fn the_recommended_preset_does_not_require_ci() {
+    let registry = Registry::with([mergelint_plugin_mergelint::plugin()]).unwrap();
+    let ruleset = registry
+        .ruleset(&["mergelint/recommended".to_owned()], &[])
+        .unwrap();
+    assert!(
+        ruleset
+            .rules()
+            .all(|(rule, _)| rule.id.name() != "ci-passes")
+    );
 }

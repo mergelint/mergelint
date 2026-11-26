@@ -27,6 +27,7 @@ fn change(body: &str, records: Vec<Record>) -> Change {
         title: "fix(list): stop the flicker".to_owned(),
         body: body.to_owned(),
         paths: Vec::new(),
+        ci: Vec::new(),
         records,
         rejected: Vec::new(),
     }

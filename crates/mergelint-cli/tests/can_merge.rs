@@ -24,7 +24,7 @@ fn judged(name: &str, config: Option<&str>, comments: &[(&str, String)]) -> Outp
         })
         .collect();
     let pull = format!(
-        "{{\"headRefOid\":\"{}\",\"author\":{{\"login\":\"octo\",\"is_bot\":false}},\"title\":\"fix(list): stop the flicker\",\"body\":\"## Why\\nIt flickered.\\n\",\"comments\":[{}],\"files\":[{{\"path\":\"db/migrations/001.sql\"}}],\"changedFiles\":1}}",
+        "{{\"headRefOid\":\"{}\",\"author\":{{\"login\":\"octo\",\"is_bot\":false}},\"title\":\"fix(list): stop the flicker\",\"body\":\"## Why\\nIt flickered.\\n\",\"comments\":[{}],\"files\":[{{\"path\":\"db/migrations/001.sql\"}}],\"changedFiles\":1,\"statusCheckRollup\":[{{\"__typename\":\"CheckRun\",\"name\":\"test\",\"status\":\"COMPLETED\",\"conclusion\":\"FAILURE\"}}]}}",
         "b".repeat(40),
         comments.join(",")
     );
@@ -199,4 +199,15 @@ fn a_rule_declared_under_a_plugins_name_is_refused() {
         "mergelint: mergelint.toml: the rule pstack/migration-needs-plan is declared under the name of an installed plugin; use a name of your own, such as team/migration-needs-plan\n"
     );
     assert_eq!(output.status.code(), Some(3));
+}
+
+#[test]
+fn a_repository_that_requires_ci_is_stopped_by_a_failed_ci_check() {
+    let config = "[rules]\n\"mergelint/ci-passes\" = \"error\"\n";
+    let output = judged("ci", Some(config), &[]);
+    assert_eq!(
+        text(output.stdout),
+        "error  mergelint/ci-passes  the CI check \"test\" failed\ncannot merge\n"
+    );
+    assert_eq!(output.status.code(), Some(1));
 }

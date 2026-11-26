@@ -1,9 +1,9 @@
-use mergelint_model::{Actor, Change, Comment, Pull, Sha};
+use mergelint_model::{Actor, Change, CiCheck, Comment, Outcome, Pull, Sha};
 use mergelint_ports::{ChangeSource, SourceError};
 use serde_json::Value;
 use std::process::Command;
 
-const FIELDS: &str = "headRefOid,author,title,body,comments,files,changedFiles";
+const FIELDS: &str = "headRefOid,author,title,body,comments,files,changedFiles,statusCheckRollup";
 const WRITERS: [&str; 3] = ["OWNER", "MEMBER", "COLLABORATOR"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,14 +88,42 @@ impl ChangeSource for Github {
                 paths.len()
             )));
         }
+        let mut ci = Vec::new();
+        for check in pull["statusCheckRollup"]
+            .as_array()
+            .ok_or_else(|| missing("statusCheckRollup"))?
+        {
+            let name = check["name"]
+                .as_str()
+                .or_else(|| check["context"].as_str())
+                .ok_or_else(|| missing("CI check name"))?;
+            ci.push(CiCheck {
+                name: name.to_owned(),
+                outcome: outcome(check),
+            });
+        }
         let pull = Pull {
             head,
             opened_by,
             title: text("title")?.to_owned(),
             body: text("body")?.to_owned(),
             paths,
+            ci,
             comments,
         };
         Ok(Change::assemble(pull, &self.prefix))
+    }
+}
+
+fn outcome(check: &Value) -> Outcome {
+    let word = |field: &str| check[field].as_str().unwrap_or_default();
+    match (word("status"), word("conclusion"), word("state")) {
+        ("COMPLETED", "SUCCESS" | "NEUTRAL" | "SKIPPED", _) | ("", "", "SUCCESS") => {
+            Outcome::Passed
+        }
+        ("COMPLETED", _, _) | ("", "", "FAILURE" | "ERROR") => Outcome::Failed,
+        ("QUEUED" | "IN_PROGRESS" | "WAITING" | "PENDING" | "REQUESTED", _, _)
+        | ("", "", "PENDING" | "EXPECTED") => Outcome::Pending,
+        _ => Outcome::Failed,
     }
 }

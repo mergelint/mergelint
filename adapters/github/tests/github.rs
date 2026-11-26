@@ -1,7 +1,7 @@
 #![cfg(unix)]
 
 use mergelint_adapter_github::Github;
-use mergelint_model::{Actor, RecordKind, Verdict};
+use mergelint_model::{Actor, Outcome, RecordKind, Verdict};
 use mergelint_ports::ChangeSource;
 use serde_json::{Value, json};
 use std::fs;
@@ -41,7 +41,8 @@ fn pull(comments: Value) -> Value {
         "body": "## Why\nIt flickered.\n",
         "comments": comments,
         "files": [{ "path": "src/list.rs" }, { "path": "db/migrations/001.sql" }],
-        "changedFiles": 2
+        "changedFiles": 2,
+        "statusCheckRollup": []
     })
 }
 
@@ -68,7 +69,7 @@ fn a_pull_request_becomes_a_change_with_the_records_in_its_comments() {
     let asked = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("reads/asked");
     assert_eq!(
         fs::read_to_string(asked).unwrap(),
-        "pr\nview\n--json\nheadRefOid,author,title,body,comments,files,changedFiles\n--\n7\n"
+        "pr\nview\n--json\nheadRefOid,author,title,body,comments,files,changedFiles,statusCheckRollup\n--\n7\n"
     );
 }
 
@@ -167,5 +168,42 @@ fn a_pull_request_whose_files_are_only_partly_listed_is_an_error() {
     assert_eq!(
         error.0,
         "the pull request 7 changes 250 files and the GitHub CLI listed 2; it cannot be judged from part of its files"
+    );
+}
+
+#[test]
+fn the_ci_checks_of_the_head_come_with_their_outcomes() {
+    let mut checked = pull(json!([]));
+    checked["statusCheckRollup"] = json!([
+        { "__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS" },
+        { "__typename": "CheckRun", "name": "docs", "status": "COMPLETED", "conclusion": "SKIPPED" },
+        { "__typename": "CheckRun", "name": "test", "status": "COMPLETED", "conclusion": "FAILURE" },
+        { "__typename": "CheckRun", "name": "slow", "status": "COMPLETED", "conclusion": "TIMED_OUT" },
+        { "__typename": "CheckRun", "name": "lint", "status": "IN_PROGRESS", "conclusion": "" },
+        { "__typename": "StatusContext", "context": "deploy/preview", "state": "SUCCESS" },
+        { "__typename": "StatusContext", "context": "license", "state": "PENDING" },
+        { "__typename": "StatusContext", "context": "coverage", "state": "ERROR" },
+        { "__typename": "Novel", "name": "new-kind" }
+    ]);
+    let program = printing("ci", &checked);
+    let change = Github::new(&program, "mergelint", &[]).change("7").unwrap();
+    let outcomes: Vec<(&str, Outcome)> = change
+        .ci
+        .iter()
+        .map(|check| (check.name.as_str(), check.outcome))
+        .collect();
+    assert_eq!(
+        outcomes,
+        [
+            ("build", Outcome::Passed),
+            ("docs", Outcome::Passed),
+            ("test", Outcome::Failed),
+            ("slow", Outcome::Failed),
+            ("lint", Outcome::Pending),
+            ("deploy/preview", Outcome::Passed),
+            ("license", Outcome::Pending),
+            ("coverage", Outcome::Failed),
+            ("new-kind", Outcome::Failed),
+        ]
     );
 }

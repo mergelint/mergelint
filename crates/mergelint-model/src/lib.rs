@@ -314,8 +314,22 @@ pub struct Change {
     pub title: String,
     pub body: String,
     pub paths: Vec<String>,
+    pub ci: Vec<CiCheck>,
     pub records: Vec<Record>,
     pub rejected: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    Passed,
+    Failed,
+    Pending,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CiCheck {
+    pub name: String,
+    pub outcome: Outcome,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -325,6 +339,7 @@ pub struct Pull {
     pub title: String,
     pub body: String,
     pub paths: Vec<String>,
+    pub ci: Vec<CiCheck>,
     pub comments: Vec<Comment>,
 }
 
@@ -355,6 +370,7 @@ impl Change {
             title: pull.title,
             body: pull.body,
             paths: pull.paths,
+            ci: pull.ci,
             records,
             rejected,
         }
@@ -580,6 +596,7 @@ mod tests {
             title: "title".to_owned(),
             body: "body".to_owned(),
             paths: vec!["src/list.rs".to_owned()],
+            ci: Vec::new(),
             comments,
         };
         Change::assemble(pull, "mergelint")
