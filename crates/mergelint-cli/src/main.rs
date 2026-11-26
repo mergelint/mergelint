@@ -1,4 +1,5 @@
 mod can_merge;
+mod check;
 mod plugins;
 
 use std::io::{self, Write};
@@ -8,6 +9,7 @@ const USAGE: &str = "Usage: mergelint <command>
 
 Commands:
   can-merge <pull request>  Judge a pull request by the rules in mergelint.toml
+  check <pull request>      Run the checks in mergelint.toml and record the result
   rules                     List the rules and presets the installed plugins define
   --version                 Print the version
 ";
@@ -35,6 +37,14 @@ fn main() -> ExitCode {
                 Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
             }
         }
+        ["check", reference] if !reference.starts_with('-') => match check::run(reference) {
+            Ok(checked) if checked.failed.is_empty() => say(&check::render(&checked)),
+            Ok(checked) => {
+                say(&check::render(&checked));
+                ExitCode::from(NO)
+            }
+            Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
+        },
         _ => fail(USAGE, USAGE_ERROR),
     }
 }

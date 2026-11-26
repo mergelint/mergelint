@@ -2,7 +2,7 @@
 
 use mergelint_adapter_github::Github;
 use mergelint_model::{Actor, Outcome, RecordKind, Verdict};
-use mergelint_ports::ChangeSource;
+use mergelint_ports::{ChangeSource, RecordWriter};
 use serde_json::{Value, json};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -205,5 +205,35 @@ fn the_ci_checks_of_the_head_come_with_their_outcomes() {
             ("coverage", Outcome::Failed),
             ("new-kind", Outcome::Failed),
         ]
+    );
+}
+
+#[test]
+fn a_record_is_written_as_a_comment_on_the_pull_request() {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("writes");
+    let asked = folder.join("asked");
+    let program = stand_in(
+        "writes",
+        &format!("printf '%s\\n' \"$@\" > '{}'", asked.display()),
+    );
+    let github = Github::new(&program, "mergelint", &[]);
+    github
+        .write("7", "mergelint-checks sha=abc result=pass")
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(asked).unwrap(),
+        "pr\ncomment\n--body\nmergelint-checks sha=abc result=pass\n--\n7\n"
+    );
+}
+
+#[test]
+fn a_record_that_could_not_be_written_is_an_error() {
+    let program = stand_in("refuses", "echo 'not permitted' >&2\nexit 1");
+    let error = Github::new(&program, "mergelint", &[])
+        .write("7", "mergelint-checks sha=abc result=pass")
+        .unwrap_err();
+    assert_eq!(
+        error.0,
+        "the record could not be written to the pull request 7: not permitted"
     );
 }

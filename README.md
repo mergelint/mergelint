@@ -32,9 +32,11 @@ require = { heading = "Migration plan" }
 
 ## Status
 
-Early. `mergelint can-merge <pull request>` reads a pull request and its
-records through the GitHub CLI and judges it by the rules in `mergelint.toml`.
-Nothing writes records yet, and nothing is published. [docs/commands.md](docs/commands.md) says what is built and what is
+Early. `mergelint check <pull request>` runs the checks a repository declares
+and records the result on the pull request. `mergelint can-merge <pull request>`
+reads the pull request, its records and its CI results, and judges it by the
+rules in `mergelint.toml`. Both go through the GitHub CLI. Nothing records a
+verdict yet, and nothing is published. [docs/commands.md](docs/commands.md) says what is built and what is
 planned.
 
 ## Read
@@ -50,6 +52,7 @@ planned.
 ```sh
 cargo xtask check
 cargo run -p mergelint-cli -- rules
+cargo run -p mergelint-cli -- check <pull request>
 cargo run -p mergelint-cli -- can-merge <pull request>
 ```
 

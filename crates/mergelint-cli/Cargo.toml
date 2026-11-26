@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 mergelint-adapter-github.workspace = true
+mergelint-adapter-local.workspace = true
 mergelint-config.workspace = true
 mergelint-model.workspace = true
 mergelint-runtime.workspace = true

@@ -216,6 +216,16 @@ impl Verdict {
         matches!(self, Self::Pass | Self::PassWithNotes)
     }
 
+    pub fn token(self) -> &'static str {
+        match self {
+            Self::Pass => "PASS",
+            Self::PassWithNotes => "PASS+NOTES",
+            Self::Fail => "FAIL",
+            Self::CannotRun => "cannot-run",
+            Self::NotRun => "not-run",
+        }
+    }
+
     pub fn parse(text: &str) -> Option<Self> {
         match text {
             "PASS" => Some(Self::Pass),
@@ -255,6 +265,18 @@ pub struct Record {
 }
 
 impl Record {
+    pub fn compose(prefix: &str, kind: &RecordKind, sha: &Sha, by: Option<&str>) -> String {
+        let (word, field) = match kind {
+            RecordKind::Submitted => ("submit", String::new()),
+            RecordKind::VerifyStarted => ("verify-start", String::new()),
+            RecordKind::Checks { passed: true } => ("checks", " result=pass".to_owned()),
+            RecordKind::Checks { passed: false } => ("checks", " result=fail".to_owned()),
+            RecordKind::Verdict(verdict) => ("verdict", format!(" verdict={}", verdict.token())),
+        };
+        let by = by.map(|name| format!(" by={name}")).unwrap_or_default();
+        format!("{prefix}-{word} sha={sha}{field}{by}")
+    }
+
     pub fn parse(line: &str, prefix: &str, writer: &Actor) -> Option<Result<Self, InvalidRecord>> {
         let mut words = line.split(' ');
         let kind = words.next()?.strip_prefix(prefix)?.strip_prefix('-')?;
@@ -523,6 +545,44 @@ mod tests {
             let record = record.unwrap_or_else(|invalid| panic!("{invalid}"));
             assert_eq!((record.kind, record.by), (kind, person("octo")));
         }
+    }
+
+    #[test]
+    fn a_composed_record_reads_back_as_what_was_composed() {
+        let sha = Sha::parse(&"c".repeat(40)).unwrap();
+        let kinds = [
+            RecordKind::Submitted,
+            RecordKind::VerifyStarted,
+            RecordKind::Checks { passed: true },
+            RecordKind::Checks { passed: false },
+            RecordKind::Verdict(Verdict::Pass),
+            RecordKind::Verdict(Verdict::PassWithNotes),
+            RecordKind::Verdict(Verdict::Fail),
+            RecordKind::Verdict(Verdict::CannotRun),
+            RecordKind::Verdict(Verdict::NotRun),
+        ];
+        for kind in kinds {
+            for by in [None, Some("verifier")] {
+                let line = Record::compose("acme", &kind, &sha, by);
+                let read = Record::parse(&line, "acme", &person("octo"))
+                    .unwrap()
+                    .unwrap();
+                let expected = by.map_or(person("octo"), |name| Actor::Agent(name.to_owned()));
+                assert_eq!(
+                    (read.kind, read.sha, read.by),
+                    (kind.clone(), sha.clone(), expected)
+                );
+            }
+        }
+        assert_eq!(
+            Record::compose(
+                "mergelint",
+                &RecordKind::Checks { passed: true },
+                &sha,
+                None
+            ),
+            format!("mergelint-checks sha={sha} result=pass")
+        );
     }
 
     #[test]

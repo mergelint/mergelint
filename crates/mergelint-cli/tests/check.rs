@@ -1,0 +1,161 @@
+#![cfg(unix)]
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+fn git(folder: &Path, arguments: &[&str]) -> String {
+    let output = Command::new("git")
+        .args([
+            "-c",
+            "user.name=Tester",
+            "-c",
+            "user.email=tester@example.invalid",
+        ])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(arguments)
+        .current_dir(folder)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_SYSTEM", "/dev/null")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{arguments:?}");
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+struct Checkout {
+    folder: PathBuf,
+    tools: PathBuf,
+    head: String,
+}
+
+fn checkout(name: &str, config: &str) -> Checkout {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = fs::remove_dir_all(&root);
+    let folder = root.join("repository");
+    let tools = root.join("tools");
+    fs::create_dir_all(&folder).unwrap();
+    fs::create_dir_all(&tools).unwrap();
+    git(&folder, &["init", "--quiet"]);
+    fs::write(folder.join("mergelint.toml"), config).unwrap();
+    git(&folder, &["add", "."]);
+    git(&folder, &["commit", "--quiet", "--message", "first"]);
+    let head = git(&folder, &["rev-parse", "HEAD"]);
+    let pull = format!(
+        "{{\"headRefOid\":\"{head}\",\"author\":{{\"login\":\"octo\",\"is_bot\":false}},\"title\":\"t\",\"body\":\"b\",\"comments\":[],\"files\":[],\"changedFiles\":0,\"statusCheckRollup\":[]}}"
+    );
+    fs::write(root.join("pull.json"), pull).unwrap();
+    let script = format!(
+        "#!/bin/sh\nif [ \"$2\" = view ]; then /bin/cat '{}'; else printf '%s\\n' \"$@\" > '{}'; fi\n",
+        root.join("pull.json").display(),
+        root.join("commented").display()
+    );
+    let program = tools.join("gh");
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    Checkout {
+        folder,
+        tools,
+        head,
+    }
+}
+
+impl Checkout {
+    fn check(&self) -> Output {
+        let path = format!(
+            "{}:{}",
+            self.tools.display(),
+            std::env::var("PATH").unwrap()
+        );
+        Command::new(env!("CARGO_BIN_EXE_mergelint"))
+            .args(["check", "7"])
+            .current_dir(&self.folder)
+            .env("PATH", path)
+            .output()
+            .unwrap()
+    }
+
+    fn commented(&self) -> Option<String> {
+        fs::read_to_string(self.tools.with_file_name("commented")).ok()
+    }
+}
+
+fn text(bytes: Vec<u8>) -> String {
+    String::from_utf8(bytes).unwrap()
+}
+
+#[test]
+fn passing_checks_are_recorded_on_the_pull_request_at_the_head() {
+    let checkout = checkout(
+        "check-passes",
+        "[checks.files]\nrun = \"ls mergelint.toml\"\n",
+    );
+    let output = checkout.check();
+    assert_eq!(
+        text(output.stdout),
+        format!("checks passed at {}\n", checkout.head)
+    );
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        checkout.commented().unwrap(),
+        format!(
+            "pr\ncomment\n--body\nmergelint-checks sha={} result=pass\n--\n7\n",
+            checkout.head
+        )
+    );
+}
+
+#[test]
+fn a_failing_check_shows_its_output_exits_1_and_is_recorded_as_failed() {
+    let config = "[checks.files]\nrun = \"ls mergelint.toml\"\n\n[checks.missing]\nrun = \"echo looking; ls no-such-file\"\n";
+    let checkout = checkout("check-fails", config);
+    let output = checkout.check();
+    let shown = text(output.stdout);
+    assert!(
+        shown.starts_with("---- missing: echo looking; ls no-such-file\nlooking\n"),
+        "{shown}"
+    );
+    assert!(shown.contains("no-such-file"), "{shown}");
+    assert!(
+        shown.ends_with(&format!("checks failed at {}: missing\n", checkout.head)),
+        "{shown}"
+    );
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        checkout.commented().unwrap(),
+        format!(
+            "pr\ncomment\n--body\nmergelint-checks sha={} result=fail\n\nFailed: missing\n--\n7\n",
+            checkout.head
+        )
+    );
+}
+
+#[test]
+fn a_checkout_with_uncommitted_changes_is_refused_and_nothing_is_recorded() {
+    let checkout = checkout("check-dirty", "[checks.files]\nrun = \"ls\"\n");
+    fs::write(checkout.folder.join("scratch.txt"), "wip\n").unwrap();
+    let output = checkout.check();
+    assert!(output.stdout.is_empty());
+    assert_eq!(
+        text(output.stderr),
+        format!(
+            "mergelint: this checkout has changes that are not in {}; commit or stash them, so the checks run on the commit the record names\n",
+            checkout.head
+        )
+    );
+    assert_eq!(output.status.code(), Some(3));
+    assert_eq!(checkout.commented(), None);
+}
+
+#[test]
+fn a_file_without_checks_is_an_error_and_nothing_is_recorded() {
+    let checkout = checkout("check-none", "extends = []\n");
+    let output = checkout.check();
+    assert_eq!(
+        text(output.stderr),
+        "mergelint: mergelint.toml declares no checks; add [checks.<name>] with a command to run\n"
+    );
+    assert_eq!(output.status.code(), Some(3));
+    assert_eq!(checkout.commented(), None);
+}

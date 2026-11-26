@@ -335,10 +335,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "mergelint-adapter-local"
+version = "0.0.0"
+dependencies = [
+ "mergelint-model",
+ "mergelint-ports",
+]
+
+[[package]]
 name = "mergelint-cli"
 version = "0.0.0"
 dependencies = [
  "mergelint-adapter-github",
+ "mergelint-adapter-local",
  "mergelint-config",
  "mergelint-engine",
  "mergelint-model",

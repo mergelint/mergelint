@@ -31,6 +31,7 @@ mergelint-config = { path = "crates/mergelint-config" }
 mergelint-runtime = { path = "crates/mergelint-runtime" }
 mergelint-adapter-github = { path = "adapters/github" }
 mergelint-adapter-jev = { path = "adapters/jev" }
+mergelint-adapter-local = { path = "adapters/local" }
 mergelint-plugin-mergelint = { path = "plugins/mergelint" }
 mergelint-plugin-pstack = { path = "plugins/pstack" }
 serde = { version = "1", features = ["derive"] }

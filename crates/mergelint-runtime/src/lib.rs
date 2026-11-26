@@ -1,3 +1,7 @@
+mod check;
+
+pub use check::{Bench, CheckError, Checked, Failed, check};
+
 use mergelint_config::Config;
 use mergelint_engine::{Registry, RegistryError, Report, evaluate};
 use mergelint_model::{Answers, Level, Options};

@@ -3,6 +3,7 @@
 | Command | Does | State |
 | --- | --- | --- |
 | `mergelint can-merge <pull request>` | judges one pull request by the rules in `mergelint.toml` | built |
+| `mergelint check <pull request>` | runs the checks in `mergelint.toml` on this checkout and records the result | built |
 | `mergelint rules` | lists the rules and presets the installed plugins define | built |
 | `mergelint --version` | prints the version | built |
 | `mergelint audit` | lints changes already merged | planned |
@@ -10,7 +11,6 @@
 | `mergelint why <change>` | explains each finding | planned |
 | `mergelint init` | writes a first `mergelint.toml` | planned |
 | `mergelint doctor` | checks the setup | planned |
-| `mergelint check` | runs the declared checks that apply and records the result | planned |
 | `mergelint next` | the one next action, for the role that asks; "wait" is an answer | planned |
 | `mergelint status` | where every open change stands | planned |
 | `mergelint start` / `submit` / `verdict` | the steps of one change, recorded | planned |
@@ -23,10 +23,10 @@
 
 | Code | Meaning |
 | --- | --- |
-| `0` | done; for `can-merge`, the change can merge |
-| `1` | the change cannot merge |
+| `0` | done; for `can-merge`, the change can merge; for `check`, every check passed |
+| `1` | the change cannot merge; for `check`, a check failed |
 | `2` | the command line was not understood |
-| `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the pull request could not be read |
+| `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the pull request could not be read, the checkout is not clean or not at the head |
 
 A change that could not be judged is never reported as one that can merge.
 
@@ -61,6 +61,29 @@ evidence here that does not rest on what a record's writer says.
 
 A pull request whose changed files the GitHub CLI lists only in part is not
 judged: a rule limited to some paths could be skipped without anyone knowing.
+
+## `mergelint check <pull request>`
+
+Run at the root of a checkout of the pull request's head, where
+`mergelint.toml` is.
+
+1. Refuses, running nothing, when the checkout has changes that are not
+   committed, including files git does not track yet, or when its commit is
+   not the pull request's head. A record names a commit; the checks must have
+   run on exactly that commit.
+2. Runs every `[checks.<name>]` command with `sh`, in order, without input.
+   One failing does not stop the rest.
+3. Writes one record as a comment on the pull request:
+   `mergelint-checks sha=<head> result=pass`, or `result=fail` followed by the
+   names of the checks that failed.
+
+Prints nothing for a check that passed. For one that failed, prints its name,
+its command and its output. The last line is `checks passed at <sha>` or
+`checks failed at <sha>: <names>`.
+
+The record is written through the GitHub CLI, as the account signed in to it.
+Nothing proves that a `checks` record was written by this command rather than
+by hand; `mergelint/ci-passes` is the evidence that does not depend on that.
 
 ## `mergelint rules`
 

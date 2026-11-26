@@ -1,4 +1,4 @@
-use mergelint_model::{Change, Likelihood, Question};
+use mergelint_model::{Change, Likelihood, Question, Sha};
 use std::error::Error;
 use std::fmt;
 
@@ -30,4 +30,34 @@ impl Error for OracleError {}
 
 pub trait Oracle: fmt::Debug {
     fn likelihood(&self, question: &Question) -> Result<Likelihood, OracleError>;
+}
+
+pub trait RecordWriter: fmt::Debug {
+    fn write(&self, reference: &str, comment: &str) -> Result<(), SourceError>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalError(pub String);
+
+impl fmt::Display for LocalError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl Error for LocalError {}
+
+pub trait Checkout: fmt::Debug {
+    fn head(&self) -> Result<Sha, LocalError>;
+    fn clean(&self) -> Result<bool, LocalError>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ran {
+    pub passed: bool,
+    pub output: String,
+}
+
+pub trait Runner: fmt::Debug {
+    fn run(&self, command: &str) -> Result<Ran, LocalError>;
 }

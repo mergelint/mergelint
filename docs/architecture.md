@@ -16,9 +16,9 @@ Everything that touches the outside happens in `collect`. `judge` is pure.
 | --- | --- | --- | --- |
 | `crates/mergelint-model` | `Change`, `Record`, `Verdict`, `Finding`, `RuleId`, `DeclaredRule`, `Question`, `Likelihood` | nothing | yes |
 | `crates/mergelint-engine` | `Plugin`, `Registry`, `Ruleset`, `evaluate` | model | yes |
-| `crates/mergelint-ports` | `ChangeSource`, `Oracle` | model | yes |
+| `crates/mergelint-ports` | `ChangeSource`, `RecordWriter`, `Checkout`, `Runner`, `Oracle` | model | yes |
 | `crates/mergelint-config` | `mergelint.toml` into `Config` | model; `serde`, `toml` | yes |
-| `crates/mergelint-runtime` | `judge`: resolve the rules, collect, ask, evaluate | model, engine, ports, config | yes |
+| `crates/mergelint-runtime` | `judge`: resolve the rules, collect, ask, evaluate. `check`: run the checks, record the result | model, engine, ports, config | yes |
 | `crates/mergelint-cli` | the `mergelint` binary | anything | no |
 | `plugins/<name>` | rules and presets | model, engine | yes |
 | `adapters/<name>` | one implementation of a port | model, ports; any outside library | no |
@@ -104,11 +104,14 @@ An adapter implements one port for one outside system.
 
 | Path | Port | Reaches |
 | --- | --- | --- |
-| `adapters/github` | `ChangeSource` | a pull request and its comments, through the GitHub CLI |
+| `adapters/github` | `ChangeSource`, `RecordWriter` | a pull request, its comments and CI results, and writing a comment, through the GitHub CLI |
+| `adapters/local` | `Checkout`, `Runner` | this machine: the commit checked out and whether it is clean, through git; a command, through `sh` |
 | `adapters/jev` | `Oracle` | TypeSafe's Jev over HTTP: one question as one Noul, the probability of yes back |
 
-Ports that exist: `ChangeSource` (a change and its records, by reference) and
-`Oracle` (the likelihood that a question's answer is yes). Ports are added when
+Ports that exist: `ChangeSource` (a change and its records, by reference),
+`RecordWriter` (a record onto a change), `Checkout` (the commit checked out and
+whether it is clean), `Runner` (a command and whether it passed) and `Oracle`
+(the likelihood that a question's answer is yes). Ports are added when
 a command needs them, and each new outside system is one more folder under
 `adapters/`.
 
@@ -130,7 +133,8 @@ run = "pnpm vitest run"
 
 - `extends`: presets, applied in order.
 - `[rules]`: a level (`off`, `warn`, `error`), or a level and options.
-- `[checks.<name>]`: a command that checks the repository. Read, not run yet.
+- `[checks.<name>]`: a command that checks the repository. `mergelint check`
+  runs them all.
 - `[records] prefix`: the first word of this repository's records, `mergelint`
   when left out.
 - `[records] writers`: accounts whose records count besides those that can

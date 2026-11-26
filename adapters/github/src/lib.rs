@@ -1,5 +1,5 @@
 use mergelint_model::{Actor, Change, CiCheck, Comment, Outcome, Pull, Sha};
-use mergelint_ports::{ChangeSource, SourceError};
+use mergelint_ports::{ChangeSource, RecordWriter, SourceError};
 use serde_json::Value;
 use std::process::Command;
 
@@ -112,6 +112,28 @@ impl ChangeSource for Github {
             comments,
         };
         Ok(Change::assemble(pull, &self.prefix))
+    }
+}
+
+impl RecordWriter for Github {
+    fn write(&self, reference: &str, comment: &str) -> Result<(), SourceError> {
+        let output = Command::new(&self.program)
+            .args(["pr", "comment", "--body", comment, "--", reference])
+            .output()
+            .map_err(|error| {
+                SourceError(format!(
+                    "the GitHub CLI ({}) did not start: {error}",
+                    self.program
+                ))
+            })?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(SourceError(format!(
+                "the record could not be written to the pull request {reference}: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            )))
+        }
     }
 }
 
