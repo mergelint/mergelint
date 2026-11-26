@@ -1,7 +1,7 @@
 use crate::plugins;
 use mergelint_adapter_github::Github;
-use mergelint_engine::Report;
-use mergelint_model::Severity;
+use mergelint_engine::{Next, Report, next};
+use mergelint_model::{Role, Severity};
 use mergelint_runtime::{Outside, judge as judge_change};
 use std::fs;
 
@@ -38,4 +38,42 @@ pub fn render(report: &Report) -> String {
         "can merge\n"
     });
     text
+}
+
+pub fn role(word: &str) -> Option<Role> {
+    match word {
+        "author" => Some(Role::Author),
+        "verifier" => Some(Role::Verifier),
+        _ => None,
+    }
+}
+
+fn named(role: Role) -> &'static str {
+    match role {
+        Role::Author => "author",
+        Role::Verifier => "verifier",
+        Role::Nobody => "nobody",
+    }
+}
+
+pub fn render_next(report: &Report, reference: &str, asking: Option<Role>) -> String {
+    match (next(report), asking) {
+        (Next::Done, _) => "done: can merge\n".to_owned(),
+        (Next::Wait { because }, _) => format!("wait: {because}\n"),
+        (
+            Next::Do {
+                who,
+                action,
+                because,
+            },
+            asking,
+        ) => {
+            let action = action.replace("<pull request>", reference);
+            match asking {
+                None => format!("{}: {action} ({because})\n", named(who)),
+                Some(asking) if asking == who => format!("do: {action} ({because})\n"),
+                Some(_) => format!("wait: the {} acts first: {action}\n", named(who)),
+            }
+        }
+    }
 }

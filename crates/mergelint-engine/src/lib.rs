@@ -1,14 +1,17 @@
 mod glob;
+mod next;
+
+pub use next::{Next, next};
 
 use mergelint_model::{
-    Answers, Change, DeclaredRule, Demand, Finding, Level, Options, Part, Question, RuleId,
+    Answers, Change, DeclaredRule, Demand, Finding, Found, Level, Options, Part, Question, RuleId,
     SettingKind, Severity, is_name,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt;
 
-pub type Check = fn(&Change, &Options) -> Vec<String>;
+pub type Check = fn(&Change, &Options) -> Vec<Found>;
 pub type State = fn(&Change) -> String;
 
 #[derive(Debug, Clone, Copy)]
@@ -346,31 +349,46 @@ pub fn evaluate(change: &Change, ruleset: &Ruleset, answers: &Answers) -> Report
         let found = match &rule.judge {
             Judge::Facts(check) => check(change, options)
                 .into_iter()
-                .map(|message| (*severity, message))
+                .map(|found| (*severity, found))
                 .collect(),
             Judge::Heading(heading) if has_heading(&change.body, heading) => Vec::new(),
             Judge::Heading(heading) => vec![(
                 *severity,
-                format!("the description has no heading \"{heading}\""),
+                Found::author(
+                    format!("the description has no heading \"{heading}\""),
+                    &format!(
+                        "add the heading \"{heading}\" to the description and write what it asks for"
+                    ),
+                ),
             )],
             Judge::Answer { ask, otherwise, .. } => match answers.get(&rule.id) {
                 Some(likelihood) if likelihood.holds() => Vec::new(),
-                Some(likelihood) if likelihood.fails() => vec![(*severity, otherwise.clone())],
+                Some(likelihood) if likelihood.fails() => vec![(
+                    *severity,
+                    Found::author(
+                        otherwise.clone(),
+                        &format!("change the description so that the answer to \"{ask}\" is yes"),
+                    ),
+                )],
                 Some(likelihood) => vec![(
                     Severity::Warn,
-                    format!("the answer to \"{ask}\" was unsure, at {likelihood}"),
+                    Found::nobody(format!(
+                        "the answer to \"{ask}\" was unsure, at {likelihood}"
+                    )),
                 )],
                 None => vec![(
                     Severity::Warn,
-                    format!("not judged: no oracle answered \"{ask}\""),
+                    Found::nobody(format!("not judged: no oracle answered \"{ask}\"")),
                 )],
             },
         };
-        for (severity, message) in found {
+        for (severity, found) in found {
             findings.push(Finding {
                 rule: rule.id.clone(),
                 severity,
-                message,
+                message: found.message,
+                owed_by: found.owed_by,
+                action: found.action,
             });
         }
     }

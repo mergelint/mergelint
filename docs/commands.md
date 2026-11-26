@@ -7,6 +7,7 @@
 | `mergelint check <pull request>` | runs them on the pull request's head and records the result | built |
 | `mergelint submit <pull request> --by <name>` | records who the author of the pull request is | built |
 | `mergelint verdict <pull request> <verdict> [--by <name>]` | records a verdict at the pull request's head | built |
+| `mergelint next <pull request> [--as author\|verifier]` | the one next thing to do for the pull request | built |
 | `mergelint rules` | lists the rules and presets the installed plugins define | built |
 | `mergelint --version` | prints the version | built |
 | `mergelint audit` | lints changes already merged | planned |
@@ -14,7 +15,6 @@
 | `mergelint why <change>` | explains each finding | planned |
 | `mergelint init` | writes a first `mergelint.toml` | planned |
 | `mergelint doctor` | checks the setup | planned |
-| `mergelint next` | the one next action, for the role that asks; "wait" is an answer | planned |
 | `mergelint status` | where every open change stands | planned |
 | `mergelint answer` | records a verifier's answer to a question a rule asks | planned |
 | `mergelint approve` / `reject` | a person's decision, through a path only a person has | planned |
@@ -117,6 +117,28 @@ or `checks failed at <sha>: <names>; recorded`.
 The record is written through the GitHub CLI, as the account signed in to it.
 Nothing proves that a `checks` record was written by this command rather than
 by hand; `mergelint/ci-passes` is the evidence that does not depend on that.
+
+## `mergelint next <pull request> [--as author|verifier]`
+
+Judges the pull request like `can-merge` and prints one line: the one thing to
+do next, and who does it.
+
+```text
+author: run `mergelint check 7` in a clean checkout of the head (no checks were recorded at head 4f0c...)
+verifier: verify the head, then record it with `mergelint verdict 7 <verdict>` (no verdict was recorded at head 4f0c...)
+wait: the CI check "build" has not finished
+done: can merge
+```
+
+Every finding that stops the merge names who owes it and what they do. The
+order is fixed: what the author owes comes first, because it changes the head;
+then what nobody here can do, such as CI that is still running; then what a
+verifier owes. A warning owes nothing.
+
+With `--as`, the answer is for that role: `do: ...` when it is theirs,
+`wait: the author acts first: ...` when it is someone else's.
+
+The exit code is `0` whatever the answer; read the line.
 
 ## `mergelint submit <pull request> --by <name>`
 

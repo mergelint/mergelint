@@ -18,6 +18,8 @@ Commands:
   verdict <pull request> <verdict> [--by <name>]
                             Record a verdict at the pull request's head:
                             PASS, PASS+NOTES, FAIL, cannot-run or not-run
+  next <pull request> [--as author|verifier]
+                            The one next thing to do for the pull request
   rules                     List the rules and presets the installed plugins define
   --version                 Print the version
 ";
@@ -43,6 +45,19 @@ fn main() -> ExitCode {
                 }
                 Ok(report) => say(&can_merge::render(&report)),
                 Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
+            }
+        }
+        ["next", reference] if !reference.starts_with('-') => told(
+            can_merge::judge(reference)
+                .map(|report| can_merge::render_next(&report, reference, None)),
+        ),
+        ["next", reference, "--as", role] if !reference.starts_with('-') => {
+            match can_merge::role(role) {
+                Some(role) => told(
+                    can_merge::judge(reference)
+                        .map(|report| can_merge::render_next(&report, reference, Some(role))),
+                ),
+                None => fail(USAGE, USAGE_ERROR),
             }
         }
         ["verdict", rest @ ..] => match named(rest) {

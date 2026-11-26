@@ -46,6 +46,18 @@ Every command ends with one line that is the answer, and an exit code:
 
 Act on the last line and the exit code. Do not infer a yes from anything else.
 
+## When you do not know what to do next
+
+`mergelint next <pull request> --as author` (or `--as verifier`) prints one
+line:
+
+- `do: <action>`: do exactly that, then ask again.
+- `wait: <reason>`: it is not your turn. Stop; do not do someone else's part,
+  and do not poll in a loop. Say what you are waiting for.
+- `done: can merge`: nothing is owed.
+
+Ask it instead of working out the state yourself from the pull request.
+
 ## If you wrote the change
 
 1. While working, run `mergelint check` as often as you like. It runs every
@@ -126,6 +138,7 @@ the merge. It does not mean you may skip a step the user asked for.
 | `mergelint submit <pull request> --by <name>` | records who the author is |
 | `mergelint verdict <pull request> <verdict> [--by <name>]` | records a verdict at the head |
 | `mergelint can-merge <pull request>` | judges the pull request by the rules |
+| `mergelint next <pull request> --as <author\|verifier>` | the one next thing to do, for you |
 | `mergelint rules` | lists the rules and presets that exist |
 
 `<pull request>` is a number, a URL or a branch name.

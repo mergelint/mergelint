@@ -81,7 +81,7 @@ fn the_newest_verdict_at_head_decides() {
     assert_eq!(
         failed_last,
         [format!(
-            "the newest verdict at head {} is Fail",
+            "the newest verdict at head {} is FAIL",
             "b".repeat(40)
         )]
     );

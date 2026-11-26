@@ -15,7 +15,7 @@ Everything that touches the outside happens in `collect`. `judge` is pure.
 | Path | Holds | May depend on | Pure |
 | --- | --- | --- | --- |
 | `crates/mergelint-model` | `Change`, `Record`, `Verdict`, `Finding`, `RuleId`, `DeclaredRule`, `Question`, `Likelihood` | nothing | yes |
-| `crates/mergelint-engine` | `Plugin`, `Registry`, `Ruleset`, `evaluate` | model | yes |
+| `crates/mergelint-engine` | `Plugin`, `Registry`, `Ruleset`, `evaluate`, `next` | model | yes |
 | `crates/mergelint-ports` | `ChangeSource`, `RecordWriter`, `Checkout`, `Runner`, `PassCache`, `Oracle` | model | yes |
 | `crates/mergelint-config` | `mergelint.toml` into `Config` | model; `serde`, `toml` | yes |
 | `crates/mergelint-runtime` | `judge`: resolve the rules, collect, ask, evaluate. `check`: run the checks, record the result | model, engine, ports, config | yes |
@@ -62,7 +62,9 @@ pub fn plugin() -> Plugin {
   define a rule outside its own name. Two plugins defining the same id is an
   error.
 - A rule judges in one of two ways. `Judgment::Facts` is a function from the
-  change and the rule's options to messages. `Judgment::Answer` is a yes/no
+  change and the rule's options to what it found: a message, who owes the fix
+  (the author, a verifier, or nobody here) and what they do. `mergelint next`
+  is computed from those. `Judgment::Answer` is a yes/no
   question about a part of the change; the engine turns the answer into a
   finding by fixed thresholds (yes at 0.7 or more, no at 0.3 or less, a warning
   in between, or when no oracle is configured or it gave no answer).

@@ -453,11 +453,53 @@ pub struct Question {
 
 pub type Answers = BTreeMap<RuleId, Likelihood>;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    Author,
+    Verifier,
+    Nobody,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub message: String,
+    pub owed_by: Role,
+    pub action: String,
+}
+
+impl Found {
+    pub fn author(message: String, action: &str) -> Self {
+        Self {
+            message,
+            owed_by: Role::Author,
+            action: action.to_owned(),
+        }
+    }
+
+    pub fn verifier(message: String, action: &str) -> Self {
+        Self {
+            message,
+            owed_by: Role::Verifier,
+            action: action.to_owned(),
+        }
+    }
+
+    pub fn nobody(message: String) -> Self {
+        Self {
+            message,
+            owed_by: Role::Nobody,
+            action: String::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
     pub rule: RuleId,
     pub severity: Severity,
     pub message: String,
+    pub owed_by: Role,
+    pub action: String,
 }
 
 #[cfg(test)]

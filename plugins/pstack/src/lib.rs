@@ -1,5 +1,5 @@
 use mergelint_engine::{Asked, Judgment, Plugin, PresetDefinition, RuleDefinition};
-use mergelint_model::{Change, Options, RecordKind, Setting, SettingKind, Severity};
+use mergelint_model::{Change, Found, Options, RecordKind, Setting, SettingKind, Severity};
 
 const HEADINGS: [&str; 6] = [
     "Why",
@@ -51,20 +51,23 @@ pub fn plugin() -> Plugin {
     }
 }
 
-fn author_not_verifier(change: &Change, _: &Options) -> Vec<String> {
+fn author_not_verifier(change: &Change, _: &Options) -> Vec<Found> {
     let own = change.records.iter().any(|record| {
         matches!(record.kind, RecordKind::Verdict(_))
             && record.sha == change.head
             && record.by == change.author
     });
     if own {
-        vec!["the change's author recorded a verdict on its own head".to_owned()]
+        vec![Found::verifier(
+            "the change's author recorded a verdict on its own head".to_owned(),
+            "someone who did not write the change verifies the head, then records it with `mergelint verdict <pull request> <verdict> --by <name>`",
+        )]
     } else {
         Vec::new()
     }
 }
 
-fn pr_body_format(change: &Change, options: &Options) -> Vec<String> {
+fn pr_body_format(change: &Change, options: &Options) -> Vec<Found> {
     let limit = match options.get("max_lines") {
         Some(Setting::Number(lines)) => *lines,
         _ => LINES,
@@ -72,8 +75,9 @@ fn pr_body_format(change: &Change, options: &Options) -> Vec<String> {
     let mut found = Vec::new();
     let lines = change.body.lines().count();
     if i64::try_from(lines).unwrap_or(i64::MAX) > limit {
-        found.push(format!(
-            "the description has {lines} lines; the limit is {limit}"
+        found.push(Found::author(
+            format!("the description has {lines} lines; the limit is {limit}"),
+            "shorten the description",
         ));
     }
     let mut next = 0;
@@ -85,13 +89,19 @@ fn pr_body_format(change: &Change, options: &Options) -> Vec<String> {
     {
         match HEADINGS[next..].iter().position(|known| *known == heading) {
             Some(offset) => next += offset + 1,
-            None if HEADINGS.contains(&heading) => found.push(format!(
-                "the heading {heading} is out of order; the order is {}",
-                HEADINGS.join(", ")
+            None if HEADINGS.contains(&heading) => found.push(Found::author(
+                format!(
+                    "the heading {heading} is out of order; the order is {}",
+                    HEADINGS.join(", ")
+                ),
+                "put the headings of the description in that order",
             )),
-            None => found.push(format!(
-                "the heading {heading} is not one of {}",
-                HEADINGS.join(", ")
+            None => found.push(Found::author(
+                format!(
+                    "the heading {heading} is not one of {}",
+                    HEADINGS.join(", ")
+                ),
+                "rename or remove that heading in the description",
             )),
         }
     }

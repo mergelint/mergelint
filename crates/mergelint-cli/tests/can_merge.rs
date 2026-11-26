@@ -8,6 +8,15 @@ use std::process::{Command, Output};
 const CONFIG: &str = "extends = [\"mergelint/recommended\", \"pstack/recommended\"]\n";
 
 fn judged(name: &str, config: Option<&str>, comments: &[(&str, String)]) -> Output {
+    asked(name, config, comments, &["can-merge", "7"])
+}
+
+fn asked(
+    name: &str,
+    config: Option<&str>,
+    comments: &[(&str, String)],
+    arguments: &[&str],
+) -> Output {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
     let tools = folder.join("tools");
     fs::create_dir_all(&tools).unwrap();
@@ -37,7 +46,7 @@ fn judged(name: &str, config: Option<&str>, comments: &[(&str, String)]) -> Outp
     fs::write(&program, script).unwrap();
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
     Command::new(env!("CARGO_BIN_EXE_mergelint"))
-        .args(["can-merge", "7"])
+        .args(arguments)
         .current_dir(&folder)
         .env("PATH", &tools)
         .output()
@@ -210,4 +219,61 @@ fn a_repository_that_requires_ci_is_stopped_by_a_failed_ci_check() {
         "error  mergelint/ci-passes  the CI check \"test\" failed\ncannot merge\n"
     );
     assert_eq!(output.status.code(), Some(1));
+}
+
+fn next(name: &str, comments: &[(&str, String)], role: &[&str]) -> String {
+    let arguments = [&["next", "7"], role].concat();
+    let output = asked(name, Some(CONFIG), comments, &arguments);
+    assert_eq!(output.status.code(), Some(0));
+    text(output.stdout)
+}
+
+#[test]
+fn next_names_the_one_thing_to_do_and_who_does_it() {
+    let head = "b".repeat(40);
+    assert_eq!(
+        next("next-unchecked", &[], &[]),
+        format!(
+            "author: run `mergelint check 7` in a clean checkout of the head (no checks were recorded at head {head})\n"
+        )
+    );
+    assert_eq!(
+        next("next-unverified", &[checks()], &[]),
+        format!(
+            "verifier: verify the head, then record it with `mergelint verdict 7 <verdict>` (no verdict was recorded at head {head})\n"
+        )
+    );
+    assert_eq!(
+        next("next-done", &[checks(), ("hubot", verdict("PASS"))], &[]),
+        "done: can merge\n"
+    );
+}
+
+#[test]
+fn next_answers_for_the_role_that_asks() {
+    let head = "b".repeat(40);
+    assert_eq!(
+        next("next-as-author", &[], &["--as", "author"]),
+        format!(
+            "do: run `mergelint check 7` in a clean checkout of the head (no checks were recorded at head {head})\n"
+        )
+    );
+    assert_eq!(
+        next("next-verifier-waits", &[], &["--as", "verifier"]),
+        "wait: the author acts first: run `mergelint check 7` in a clean checkout of the head\n"
+    );
+    assert_eq!(
+        next("next-author-waits", &[checks()], &["--as", "author"]),
+        "wait: the verifier acts first: verify the head, then record it with `mergelint verdict 7 <verdict>`\n"
+    );
+    assert_eq!(
+        next(
+            "next-failed",
+            &[checks(), ("hubot", verdict("FAIL"))],
+            &["--as", "author"]
+        ),
+        format!(
+            "do: address what the verifier found and push a new commit (the newest verdict at head {head} is FAIL)\n"
+        )
+    );
 }
