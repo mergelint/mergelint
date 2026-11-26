@@ -1,4 +1,5 @@
 use crate::forge::Forge;
+use crate::oracle;
 use crate::plugins;
 use mergelint_engine::{Next, Report, next};
 use mergelint_model::{Role, Severity};
@@ -13,9 +14,10 @@ pub fn judge(reference: &str) -> Result<Report, String> {
     let config = mergelint_config::parse(&text).map_err(|error| format!("{FILE}: {error}"))?;
     let registry = plugins::registry().map_err(|error| error.to_string())?;
     let forge = Forge::of(&config);
+    let jev = oracle::of(&config)?;
     let outside = Outside {
         changes: forge.changes(),
-        oracle: None,
+        oracle: oracle::port(&jev),
     };
     judge_change(outside, reference, &registry, &config).map_err(|error| match error {
         mergelint_runtime::JudgeError::Rules(error) => format!("{FILE}: {error}"),

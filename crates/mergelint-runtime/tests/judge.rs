@@ -144,5 +144,6 @@ fn the_oracles_answer_decides_a_rule_that_asks() {
     assert!(no.blocked());
     let silent = judge(with(&Says(None)), "7", &registry(), &config).unwrap();
     assert_eq!(silent.findings[0].severity, Severity::Warn);
+    assert_eq!(silent.findings[0].message, "not judged: unreachable");
     assert!(!silent.blocked());
 }

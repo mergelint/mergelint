@@ -451,7 +451,7 @@ pub struct Question {
     pub state: String,
 }
 
-pub type Answers = BTreeMap<RuleId, Likelihood>;
+pub type Answers = BTreeMap<RuleId, Result<Likelihood, String>>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {

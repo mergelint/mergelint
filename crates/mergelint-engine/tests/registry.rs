@@ -218,7 +218,7 @@ fn asked(probability: Option<f64>) -> Vec<(Severity, String)> {
         .map(|probability| {
             (
                 id("sample/kind"),
-                Likelihood::from_probability(probability).unwrap(),
+                Ok(Likelihood::from_probability(probability).unwrap()),
             )
         })
         .into_iter()
@@ -348,9 +348,12 @@ fn a_declared_rule_asks_its_question_about_the_part_it_names() {
         assert_eq!(ruleset.questions(&migrating)[0].state, state);
         assert!(ruleset.questions(&change()).is_empty());
     }
-    let no: Answers = [(id("team/ours"), Likelihood::from_probability(0.1).unwrap())]
-        .into_iter()
-        .collect();
+    let no: Answers = [(
+        id("team/ours"),
+        Ok(Likelihood::from_probability(0.1).unwrap()),
+    )]
+    .into_iter()
+    .collect();
     assert_eq!(
         judged(&asking(Part::Title), &migrating, &no),
         ["it is not kind"]
@@ -373,4 +376,18 @@ fn a_declared_rule_cannot_take_a_plugins_name_or_an_existing_id() {
         registry.declare(&ours).unwrap_err(),
         RegistryError::DuplicateRule(id("team/ours"))
     );
+}
+
+#[test]
+fn an_oracle_that_failed_warns_with_its_reason_and_never_blocks() {
+    let ruleset = registry()
+        .ruleset(&[], &[level("sample/kind", Severity::Error, &[])])
+        .unwrap();
+    let failed: Answers = [(id("sample/kind"), Err("the oracle is down".to_owned()))]
+        .into_iter()
+        .collect();
+    let report = evaluate(&change(), &ruleset, &failed);
+    assert_eq!(report.findings[0].severity, Severity::Warn);
+    assert_eq!(report.findings[0].message, "not judged: the oracle is down");
+    assert!(!report.blocked());
 }

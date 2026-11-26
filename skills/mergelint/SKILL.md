@@ -126,7 +126,9 @@ the merge. It does not mean you may skip a step the user asked for.
 - Never edit `mergelint.toml` to loosen, turn off or remove a rule so that a
   change passes. If a rule looks wrong for this repository, say so to the user
   and let them decide.
-- Never report a `3` as a pass, or a `warn` as nothing.
+- Never report a `3` as a pass, or a `warn` as nothing. A `warn` that says
+  `not judged` means a question went unanswered; say so, and do not answer it
+  for the tool.
 - When `can-merge` says something is missing, do that thing. Do not argue with
   the finding in the pull request description; rules do not read prose.
 

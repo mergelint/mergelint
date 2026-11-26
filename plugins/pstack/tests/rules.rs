@@ -142,7 +142,7 @@ fn the_question_about_the_reason_is_asked_of_the_title_and_the_body() {
     );
     let unlikely: Answers = [(
         RuleId::parse("pstack/description-says-why").unwrap(),
-        Likelihood::from_probability(0.02).unwrap(),
+        Ok(Likelihood::from_probability(0.02).unwrap()),
     )]
     .into_iter()
     .collect();

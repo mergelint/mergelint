@@ -2,6 +2,7 @@ mod audit;
 mod can_merge;
 mod check;
 mod forge;
+mod oracle;
 mod plugins;
 mod record;
 
@@ -127,6 +128,10 @@ fn named<'a>(words: &'a [&'a str]) -> Option<(Option<&'a str>, &'a [&'a str])> {
         rest if rest.contains(&"--by") => None,
         rest => Some((None, rest)),
     }
+}
+
+pub fn note(text: &str) {
+    let _ = io::stderr().lock().write_all(text.as_bytes());
 }
 
 fn told(outcome: Result<String, String>) -> ExitCode {

@@ -362,19 +362,23 @@ pub fn evaluate(change: &Change, ruleset: &Ruleset, answers: &Answers) -> Report
                 ),
             )],
             Judge::Answer { ask, otherwise, .. } => match answers.get(&rule.id) {
-                Some(likelihood) if likelihood.holds() => Vec::new(),
-                Some(likelihood) if likelihood.fails() => vec![(
+                Some(Ok(likelihood)) if likelihood.holds() => Vec::new(),
+                Some(Ok(likelihood)) if likelihood.fails() => vec![(
                     *severity,
                     Found::author(
                         otherwise.clone(),
                         &format!("change the description so that the answer to \"{ask}\" is yes"),
                     ),
                 )],
-                Some(likelihood) => vec![(
+                Some(Ok(likelihood)) => vec![(
                     Severity::Warn,
                     Found::nobody(format!(
                         "the answer to \"{ask}\" was unsure, at {likelihood}"
                     )),
+                )],
+                Some(Err(reason)) => vec![(
+                    Severity::Warn,
+                    Found::nobody(format!("not judged: {reason}")),
                 )],
                 None => vec![(
                     Severity::Warn,

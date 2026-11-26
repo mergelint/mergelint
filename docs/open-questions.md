@@ -3,12 +3,6 @@
 Undecided. An entry leaves this page when it is decided and its page under
 `docs/` says so.
 
-## How an oracle is configured
-
-Which table of `mergelint.toml` names the oracle and its model, and which
-environment variable holds its key. The model is pinned by the repository so
-the same question keeps the same judge.
-
 ## Whether a record carries across a rebase
 
 A verdict at an earlier commit could still cover the head when replaying the

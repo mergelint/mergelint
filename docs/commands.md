@@ -37,6 +37,31 @@ that applies:
 So `gh` is needed only when there is no token. `mergelint check` without a
 pull request, and `mergelint rules`, reach nothing.
 
+## Asking an oracle
+
+A rule that asks a question is answered by the oracle `mergelint.toml` names:
+
+```toml
+[oracle]
+use = "jev"
+model = "jev-latest"
+```
+
+- `use` is the oracle. This build has one, `jev`: TypeSafe's Jev.
+- `model` is the model asked, `jev-latest` when left out. Name a fixed one to
+  keep the same judge for the same question.
+- `url` replaces the service's address, for a proxy.
+
+The key is read from the environment variable `TYPESAFE_API_KEY` and from
+nowhere else. `mergelint.toml` has no place for it, and mergelint reads no
+`.env` file: put the key in the environment with whatever already does that
+for you (a shell profile, direnv, a secret manager's `run`, CI secrets).
+
+Without the key, or when the oracle cannot be reached or answers unsurely,
+the rule warns, says why, and stops nothing; every other rule is judged as
+usual. With the key, the title and description the rule asks about are sent to
+the oracle's service.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -69,8 +94,8 @@ nothing. The exit code is `0` whatever it finds.
 It answers "what would these rules have caught", which is how to choose rules
 before turning them on. Rules that ask for records stop every pull request
 merged before the repository wrote records; that says the records were not
-there, not that the changes were bad. No oracle is asked, so rules that ask a
-question are not counted.
+there, not that the changes were bad. With an oracle configured, rules that ask a
+question are asked for every pull request listed.
 
 ## `mergelint can-merge <pull request>`
 
@@ -92,8 +117,7 @@ stops the merge. It is as strong as those rules and the records they read:
 mergelint did not run the tests, and a `checks` record is what its writer says
 happened.
 
-An `error` stops the merge. A `warn` is shown and does not. No oracle is asked
-yet, so a rule that asks a question warns.
+An `error` stops the merge. A `warn` is shown and does not.
 
 The CI checks the forge reports for the head are read with the pull request.
 `mergelint/ci-passes` requires all of them to have passed; it is off unless

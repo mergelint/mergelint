@@ -17,6 +17,14 @@ pub struct Config {
     pub prefix: String,
     pub writers: Vec<String>,
     pub forge: Option<String>,
+    pub oracle: Option<OracleConfig>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OracleConfig {
+    pub name: String,
+    pub model: Option<String>,
+    pub url: Option<String>,
 }
 
 impl Default for Config {
@@ -29,6 +37,7 @@ impl Default for Config {
             prefix: PREFIX.to_owned(),
             writers: Vec::new(),
             forge: None,
+            oracle: None,
         }
     }
 }
@@ -48,6 +57,7 @@ pub enum ConfigError {
     InvalidCheck(String),
     InvalidPrefix(String),
     InvalidForge,
+    InvalidOracle,
     InvalidDeclaredRule { rule: String, problem: String },
 }
 
@@ -70,6 +80,9 @@ impl fmt::Display for ConfigError {
                 write!(formatter, "[rule.\"{rule}\"] {problem}")
             }
             Self::InvalidForge => formatter.write_str("[forge] needs a command to run"),
+            Self::InvalidOracle => {
+                formatter.write_str("[oracle] needs use, and its model and url may not be empty")
+            }
             Self::InvalidPrefix(prefix) => write!(
                 formatter,
                 "[records] gives the prefix {prefix}, which is not lowercase words joined by hyphens"
@@ -123,6 +136,15 @@ struct RawRule {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RawOracle {
+    #[serde(rename = "use")]
+    name: String,
+    model: Option<String>,
+    url: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawForge {
     command: String,
 }
@@ -148,6 +170,7 @@ struct File {
     checks: BTreeMap<String, RawCheck>,
     records: Option<RawRecords>,
     forge: Option<RawForge>,
+    oracle: Option<RawOracle>,
 }
 
 pub fn parse(text: &str) -> Result<Config, ConfigError> {
@@ -214,6 +237,18 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
     {
         return Err(ConfigError::InvalidForge);
     }
+    let blank = |text: &Option<String>| text.as_deref().is_some_and(|text| text.trim().is_empty());
+    let oracle = match file.oracle {
+        Some(raw) if raw.name.trim().is_empty() || blank(&raw.model) || blank(&raw.url) => {
+            return Err(ConfigError::InvalidOracle);
+        }
+        Some(raw) => Some(OracleConfig {
+            name: raw.name,
+            model: raw.model,
+            url: raw.url,
+        }),
+        None => None,
+    };
     Ok(Config {
         extends: file.extends,
         levels,
@@ -222,6 +257,7 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
         prefix,
         writers,
         forge,
+        oracle,
     })
 }
 
@@ -444,6 +480,37 @@ mod tests {
         let config = parse("[records]\nwriters = [\"our-bot\"]\n").unwrap();
         assert_eq!(config.writers, ["our-bot"]);
         assert_eq!(config.prefix, "mergelint");
+    }
+
+    #[test]
+    fn the_file_may_name_an_oracle_and_never_holds_its_key() {
+        assert_eq!(parse("").unwrap().oracle, None);
+        let named = parse("[oracle]\nuse = \"jev\"\n").unwrap().oracle.unwrap();
+        assert_eq!(
+            (named.name.as_str(), named.model, named.url),
+            ("jev", None, None)
+        );
+        let pinned = parse(
+            "[oracle]\nuse = \"jev\"\nmodel = \"jev-1.14.0\"\nurl = \"http://127.0.0.1:9/v1/systemone\"\n",
+        )
+        .unwrap()
+        .oracle
+        .unwrap();
+        assert_eq!(pinned.model.as_deref(), Some("jev-1.14.0"));
+        assert_eq!(
+            pinned.url.as_deref(),
+            Some("http://127.0.0.1:9/v1/systemone")
+        );
+        for refused in [
+            "[oracle]\nuse = \"\"\n",
+            "[oracle]\nuse = \"jev\"\nmodel = \" \"\n",
+        ] {
+            assert_eq!(parse(refused).unwrap_err(), ConfigError::InvalidOracle);
+        }
+        assert!(matches!(
+            parse("[oracle]\nuse = \"jev\"\nkey = \"secret\"\n").unwrap_err(),
+            ConfigError::Syntax(_)
+        ));
     }
 
     #[test]

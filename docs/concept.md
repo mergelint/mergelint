@@ -67,7 +67,8 @@ Who answers, in order:
 
 An answer from the change's author never counts. mergelint cannot prove that
 two agents are different; it reads the actor a record names, as it does for a
-verdict. Only the first of the three is built.
+verdict. The first and the third are built; a verifier cannot record an
+answer yet.
 
 ## What it leaves alone
 

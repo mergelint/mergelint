@@ -1,5 +1,6 @@
 use crate::check::config;
 use crate::forge::Forge;
+use crate::oracle;
 use crate::plugins;
 use mergelint_model::Severity;
 use mergelint_runtime::{Audited, audit};
@@ -9,8 +10,15 @@ pub fn run(limit: usize) -> Result<String, String> {
     let config = config()?;
     let registry = plugins::registry().map_err(|error| error.to_string())?;
     let forge = Forge::of(&config);
-    let audited =
-        audit(forge.history(), limit, &registry, &config).map_err(|error| error.to_string())?;
+    let jev = oracle::of(&config)?;
+    let audited = audit(
+        forge.history(),
+        oracle::port(&jev),
+        limit,
+        &registry,
+        &config,
+    )
+    .map_err(|error| error.to_string())?;
     Ok(render(&audited))
 }
 

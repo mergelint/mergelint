@@ -1,7 +1,7 @@
 use mergelint_config::parse;
-use mergelint_engine::{Judgment, Plugin, Registry, RuleDefinition};
-use mergelint_model::{Actor, Change, Found, Options, Sha};
-use mergelint_ports::{Merged, MergedSource, SourceError};
+use mergelint_engine::{Asked, Judgment, Plugin, Registry, RuleDefinition};
+use mergelint_model::{Actor, Change, Found, Likelihood, Options, Question, Sha};
+use mergelint_ports::{Merged, MergedSource, Oracle, OracleError, SourceError};
 use mergelint_runtime::{JudgeError, audit};
 use std::cell::Cell;
 
@@ -47,15 +47,45 @@ fn described(change: &Change, _: &Options) -> Vec<Found> {
     }
 }
 
+fn body(change: &Change) -> String {
+    change.body.clone()
+}
+
+#[derive(Debug)]
+struct OnlyTheExplained;
+
+impl Oracle for OnlyTheExplained {
+    fn likelihood(&self, question: &Question) -> Result<Likelihood, OracleError> {
+        let probability = if question.state == "explained" {
+            0.9
+        } else {
+            0.1
+        };
+        Ok(Likelihood::from_probability(probability).unwrap())
+    }
+}
+
 fn registry() -> Registry {
     Registry::with([Plugin {
         name: "sample",
-        rules: vec![RuleDefinition {
-            name: "described",
-            summary: "The change is described.",
-            options: &[],
-            judgment: Judgment::Facts(described),
-        }],
+        rules: vec![
+            RuleDefinition {
+                name: "described",
+                summary: "The change is described.",
+                options: &[],
+                judgment: Judgment::Facts(described),
+            },
+            RuleDefinition {
+                name: "explained",
+                summary: "The description explains.",
+                options: &[],
+                judgment: Judgment::Answer(Asked {
+                    ask: "Does it explain?",
+                    otherwise: "it does not explain",
+                    state: body,
+                }),
+            },
+        ],
         presets: Vec::new(),
     }])
     .unwrap()
@@ -67,7 +97,7 @@ fn each_merged_change_is_judged_by_the_rules_in_force_and_one_that_cannot_be_rea
         asked: Cell::new(0),
     };
     let config = parse("[rules]\n\"sample/described\" = \"error\"\n").unwrap();
-    let audited = audit(&history, 3, &registry(), &config).unwrap();
+    let audited = audit(&history, None, 3, &registry(), &config).unwrap();
     assert_eq!(history.asked.get(), 3);
     let outcomes: Vec<(&str, Option<bool>)> = audited
         .iter()
@@ -90,8 +120,22 @@ fn a_file_naming_an_unknown_rule_is_refused_before_anything_is_listed() {
     };
     let config = parse("[rules]\n\"sample/missing\" = \"error\"\n").unwrap();
     assert!(matches!(
-        audit(&history, 3, &registry(), &config).unwrap_err(),
+        audit(&history, None, 3, &registry(), &config).unwrap_err(),
         JudgeError::Rules(_)
     ));
     assert_eq!(history.asked.get(), 0);
+}
+
+#[test]
+fn an_oracle_answers_for_every_merged_change_when_there_is_one() {
+    let history = History {
+        asked: Cell::new(0),
+    };
+    let config = parse("[rules]\n\"sample/explained\" = \"error\"\n").unwrap();
+    let audited = audit(&history, Some(&OnlyTheExplained), 3, &registry(), &config).unwrap();
+    let blocked: Vec<Option<bool>> = audited
+        .iter()
+        .map(|one| one.outcome.as_ref().ok().map(|report| report.blocked()))
+        .collect();
+    assert_eq!(blocked, [Some(false), Some(true), None]);
 }

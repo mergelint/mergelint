@@ -14,6 +14,7 @@ workspace = true
 [dependencies]
 mergelint-adapter-command.workspace = true
 mergelint-adapter-github.workspace = true
+mergelint-adapter-jev.workspace = true
 mergelint-adapter-local.workspace = true
 mergelint-config.workspace = true
 mergelint-model.workspace = true

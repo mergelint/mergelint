@@ -358,6 +358,7 @@ version = "0.0.0"
 dependencies = [
  "mergelint-adapter-command",
  "mergelint-adapter-github",
+ "mergelint-adapter-jev",
  "mergelint-adapter-local",
  "mergelint-config",
  "mergelint-engine",

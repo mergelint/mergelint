@@ -6,7 +6,7 @@ pub use check::{
 
 use mergelint_config::Config;
 use mergelint_engine::{Registry, RegistryError, Report, Ruleset, evaluate};
-use mergelint_model::{Answers, Level, Options};
+use mergelint_model::{Answers, Change, Level, Options};
 use mergelint_ports::{ChangeSource, MergedSource, Oracle, SourceError};
 use std::error::Error;
 use std::fmt;
@@ -58,8 +58,22 @@ pub struct Audited {
     pub outcome: Result<Report, SourceError>,
 }
 
+fn asked(oracle: Option<&dyn Oracle>, ruleset: &Ruleset, change: &Change) -> Answers {
+    let mut answers = Answers::new();
+    if let Some(oracle) = oracle {
+        for question in ruleset.questions(change) {
+            let answer = oracle
+                .likelihood(&question)
+                .map_err(|error| error.to_string());
+            answers.insert(question.rule, answer);
+        }
+    }
+    answers
+}
+
 pub fn audit(
     history: &dyn MergedSource,
+    oracle: Option<&dyn Oracle>,
     limit: usize,
     registry: &Registry,
     config: &Config,
@@ -73,7 +87,7 @@ pub fn audit(
             title: merged.title,
             outcome: merged
                 .change
-                .map(|change| evaluate(&change, &ruleset, &Answers::new())),
+                .map(|change| evaluate(&change, &ruleset, &asked(oracle, &ruleset, &change))),
         })
         .collect())
 }
@@ -89,13 +103,6 @@ pub fn judge(
         .changes
         .change(reference)
         .map_err(JudgeError::Source)?;
-    let mut answers = Answers::new();
-    if let Some(oracle) = outside.oracle {
-        for question in ruleset.questions(&change) {
-            if let Ok(likelihood) = oracle.likelihood(&question) {
-                answers.insert(question.rule, likelihood);
-            }
-        }
-    }
+    let answers = asked(outside.oracle, &ruleset, &change);
     Ok(evaluate(&change, &ruleset, &answers))
 }

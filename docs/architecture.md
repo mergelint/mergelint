@@ -163,6 +163,8 @@ run = "pnpm vitest run"
   write to the repository.
 - `[forge] command`: an executable that reads changes and writes records in
   place of GitHub.
+- `[oracle]`: which oracle answers the rules that ask, and which model. Never
+  its key; see [commands.md](commands.md).
 
 Unknown keys are refused. This file is the one place that says which rules are
 in force.
