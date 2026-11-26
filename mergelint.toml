@@ -1,0 +1,4 @@
+extends = ["mergelint/recommended", "pstack/recommended"]
+
+[checks.all]
+run = "cargo xtask check"

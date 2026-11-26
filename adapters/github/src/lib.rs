@@ -35,7 +35,7 @@ impl Github {
             .output()
             .map_err(|error| {
                 SourceError(format!(
-                    "the GitHub CLI ({}) did not start: {error}",
+                    "the GitHub CLI ({}) did not start: {error}; without it, mergelint needs GITHUB_TOKEN and a repository it can name, from GITHUB_REPOSITORY or an origin remote on github.com",
                     self.program
                 ))
             })?;

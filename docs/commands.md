@@ -34,7 +34,8 @@ that applies:
    another host. This is what runs in GitHub Actions with nothing installed.
 3. The GitHub CLI, `gh`, installed and signed in.
 
-So `gh` is needed only when there is no token. `mergelint check` without a
+So `gh` is needed only when there is no token. Naming the repository from the
+`origin` remote needs `git`; where there is neither, set `GITHUB_REPOSITORY`. `mergelint check` without a
 pull request, and `mergelint rules`, reach nothing.
 
 ## Asking an oracle

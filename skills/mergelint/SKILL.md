@@ -81,7 +81,8 @@ Ask it instead of working out the state yourself from the pull request.
 1. Check out the head of the pull request. Change nothing.
 2. Verify it yourself: run it, try the behaviour the description claims, read
    the diff against what it says it does. Reading the author's summary is not
-   verifying.
+   verifying. Run the checks with `mergelint check --fresh`: a pass remembered
+   from the author's run is the author's evidence, not yours.
 3. Record what you found, at the root of that checkout:
    `mergelint verdict <pull request> <verdict> --by <your name>`
 
