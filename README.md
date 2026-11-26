@@ -24,9 +24,9 @@ loosens, tightens or turns off each rule in its own `mergelint.toml`.
 
 ## Status
 
-Early. The core, the plugin model, the configuration reader and the first rules
-exist and are tested; the only command so far is `mergelint rules`. Nothing is
-published. [docs/commands.md](docs/commands.md) says what is built and what is
+Early. `mergelint can-merge <pull request>` reads a pull request and its
+records through the GitHub CLI and judges it by the rules in `mergelint.toml`.
+Nothing writes records yet, and nothing is published. [docs/commands.md](docs/commands.md) says what is built and what is
 planned.
 
 ## Read
@@ -42,6 +42,7 @@ planned.
 ```sh
 cargo xtask check
 cargo run -p mergelint-cli -- rules
+cargo run -p mergelint-cli -- can-merge <pull request>
 ```
 
 ## License

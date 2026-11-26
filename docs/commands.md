@@ -2,10 +2,11 @@
 
 | Command | Does | State |
 | --- | --- | --- |
+| `mergelint can-merge <pull request>` | judges one pull request by the rules in `mergelint.toml` | built |
 | `mergelint rules` | lists the rules and presets the installed plugins define | built |
 | `mergelint --version` | prints the version | built |
 | `mergelint audit` | lints changes already merged | planned |
-| `mergelint can-merge <change>` | judges one change; exit code says yes or no | planned |
+| `mergelint stats` | which rules stop changes most often, and which changes failed verification more than once | planned |
 | `mergelint why <change>` | explains each finding | planned |
 | `mergelint init` | writes a first `mergelint.toml` | planned |
 | `mergelint doctor` | checks the setup | planned |
@@ -18,9 +19,36 @@
 | `mergelint land` | merges a change that may merge, and writes its receipt | planned |
 | `mergelint dashboard` | the same facts in a terminal UI | planned |
 
-## Built
+## Exit codes
 
-`mergelint rules` prints one line per rule, `<plugin>/<name>  <summary>`, with
-`(asks an oracle)` after a rule that asks a question, then one line per preset.
+| Code | Meaning |
+| --- | --- |
+| `0` | done; for `can-merge`, the change can merge |
+| `1` | the change cannot merge |
+| `2` | the command line was not understood |
+| `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the pull request could not be read |
 
-Exit codes: `0` success, `1` failure, `2` usage.
+A change that could not be judged is never reported as one that can merge.
+
+## `mergelint can-merge <pull request>`
+
+Run in a directory that holds `mergelint.toml`. The pull request is a number, a
+URL or a branch, as the GitHub CLI (`gh`) accepts them; `gh` must be installed
+and signed in.
+
+Prints one line per finding, then one last line that is `can merge` or
+`cannot merge`:
+
+```text
+error  mergelint/verdict-covers-head  no verdict was recorded at head 4f0c...
+warn   mergelint/records-hold-together  sha is missing in the record "mergelint-verdict verdict=PASS"
+cannot merge
+```
+
+An `error` stops the merge. A `warn` is shown and does not. No oracle is asked
+yet, so a rule that asks a question warns.
+
+## `mergelint rules`
+
+Prints one line per rule, `<plugin>/<name>  <summary>`, with `(asks an oracle)`
+after a rule that asks a question, then one line per preset.

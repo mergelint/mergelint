@@ -104,6 +104,7 @@ An adapter implements one port for one outside system.
 
 | Path | Port | Reaches |
 | --- | --- | --- |
+| `adapters/github` | `ChangeSource` | a pull request and its comments, through the GitHub CLI |
 | `adapters/jev` | `Oracle` | TypeSafe's Jev over HTTP: one question as one Noul, the probability of yes back |
 
 Ports that exist: `ChangeSource` (a change and its records, by reference) and
@@ -129,7 +130,9 @@ run = "pnpm vitest run"
 
 - `extends`: presets, applied in order.
 - `[rules]`: a level (`off`, `warn`, `error`), or a level and options.
-- `[checks.<name>]`: a command that checks the repository.
+- `[checks.<name>]`: a command that checks the repository. Read, not run yet.
+- `[records] prefix`: the first word of this repository's records, `mergelint`
+  when left out.
 
 Unknown keys are refused. This file is the one place that says which rules are
 in force.

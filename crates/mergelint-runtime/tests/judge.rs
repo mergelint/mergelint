@@ -16,6 +16,7 @@ impl ChangeSource for OneChange {
                 title: "fix: stop the flicker".to_owned(),
                 body: "The list flickered.".to_owned(),
                 records: Vec::new(),
+                rejected: Vec::new(),
             })
         } else {
             Err(SourceError(format!("no change {reference}")))

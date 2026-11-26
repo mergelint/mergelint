@@ -12,6 +12,10 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+mergelint-adapter-github.workspace = true
+mergelint-config.workspace = true
+mergelint-model.workspace = true
+mergelint-runtime.workspace = true
 mergelint-engine.workspace = true
 mergelint-plugin-mergelint.workspace = true
 mergelint-plugin-pstack.workspace = true

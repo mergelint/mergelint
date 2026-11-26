@@ -1,0 +1,124 @@
+#![cfg(unix)]
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::process::{Command, Output};
+
+const CONFIG: &str = "extends = [\"mergelint/recommended\", \"pstack/recommended\"]\n";
+
+fn judged(name: &str, config: Option<&str>, comments: &[(&str, String)]) -> Output {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let tools = folder.join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    if let Some(config) = config {
+        fs::write(folder.join("mergelint.toml"), config).unwrap();
+    }
+    let comments: Vec<String> = comments
+        .iter()
+        .map(|(writer, body)| {
+            format!("{{\"author\":{{\"login\":\"{writer}\"}},\"body\":\"{body}\"}}")
+        })
+        .collect();
+    let pull = format!(
+        "{{\"headRefOid\":\"{}\",\"author\":{{\"login\":\"octo\",\"is_bot\":false}},\"title\":\"fix(list): stop the flicker\",\"body\":\"## Why\\nIt flickered.\\n\",\"comments\":[{}]}}",
+        "b".repeat(40),
+        comments.join(",")
+    );
+    fs::write(folder.join("pull.json"), pull).unwrap();
+    let program = tools.join("gh");
+    let script = format!(
+        "#!/bin/sh\n/bin/cat '{}'\n",
+        folder.join("pull.json").display()
+    );
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    Command::new(env!("CARGO_BIN_EXE_mergelint"))
+        .args(["can-merge", "7"])
+        .current_dir(&folder)
+        .env("PATH", &tools)
+        .output()
+        .unwrap()
+}
+
+fn text(bytes: Vec<u8>) -> String {
+    String::from_utf8(bytes).unwrap()
+}
+
+fn verdict(verdict: &str) -> String {
+    format!("mergelint-verdict sha={} verdict={verdict}", "b".repeat(40))
+}
+
+#[test]
+fn a_change_verified_at_its_head_by_someone_else_can_merge() {
+    let output = judged("passes", Some(CONFIG), &[("hubot", verdict("PASS"))]);
+    assert_eq!(text(output.stdout), "can merge\n");
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn a_change_nobody_verified_cannot_merge_and_exits_1() {
+    let output = judged(
+        "unverified",
+        Some(CONFIG),
+        &[("hubot", "Looks fine.".to_owned())],
+    );
+    assert_eq!(
+        text(output.stdout),
+        format!(
+            "error  mergelint/verdict-covers-head  no verdict was recorded at head {}\ncannot merge\n",
+            "b".repeat(40)
+        )
+    );
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn the_authors_own_verdict_does_not_let_a_change_merge() {
+    let output = judged("own", Some(CONFIG), &[("octo", verdict("PASS"))]);
+    assert_eq!(
+        text(output.stdout),
+        "error  pstack/author-not-verifier  the change's author recorded a verdict on its own head\ncannot merge\n"
+    );
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn a_warning_is_shown_and_does_not_stop_the_merge() {
+    let comments = [
+        ("hubot", verdict("PASS")),
+        ("hubot", "mergelint-checks sha=short result=pass".to_owned()),
+    ];
+    let output = judged("warned", Some(CONFIG), &comments);
+    let shown = text(output.stdout);
+    assert!(
+        shown.starts_with(
+            "warn   mergelint/records-hold-together  not a full lowercase commit hash: short"
+        ),
+        "{shown}"
+    );
+    assert!(shown.ends_with("\ncan merge\n"), "{shown}");
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn a_directory_without_the_file_is_an_error_not_a_pass() {
+    let output = judged("unconfigured", None, &[("hubot", verdict("PASS"))]);
+    assert!(output.stdout.is_empty());
+    assert!(
+        text(output.stderr)
+            .starts_with("mergelint: mergelint.toml could not be read in this directory")
+    );
+    assert_eq!(output.status.code(), Some(3));
+}
+
+#[test]
+fn a_file_that_names_an_unknown_rule_is_an_error_not_a_pass() {
+    let config = "[rules]\n\"team/missing\" = \"error\"\n";
+    let output = judged("unknown", Some(config), &[("hubot", verdict("PASS"))]);
+    assert_eq!(
+        text(output.stderr),
+        "mergelint: mergelint.toml: no plugin defines the rule team/missing\n"
+    );
+    assert_eq!(output.status.code(), Some(3));
+}

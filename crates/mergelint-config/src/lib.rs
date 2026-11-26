@@ -4,11 +4,25 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub const PREFIX: &str = "mergelint";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub extends: Vec<String>,
     pub levels: Vec<Level>,
     pub checks: Vec<CheckCommand>,
+    pub prefix: String,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            extends: Vec::new(),
+            levels: Vec::new(),
+            checks: Vec::new(),
+            prefix: PREFIX.to_owned(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,6 +38,7 @@ pub enum ConfigError {
     UnknownLevel { rule: String, level: String },
     InvalidOption { rule: String, option: String },
     InvalidCheck(String),
+    InvalidPrefix(String),
 }
 
 impl fmt::Display for ConfigError {
@@ -40,6 +55,10 @@ impl fmt::Display for ConfigError {
             Self::InvalidOption { rule, option } => write!(
                 formatter,
                 "[rules] gives {rule} the option {option}, which is not true, false, a whole number or a string"
+            ),
+            Self::InvalidPrefix(prefix) => write!(
+                formatter,
+                "[records] gives the prefix {prefix}, which is not lowercase words joined by hyphens"
             ),
             Self::InvalidCheck(name) => write!(
                 formatter,
@@ -66,6 +85,12 @@ struct RawCheck {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RawRecords {
+    prefix: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct File {
     #[serde(default)]
     extends: Vec<String>,
@@ -73,6 +98,7 @@ struct File {
     rules: BTreeMap<String, RawLevel>,
     #[serde(default)]
     checks: BTreeMap<String, RawCheck>,
+    records: Option<RawRecords>,
 }
 
 pub fn parse(text: &str) -> Result<Config, ConfigError> {
@@ -117,10 +143,17 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
             run: check.run,
         });
     }
+    let prefix = file
+        .records
+        .map_or_else(|| PREFIX.to_owned(), |records| records.prefix);
+    if !is_name(&prefix) {
+        return Err(ConfigError::InvalidPrefix(prefix));
+    }
     Ok(Config {
         extends: file.extends,
         levels,
         checks,
+        prefix,
     })
 }
 
@@ -180,6 +213,19 @@ mod tests {
     #[test]
     fn an_empty_file_turns_nothing_on() {
         assert_eq!(parse("").unwrap(), Config::default());
+    }
+
+    #[test]
+    fn records_start_with_mergelint_until_the_file_names_another_prefix() {
+        assert_eq!(parse("").unwrap().prefix, "mergelint");
+        assert_eq!(
+            parse("[records]\nprefix = \"acme\"\n").unwrap().prefix,
+            "acme"
+        );
+        assert_eq!(
+            parse("[records]\nprefix = \"Acme Co\"\n").unwrap_err(),
+            ConfigError::InvalidPrefix("Acme Co".to_owned())
+        );
     }
 
     #[test]

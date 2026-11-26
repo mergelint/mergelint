@@ -24,9 +24,9 @@ fn messages(records: Vec<Record>) -> Vec<String> {
         title: String::new(),
         body: String::new(),
         records,
+        rejected: Vec::new(),
     };
     let report = evaluate(&change, &ruleset, &Answers::new());
-    assert_eq!(report.blocked(), !report.findings.is_empty());
     report
         .findings
         .into_iter()
@@ -84,9 +84,34 @@ fn a_verdict_that_could_not_run_never_passes() {
 #[test]
 fn records_that_are_not_verdicts_do_not_count() {
     let checks = Record {
-        kind: RecordKind::ChecksPassed,
+        kind: RecordKind::Checks { passed: true },
         sha: sha("b"),
         by: Actor::Agent("worker".to_owned()),
     };
     assert_eq!(messages(vec![checks]).len(), 1);
+}
+
+#[test]
+fn a_record_that_could_not_be_read_is_reported_as_a_warning() {
+    let registry = Registry::with([mergelint_plugin_mergelint::plugin()]).unwrap();
+    let ruleset = registry
+        .ruleset(&["mergelint/recommended".to_owned()], &[])
+        .unwrap();
+    let change = Change {
+        head: sha("b"),
+        author: Actor::Agent("worker".to_owned()),
+        title: String::new(),
+        body: String::new(),
+        records: vec![verdict(Verdict::Pass, "b")],
+        rejected: vec![
+            "sha is missing in the record \"mergelint-verdict verdict=PASS\"".to_owned(),
+        ],
+    };
+    let report = evaluate(&change, &ruleset, &Answers::new());
+    assert_eq!(report.findings.len(), 1);
+    assert_eq!(
+        report.findings[0].rule.to_string(),
+        "mergelint/records-hold-together"
+    );
+    assert!(!report.blocked());
 }

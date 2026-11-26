@@ -27,6 +27,7 @@ fn change(body: &str, records: Vec<Record>) -> Change {
         title: "fix(list): stop the flicker".to_owned(),
         body: body.to_owned(),
         records,
+        rejected: Vec::new(),
     }
 }
 
@@ -79,7 +80,7 @@ fn the_authors_own_verdict_on_head_is_found() {
 fn the_authors_checks_and_older_verdicts_are_not_verdicts_on_head() {
     let rule = only("pstack/author-not-verifier", &[]);
     let checks = Record {
-        kind: RecordKind::ChecksPassed,
+        kind: RecordKind::Checks { passed: true },
         sha: sha("b"),
         by: agent("worker"),
     };

@@ -3,11 +3,6 @@
 Undecided. An entry leaves this page when it is decided and its page under
 `docs/` says so.
 
-## Which command comes first
-
-Leaning towards `audit` and `can-merge`: they need no change in how a team
-works, and they exercise collecting and judging end to end.
-
 ## How an oracle is configured
 
 Which table of `mergelint.toml` names the oracle and its model, and which

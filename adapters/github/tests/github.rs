@@ -1,0 +1,124 @@
+#![cfg(unix)]
+
+use mergelint_adapter_github::Github;
+use mergelint_model::{Actor, RecordKind, Verdict};
+use mergelint_ports::ChangeSource;
+use serde_json::{Value, json};
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+
+fn stand_in(name: &str, script: &str) -> String {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    fs::create_dir_all(&folder).unwrap();
+    let program = folder.join("gh");
+    fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    program.to_string_lossy().into_owned()
+}
+
+fn printing(name: &str, pull: &Value) -> String {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    fs::create_dir_all(&folder).unwrap();
+    let reply = folder.join("pull.json");
+    fs::write(&reply, pull.to_string()).unwrap();
+    let asked = folder.join("asked");
+    stand_in(
+        name,
+        &format!(
+            "printf '%s\\n' \"$@\" > '{}'\n/bin/cat '{}'",
+            asked.display(),
+            reply.display()
+        ),
+    )
+}
+
+fn pull(comments: Value) -> Value {
+    json!({
+        "headRefOid": "b".repeat(40),
+        "author": { "login": "octo", "is_bot": false },
+        "title": "fix(list): stop the flicker",
+        "body": "## Why\nIt flickered.\n",
+        "comments": comments
+    })
+}
+
+#[test]
+fn a_pull_request_becomes_a_change_with_the_records_in_its_comments() {
+    let sha = "b".repeat(40);
+    let program = printing(
+        "reads",
+        &pull(json!([
+            { "author": { "login": "octo" }, "body": "Ready." },
+            { "author": { "login": "octo" }, "body": format!("mergelint-submit sha={sha} by=worker") },
+            { "author": { "login": "hubot" }, "body": format!("mergelint-verdict sha={sha} verdict=PASS\n\nWatched it.") }
+        ])),
+    );
+    let change = Github::new(&program, "mergelint").change("7").unwrap();
+    assert_eq!(change.head.as_str(), sha);
+    assert_eq!(change.author, Actor::Agent("worker".to_owned()));
+    assert_eq!(change.title, "fix(list): stop the flicker");
+    assert_eq!(change.body, "## Why\nIt flickered.\n");
+    assert_eq!(change.records.len(), 2);
+    assert_eq!(change.records[1].kind, RecordKind::Verdict(Verdict::Pass));
+    assert_eq!(change.records[1].by, Actor::Person("hubot".to_owned()));
+    let asked = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("reads/asked");
+    assert_eq!(
+        fs::read_to_string(asked).unwrap(),
+        "pr\nview\n--json\nheadRefOid,author,title,body,comments\n--\n7\n"
+    );
+}
+
+#[test]
+fn a_bot_that_opened_the_pull_request_is_an_agent() {
+    let mut opened_by_bot = pull(json!([]));
+    opened_by_bot["author"] = json!({ "login": "app/worker", "is_bot": true });
+    let program = printing("bot", &opened_by_bot);
+    let change = Github::new(&program, "mergelint").change("7").unwrap();
+    assert_eq!(change.author, Actor::Agent("app/worker".to_owned()));
+}
+
+#[test]
+fn records_with_another_prefix_are_not_this_repositorys() {
+    let sha = "b".repeat(40);
+    let comments = json!([
+        { "author": { "login": "hubot" }, "body": format!("mergelint-verdict sha={sha} verdict=PASS") },
+        { "author": { "login": "hubot" }, "body": format!("acme-verdict sha={sha} verdict=FAIL") }
+    ]);
+    let program = printing("prefix", &pull(comments));
+    let change = Github::new(&program, "acme").change("7").unwrap();
+    assert_eq!(change.records.len(), 1);
+    assert_eq!(change.records[0].kind, RecordKind::Verdict(Verdict::Fail));
+}
+
+#[test]
+fn what_the_cli_says_when_it_fails_is_passed_on() {
+    let program = stand_in("fails", "echo 'no pull requests found' >&2\nexit 1");
+    let error = Github::new(&program, "mergelint").change("7").unwrap_err();
+    assert_eq!(
+        error.0,
+        "the pull request 7 could not be read: no pull requests found"
+    );
+}
+
+#[test]
+fn a_cli_that_is_not_installed_is_named() {
+    let error = Github::new("/nonexistent/gh", "mergelint")
+        .change("7")
+        .unwrap_err();
+    assert!(
+        error
+            .0
+            .starts_with("the GitHub CLI (/nonexistent/gh) did not start"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_reply_without_a_head_is_an_error() {
+    let mut headless = pull(json!([]));
+    headless["headRefOid"] = Value::Null;
+    let program = printing("headless", &headless);
+    let error = Github::new(&program, "mergelint").change("7").unwrap_err();
+    assert_eq!(error.0, "the GitHub CLI gave no headRefOid");
+}

@@ -14,7 +14,8 @@ fn rules_lists_every_plugins_rules_and_presets() {
     assert!(output.status.success());
     assert_eq!(
         text,
-        "mergelint/verdict-covers-head  The newest verdict recorded at the change's head passes.\n\
+        "mergelint/records-hold-together  Every record on the change can be read.\n\
+         mergelint/verdict-covers-head  The newest verdict recorded at the change's head passes.\n\
          pstack/author-not-verifier  No verdict at the change's head comes from the change's author.\n\
          pstack/description-says-why  The description says why the change is needed. (asks an oracle)\n\
          pstack/pr-body-format  The description is short and its headings are pstack's, in pstack's order.\n\
@@ -34,7 +35,13 @@ fn the_version_is_the_packages() {
 
 #[test]
 fn an_unknown_command_prints_the_usage_and_exits_2() {
-    for arguments in [&[][..], &["land"][..], &["rules", "extra"][..]] {
+    for arguments in [
+        &[][..],
+        &["land"][..],
+        &["rules", "extra"][..],
+        &["can-merge"][..],
+        &["can-merge", "--web"][..],
+    ] {
         let output = mergelint(arguments);
         assert_eq!(output.status.code(), Some(2));
         assert!(output.stdout.is_empty());

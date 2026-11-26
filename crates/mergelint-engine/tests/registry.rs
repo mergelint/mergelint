@@ -12,6 +12,7 @@ fn change() -> Change {
         title: "fix: stop the flicker".to_owned(),
         body: "The list flickered.".to_owned(),
         records: Vec::new(),
+        rejected: Vec::new(),
     }
 }
 

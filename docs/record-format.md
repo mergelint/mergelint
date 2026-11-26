@@ -3,12 +3,11 @@
 A record is one line of text that says something happened to a change at a
 specific commit. Records are the only evidence rules accept.
 
-The format is fixed here. The parser is not built yet.
-
 ## Where records live
 
-- While a change is open: the first line of a comment on its pull request.
-- After it merges: trailers on the commit that lands on `main`.
+- While a change is open: the first line of a comment on its pull request. The
+  rest of the comment is for people.
+- After it merges: trailers on the commit that lands on `main`. Not built yet.
 
 Nothing else stores them. Where a change stands is computed from its records
 each time it is asked.
@@ -16,18 +15,36 @@ each time it is asked.
 ## Lines
 
 ```text
-mergelint-checks sha=<sha> result=pass evidence=<path>
-mergelint-verify-start sha=<sha> verifier=<name> agent=<name>
-mergelint-verdict sha=<sha> verdict=<verdict> evidence=<path or url>
+mergelint-submit sha=<sha> by=<name>
+mergelint-checks sha=<sha> result=<pass|fail>
+mergelint-verify-start sha=<sha> by=<name>
+mergelint-verdict sha=<sha> verdict=<verdict> by=<name>
 ```
 
-- The first word is `<prefix>-<kind>`. The prefix is `mergelint` unless the
-  repository configures another.
-- The rest is `key=value` pairs separated by single spaces. A value has no
-  spaces.
-- `sha` is the full commit hash, 40 or 64 lowercase hex digits. An abbreviated
-  hash is not a record.
-- The author of the comment is the actor of the record.
+- The first word is `<prefix>-<kind>`. The prefix is `mergelint` unless
+  `[records] prefix` in `mergelint.toml` names another. A line with another
+  prefix or another kind is not a record and is left alone.
+- The rest is `key=value` pairs separated by single spaces. A key and a value
+  are not empty and have no spaces. A key appears once.
+- `sha` is required: the full commit hash, 40 or 64 lowercase hex digits. An
+  abbreviated hash is not accepted.
+- Keys a kind does not know, such as `evidence=<path or url>`, are allowed and
+  ignored.
+
+A line that starts like a record and does not hold together is not a record.
+It is kept as a rejected line, and `mergelint/records-hold-together` reports it
+with the reason.
+
+## Who a record is by
+
+- With `by=<name>`: the agent of that name.
+- Without it: the account that wrote the comment.
+
+The author of a change is the `by` of its newest `submit` record. Without one,
+it is the account that opened the pull request.
+
+Names are declared, not proven. Agents that share one account are told apart
+only by the names they give, and mergelint takes those names as written.
 
 ## Verdicts
 

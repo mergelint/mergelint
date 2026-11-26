@@ -174,20 +174,96 @@ impl Verdict {
     pub fn passes(self) -> bool {
         matches!(self, Self::Pass | Self::PassWithNotes)
     }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "PASS" => Some(Self::Pass),
+            "PASS+NOTES" => Some(Self::PassWithNotes),
+            "FAIL" => Some(Self::Fail),
+            "cannot-run" => Some(Self::CannotRun),
+            "not-run" => Some(Self::NotRun),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecordKind {
-    ChecksPassed,
+    Submitted,
+    Checks { passed: bool },
     VerifyStarted,
     Verdict(Verdict),
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvalidRecord(pub String);
+
+impl fmt::Display for InvalidRecord {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl Error for InvalidRecord {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Record {
     pub kind: RecordKind,
     pub sha: Sha,
     pub by: Actor,
+}
+
+impl Record {
+    pub fn parse(line: &str, prefix: &str, writer: &Actor) -> Option<Result<Self, InvalidRecord>> {
+        let mut words = line.split(' ');
+        let kind = words.next()?.strip_prefix(prefix)?.strip_prefix('-')?;
+        if !["submit", "checks", "verify-start", "verdict"].contains(&kind) {
+            return None;
+        }
+        Some(
+            Self::fields(kind, words, writer)
+                .map_err(|problem| InvalidRecord(format!("{problem} in the record \"{line}\""))),
+        )
+    }
+
+    fn fields<'a>(
+        kind: &str,
+        words: impl Iterator<Item = &'a str>,
+        writer: &Actor,
+    ) -> Result<Self, String> {
+        let mut fields = BTreeMap::new();
+        for word in words {
+            let (key, value) = word
+                .split_once('=')
+                .filter(|(key, value)| !key.is_empty() && !value.is_empty())
+                .ok_or_else(|| format!("\"{word}\" is not key=value"))?;
+            if fields.insert(key, value).is_some() {
+                return Err(format!("{key} is given twice"));
+            }
+        }
+        let field = |key: &str| fields.get(key).copied().ok_or(format!("{key} is missing"));
+        let sha = Sha::parse(field("sha")?).map_err(|invalid| invalid.to_string())?;
+        let kind = match kind {
+            "submit" => RecordKind::Submitted,
+            "verify-start" => RecordKind::VerifyStarted,
+            "checks" => match field("result")? {
+                "pass" => RecordKind::Checks { passed: true },
+                "fail" => RecordKind::Checks { passed: false },
+                other => return Err(format!("result={other} is not pass or fail")),
+            },
+            _ => {
+                let token = field("verdict")?;
+                let verdict = Verdict::parse(token)
+                    .ok_or_else(|| format!("verdict={token} is not a verdict"))?;
+                RecordKind::Verdict(verdict)
+            }
+        };
+        let by = match fields.get("by") {
+            Some(name) => Actor::Agent((*name).to_owned()),
+            None => writer.clone(),
+        };
+        Ok(Self { kind, sha, by })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -197,6 +273,42 @@ pub struct Change {
     pub title: String,
     pub body: String,
     pub records: Vec<Record>,
+    pub rejected: Vec<String>,
+}
+
+impl Change {
+    pub fn assemble(
+        head: Sha,
+        opened_by: Actor,
+        title: String,
+        body: String,
+        comments: &[(Actor, String)],
+        prefix: &str,
+    ) -> Self {
+        let mut records = Vec::new();
+        let mut rejected = Vec::new();
+        for (writer, text) in comments {
+            let first = text.lines().next().unwrap_or_default().trim_end();
+            match Record::parse(first, prefix, writer) {
+                Some(Ok(record)) => records.push(record),
+                Some(Err(invalid)) => rejected.push(invalid.0),
+                None => {}
+            }
+        }
+        let author = records
+            .iter()
+            .rev()
+            .find(|record| record.kind == RecordKind::Submitted)
+            .map_or(opened_by, |record| record.by.clone());
+        Self {
+            head,
+            author,
+            title,
+            body,
+            records,
+            rejected,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -304,6 +416,160 @@ mod tests {
         for refused in [-0.1, 1.1, f64::NAN] {
             assert!(Likelihood::from_probability(refused).is_err());
         }
+    }
+
+    fn person(name: &str) -> Actor {
+        Actor::Person(name.to_owned())
+    }
+
+    fn parsed(line: &str) -> Option<Result<Record, InvalidRecord>> {
+        Record::parse(line, "mergelint", &person("octo"))
+    }
+
+    #[test]
+    fn a_record_is_a_kind_a_full_hash_and_who_it_is_by() {
+        let sha = "b".repeat(40);
+        let verdict = parsed(&format!(
+            "mergelint-verdict sha={sha} verdict=PASS+NOTES by=verifier evidence=notes.md"
+        ));
+        assert_eq!(
+            verdict,
+            Some(Ok(Record {
+                kind: RecordKind::Verdict(Verdict::PassWithNotes),
+                sha: Sha::parse(&sha).unwrap(),
+                by: Actor::Agent("verifier".to_owned()),
+            }))
+        );
+        let kinds = [
+            ("submit", RecordKind::Submitted),
+            ("verify-start", RecordKind::VerifyStarted),
+            ("checks result=pass", RecordKind::Checks { passed: true }),
+            ("checks result=fail", RecordKind::Checks { passed: false }),
+            (
+                "verdict verdict=cannot-run",
+                RecordKind::Verdict(Verdict::CannotRun),
+            ),
+        ];
+        for (words, kind) in kinds {
+            let (name, rest) = words.split_once(' ').unwrap_or((words, ""));
+            let record = parsed(format!("mergelint-{name} sha={sha} {rest}").trim_end());
+            let record = record.unwrap_or_else(|| panic!("{words}"));
+            let record = record.unwrap_or_else(|invalid| panic!("{invalid}"));
+            assert_eq!((record.kind, record.by), (kind, person("octo")));
+        }
+    }
+
+    #[test]
+    fn a_line_that_is_not_a_record_is_left_alone() {
+        for line in [
+            "",
+            "Looks good to me.",
+            "mergelint-style is nice",
+            "other-verdict sha=x",
+        ] {
+            assert_eq!(parsed(line), None, "{line}");
+        }
+    }
+
+    #[test]
+    fn a_record_that_does_not_hold_together_says_why() {
+        let sha = "b".repeat(40);
+        let cases = [
+            (
+                "mergelint-verdict verdict=PASS".to_owned(),
+                "sha is missing",
+            ),
+            (
+                "mergelint-verdict sha=abc1234 verdict=PASS".to_owned(),
+                "not a full lowercase commit hash",
+            ),
+            (format!("mergelint-verdict sha={sha}"), "verdict is missing"),
+            (
+                format!("mergelint-verdict sha={sha} verdict=pass"),
+                "verdict=pass is not a verdict",
+            ),
+            (
+                format!("mergelint-checks sha={sha} result=ok"),
+                "result=ok is not pass or fail",
+            ),
+            (
+                format!("mergelint-submit sha={sha} sha={sha}"),
+                "sha is given twice",
+            ),
+            (
+                format!("mergelint-submit sha={sha}  by=worker"),
+                "\"\" is not key=value",
+            ),
+            (
+                format!("mergelint-submit sha={sha} by="),
+                "\"by=\" is not key=value",
+            ),
+        ];
+        for (line, problem) in cases {
+            let invalid = parsed(&line).unwrap().unwrap_err();
+            assert!(invalid.0.starts_with(problem), "{invalid}");
+            assert!(
+                invalid.0.ends_with(&format!("in the record \"{line}\"")),
+                "{invalid}"
+            );
+        }
+    }
+
+    fn assembled(comments: &[(&str, String)]) -> Change {
+        let comments: Vec<(Actor, String)> = comments
+            .iter()
+            .map(|(writer, text)| (person(writer), text.clone()))
+            .collect();
+        Change::assemble(
+            Sha::parse(&"b".repeat(40)).unwrap(),
+            person("octo"),
+            "title".to_owned(),
+            "body".to_owned(),
+            &comments,
+            "mergelint",
+        )
+    }
+
+    #[test]
+    fn a_change_takes_its_records_from_the_first_line_of_each_comment() {
+        let sha = "b".repeat(40);
+        let change = assembled(&[
+            ("octo", "Thanks!".to_owned()),
+            (
+                "octo",
+                format!("mergelint-checks sha={sha} result=pass\r\n\r\nAll green."),
+            ),
+            (
+                "octo",
+                format!("See below.\nmergelint-verdict sha={sha} verdict=PASS"),
+            ),
+            ("hubot", format!("mergelint-verdict sha={sha} verdict=FAIL")),
+            (
+                "hubot",
+                "mergelint-verdict sha=short verdict=PASS".to_owned(),
+            ),
+        ]);
+        let kinds: Vec<&RecordKind> = change.records.iter().map(|record| &record.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                &RecordKind::Checks { passed: true },
+                &RecordKind::Verdict(Verdict::Fail)
+            ]
+        );
+        assert_eq!(change.records[1].by, person("hubot"));
+        assert_eq!(change.rejected.len(), 1);
+        assert_eq!(change.author, person("octo"));
+    }
+
+    #[test]
+    fn the_newest_submit_record_names_the_author_instead_of_the_account() {
+        let sha = "b".repeat(40);
+        let change = assembled(&[
+            ("octo", format!("mergelint-submit sha={sha} by=first")),
+            ("octo", format!("mergelint-submit sha={sha} by=worker")),
+        ]);
+        assert_eq!(change.author, Actor::Agent("worker".to_owned()));
     }
 
     #[test]
