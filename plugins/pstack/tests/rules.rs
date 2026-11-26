@@ -149,13 +149,19 @@ fn the_question_about_the_reason_is_asked_of_the_title_and_the_body() {
 }
 
 #[test]
-fn the_recommended_preset_needs_a_passing_verdict_from_someone_else_and_asks_nothing() {
+fn the_recommended_preset_needs_checks_and_a_verdict_from_someone_else_and_asks_nothing() {
     let ruleset = registry()
         .ruleset(&["pstack/recommended".to_owned()], &[])
         .unwrap();
     assert!(ruleset.questions(&change("", Vec::new())).is_empty());
     let blocked = |records| evaluate(&change("", records), &ruleset, &Answers::new()).blocked();
-    assert!(blocked(vec![pass(agent("worker"), "b")]));
+    let checks = || Record {
+        kind: RecordKind::Checks { passed: true },
+        sha: sha("b"),
+        by: agent("worker"),
+    };
+    assert!(blocked(vec![checks(), pass(agent("worker"), "b")]));
+    assert!(blocked(vec![pass(agent("verifier"), "b")]));
     assert!(blocked(Vec::new()));
-    assert!(!blocked(vec![pass(agent("verifier"), "b")]));
+    assert!(!blocked(vec![checks(), pass(agent("verifier"), "b")]));
 }

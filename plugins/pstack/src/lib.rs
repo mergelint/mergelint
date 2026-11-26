@@ -42,6 +42,7 @@ pub fn plugin() -> Plugin {
         presets: vec![PresetDefinition {
             name: "recommended",
             levels: &[
+                ("mergelint/checks-pass-at-head", Severity::Error),
                 ("mergelint/verdict-covers-head", Severity::Error),
                 ("pstack/author-not-verifier", Severity::Error),
                 ("pstack/pr-body-format", Severity::Error),

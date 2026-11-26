@@ -1,5 +1,7 @@
 use mergelint_engine::{Registry, evaluate};
-use mergelint_model::{Actor, Answers, Change, Record, RecordKind, Sha, Verdict};
+use mergelint_model::{
+    Actor, Answers, Change, Level, Options, Record, RecordKind, RuleId, Severity, Sha, Verdict,
+};
 
 fn sha(letter: &str) -> Sha {
     Sha::parse(&letter.repeat(40)).unwrap()
@@ -13,11 +15,26 @@ fn verdict(verdict: Verdict, at: &str) -> Record {
     }
 }
 
+fn checks(passed: bool, at: &str) -> Record {
+    Record {
+        kind: RecordKind::Checks { passed },
+        sha: sha(at),
+        by: Actor::Agent("worker".to_owned()),
+    }
+}
+
 fn messages(records: Vec<Record>) -> Vec<String> {
+    found("mergelint/verdict-covers-head", records)
+}
+
+fn found(rule: &str, records: Vec<Record>) -> Vec<String> {
     let registry = Registry::with([mergelint_plugin_mergelint::plugin()]).unwrap();
-    let ruleset = registry
-        .ruleset(&["mergelint/recommended".to_owned()], &[])
-        .unwrap();
+    let only = Level {
+        rule: RuleId::parse(rule).unwrap(),
+        severity: Severity::Error,
+        options: Options::new(),
+    };
+    let ruleset = registry.ruleset(&[], &[only]).unwrap();
     let change = Change {
         head: sha("b"),
         author: Actor::Agent("worker".to_owned()),
@@ -104,7 +121,7 @@ fn a_record_that_could_not_be_read_is_reported_as_a_warning() {
         title: String::new(),
         body: String::new(),
         paths: Vec::new(),
-        records: vec![verdict(Verdict::Pass, "b")],
+        records: vec![checks(true, "b"), verdict(Verdict::Pass, "b")],
         rejected: vec![
             "sha is missing in the record \"mergelint-verdict verdict=PASS\"".to_owned(),
         ],
@@ -116,4 +133,71 @@ fn a_record_that_could_not_be_read_is_reported_as_a_warning() {
         "mergelint/records-hold-together"
     );
     assert!(!report.blocked());
+}
+
+#[test]
+fn checks_that_passed_at_head_are_enough() {
+    assert!(found("mergelint/checks-pass-at-head", vec![checks(true, "b")]).is_empty());
+}
+
+#[test]
+fn checks_at_an_earlier_commit_or_none_at_all_are_not_checks_at_head() {
+    let missing = [format!(
+        "no checks were recorded at head {}",
+        "b".repeat(40)
+    )];
+    assert_eq!(
+        found("mergelint/checks-pass-at-head", vec![checks(true, "a")]),
+        missing
+    );
+    assert_eq!(found("mergelint/checks-pass-at-head", Vec::new()), missing);
+    let only_a_verdict = vec![verdict(Verdict::Pass, "b")];
+    assert_eq!(
+        found("mergelint/checks-pass-at-head", only_a_verdict),
+        missing
+    );
+}
+
+#[test]
+fn the_newest_checks_at_head_decide() {
+    let failed_last = vec![checks(true, "b"), checks(false, "b")];
+    assert_eq!(
+        found("mergelint/checks-pass-at-head", failed_last),
+        [format!(
+            "the newest checks at head {} failed",
+            "b".repeat(40)
+        )]
+    );
+    let passed_last = vec![checks(false, "b"), checks(true, "b")];
+    assert!(found("mergelint/checks-pass-at-head", passed_last).is_empty());
+}
+
+#[test]
+fn the_recommended_preset_needs_both_checks_and_a_verdict_at_head() {
+    let registry = Registry::with([mergelint_plugin_mergelint::plugin()]).unwrap();
+    let ruleset = registry
+        .ruleset(&["mergelint/recommended".to_owned()], &[])
+        .unwrap();
+    let blocked = |records| {
+        let change = Change {
+            head: sha("b"),
+            author: Actor::Agent("worker".to_owned()),
+            title: String::new(),
+            body: String::new(),
+            paths: Vec::new(),
+            records,
+            rejected: Vec::new(),
+        };
+        evaluate(&change, &ruleset, &Answers::new()).blocked()
+    };
+    assert!(blocked(vec![verdict(Verdict::Pass, "b")]));
+    assert!(blocked(vec![checks(true, "b")]));
+    assert!(blocked(vec![
+        checks(false, "b"),
+        verdict(Verdict::Pass, "b")
+    ]));
+    assert!(!blocked(vec![
+        checks(true, "b"),
+        verdict(Verdict::Pass, "b")
+    ]));
 }

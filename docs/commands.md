@@ -40,10 +40,16 @@ Prints one line per finding, then one last line that is `can merge` or
 `cannot merge`:
 
 ```text
+error  mergelint/checks-pass-at-head  no checks were recorded at head 4f0c...
 error  mergelint/verdict-covers-head  no verdict was recorded at head 4f0c...
 warn   mergelint/records-hold-together  sha is missing in the record "mergelint-verdict verdict=PASS"
 cannot merge
 ```
+
+`can merge` means every rule the repository turned on found nothing that
+stops the merge. It is as strong as those rules and the records they read:
+mergelint did not run the tests, and a `checks` record is what its writer says
+happened.
 
 An `error` stops the merge. A `warn` is shown and does not. No oracle is asked
 yet, so a rule that asks a question warns.

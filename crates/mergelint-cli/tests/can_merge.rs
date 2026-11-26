@@ -48,28 +48,52 @@ fn text(bytes: Vec<u8>) -> String {
     String::from_utf8(bytes).unwrap()
 }
 
+fn checks() -> (&'static str, String) {
+    (
+        "octo",
+        format!("mergelint-checks sha={} result=pass", "b".repeat(40)),
+    )
+}
+
 fn verdict(verdict: &str) -> String {
     format!("mergelint-verdict sha={} verdict={verdict}", "b".repeat(40))
 }
 
 #[test]
-fn a_change_verified_at_its_head_by_someone_else_can_merge() {
-    let output = judged("passes", Some(CONFIG), &[("hubot", verdict("PASS"))]);
+fn a_change_checked_and_verified_at_its_head_by_someone_else_can_merge() {
+    let output = judged(
+        "passes",
+        Some(CONFIG),
+        &[checks(), ("hubot", verdict("PASS"))],
+    );
     assert_eq!(text(output.stdout), "can merge\n");
     assert_eq!(output.status.code(), Some(0));
 }
 
 #[test]
-fn a_change_nobody_verified_cannot_merge_and_exits_1() {
+fn a_change_nobody_checked_or_verified_cannot_merge_and_exits_1() {
     let output = judged(
         "unverified",
         Some(CONFIG),
         &[("hubot", "Looks fine.".to_owned())],
     );
+    let head = "b".repeat(40);
     assert_eq!(
         text(output.stdout),
         format!(
-            "error  mergelint/verdict-covers-head  no verdict was recorded at head {}\ncannot merge\n",
+            "error  mergelint/checks-pass-at-head  no checks were recorded at head {head}\nerror  mergelint/verdict-covers-head  no verdict was recorded at head {head}\ncannot merge\n"
+        )
+    );
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn a_verdict_without_checks_at_head_does_not_let_a_change_merge() {
+    let output = judged("unchecked", Some(CONFIG), &[("hubot", verdict("PASS"))]);
+    assert_eq!(
+        text(output.stdout),
+        format!(
+            "error  mergelint/checks-pass-at-head  no checks were recorded at head {}\ncannot merge\n",
             "b".repeat(40)
         )
     );
@@ -78,7 +102,7 @@ fn a_change_nobody_verified_cannot_merge_and_exits_1() {
 
 #[test]
 fn the_authors_own_verdict_does_not_let_a_change_merge() {
-    let output = judged("own", Some(CONFIG), &[("octo", verdict("PASS"))]);
+    let output = judged("own", Some(CONFIG), &[checks(), ("octo", verdict("PASS"))]);
     assert_eq!(
         text(output.stdout),
         "error  pstack/author-not-verifier  the change's author recorded a verdict on its own head\ncannot merge\n"
@@ -108,6 +132,7 @@ fn a_verdict_from_someone_who_cannot_write_to_the_repository_does_not_count() {
 #[test]
 fn a_warning_is_shown_and_does_not_stop_the_merge() {
     let comments = [
+        checks(),
         ("hubot", verdict("PASS")),
         ("hubot", "mergelint-checks sha=short result=pass".to_owned()),
     ];

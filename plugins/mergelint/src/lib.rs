@@ -6,6 +6,12 @@ pub fn plugin() -> Plugin {
         name: "mergelint",
         rules: vec![
             RuleDefinition {
+                name: "checks-pass-at-head",
+                summary: "The newest checks recorded at the change's head passed.",
+                options: &[],
+                judgment: Judgment::Facts(checks_pass_at_head),
+            },
+            RuleDefinition {
                 name: "verdict-covers-head",
                 summary: "The newest verdict recorded at the change's head passes.",
                 options: &[],
@@ -21,10 +27,27 @@ pub fn plugin() -> Plugin {
         presets: vec![PresetDefinition {
             name: "recommended",
             levels: &[
+                ("mergelint/checks-pass-at-head", Severity::Error),
                 ("mergelint/verdict-covers-head", Severity::Error),
                 ("mergelint/records-hold-together", Severity::Warn),
             ],
         }],
+    }
+}
+
+fn checks_pass_at_head(change: &Change, _: &Options) -> Vec<String> {
+    let newest = change
+        .records
+        .iter()
+        .rev()
+        .find_map(|record| match record.kind {
+            RecordKind::Checks { passed } if record.sha == change.head => Some(passed),
+            _ => None,
+        });
+    match newest {
+        Some(true) => Vec::new(),
+        Some(false) => vec![format!("the newest checks at head {} failed", change.head)],
+        None => vec![format!("no checks were recorded at head {}", change.head)],
     }
 }
 
