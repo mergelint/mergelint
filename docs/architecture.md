@@ -116,7 +116,7 @@ a command needs them, and each new outside system is one more folder under
 `mergelint.toml`, at the root of the repository that uses mergelint:
 
 ```toml
-extends = ["pstack/recommended"]
+extends = ["mergelint/recommended", "pstack/recommended"]
 
 [rules]
 "pstack/pr-body-format" = ["error", { max_lines = 60 }]

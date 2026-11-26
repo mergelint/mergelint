@@ -8,7 +8,7 @@ Agents do the work. mergelint holds the process: the rules are in one file, they
 are judged by a program, and the same facts always give the same answer.
 
 ```toml
-extends = ["pstack/recommended"]
+extends = ["mergelint/recommended", "pstack/recommended"]
 
 [rules]
 "pstack/pr-body-format" = ["error", { max_lines = 60 }]
