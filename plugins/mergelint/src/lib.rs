@@ -54,11 +54,11 @@ fn checks_pass_at_head(change: &Change, _: &Options) -> Vec<Found> {
         Some(true) => Vec::new(),
         Some(false) => vec![Found::author(
             format!("the newest checks at head {} failed", change.head),
-            "fix what the checks found, push, then run `mergelint check <pull request>`",
+            "fix what the checks found, push, then run `mergelint check <change>`",
         )],
         None => vec![Found::author(
             format!("no checks were recorded at head {}", change.head),
-            "run `mergelint check <pull request>` in a clean checkout of the head",
+            "run `mergelint check <change>` in a clean checkout of the head",
         )],
     }
 }
@@ -108,11 +108,11 @@ fn verdict_covers_head(change: &Change, _: &Options) -> Vec<Found> {
                 change.head,
                 verdict.token()
             ),
-            "verify the head where it can be run, then record it with `mergelint verdict <pull request> <verdict> --by <your name>`",
+            "verify the head where it can be run, then record it with `mergelint verdict <change> <verdict> --by <your name>`",
         )],
         None => vec![Found::verifier(
             format!("no verdict was recorded at head {}", change.head),
-            "verify the head, then record it with `mergelint verdict <pull request> <verdict> --by <your name>`",
+            "verify the head, then record it with `mergelint verdict <change> <verdict> --by <your name>`",
         )],
     }
 }

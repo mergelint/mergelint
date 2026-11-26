@@ -1,109 +1,415 @@
-mod api;
 mod pull;
+mod transport;
 
-pub use api::{Endpoints, GithubApi, repository_of};
+pub use transport::Endpoints;
 
-use mergelint_model::Change;
+use mergelint_model::{Change, Sha};
 use mergelint_ports::{ChangeSource, Merged, MergedSource, RecordWriter, SourceError};
 use pull::read;
-use serde_json::Value;
-use std::process::Command;
+use serde_json::{Value, json};
+use transport::{Cli, Http, Transport};
 
-const FIELDS: &str = "headRefOid,author,title,body,comments,files,changedFiles,statusCheckRollup";
+const HEAD: &str = "fragment head on Commit { comments(first: 100) { nodes { id author { login } authorAssociation body createdAt } pageInfo { hasNextPage } } statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } pageInfo { hasNextPage } } } }";
+const PULL: &str = "fragment pull on PullRequest { number headRefOid title body changedFiles author { login __typename } comments(first: 100, after: $comments) { nodes { id author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } files(first: 100, after: $files) { nodes { path } pageInfo { hasNextPage endCursor } } commits(last: 1) { nodes { commit { ...head } } } }";
+const ONE: &str = "query($owner: String!, $name: String!, $number: Int!, $comments: String, $files: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { ...pull } } }";
+const LIST: &str = "query($owner: String!, $name: String!, $limit: Int!, $after: String, $comments: String, $files: String) { repository(owner: $owner, name: $name) { pullRequests(states: [MERGED], first: $limit, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { ...pull } pageInfo { hasNextPage endCursor } } } }";
+const BRANCH: &str = "query($owner: String!, $name: String!, $branch: String!) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $branch, states: [OPEN], first: 1) { nodes { number } } } }";
+const COMMIT: &str = "query($owner: String!, $name: String!, $sha: GitObjectID!) { repository(owner: $owner, name: $name) { object(oid: $sha) { ... on Commit { oid messageHeadline messageBody changedFilesIfAvailable author { name user { login __typename } } associatedPullRequests(first: 10) { nodes { number headRefOid } } ...head } } } }";
+
+const PAGES: usize = 200;
+const LISTED_AT_ONCE: usize = 25;
+const FILES_AT_ONCE: usize = 100;
+const FILE_PAGES: usize = 30;
+
+pub fn repository_of(remote: &str) -> Option<(String, String)> {
+    let trimmed = remote.trim().trim_end_matches('/').trim_end_matches(".git");
+    let (authority, path) = match trimmed.split_once("://") {
+        Some((_, rest)) => rest.split_once('/')?,
+        None => trimmed.split_once(':')?,
+    };
+    let host = authority.rsplit('@').next()?.split(':').next()?;
+    let (owner, name) = path.split_once('/')?;
+    let whole = !host.is_empty() && !owner.is_empty() && !name.is_empty() && !name.contains('/');
+    whole.then(|| (host.to_owned(), format!("{owner}/{name}")))
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+struct Repository {
+    owner: String,
+    name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Place {
+    Pull(Repository, u64),
+    Commit(Repository, Sha),
+}
+
+#[derive(Debug)]
 pub struct Github {
-    program: String,
+    transport: Box<dyn Transport>,
+    repository: Option<Repository>,
     prefix: String,
     writers: Vec<String>,
 }
 
+fn named(repository: Option<&str>) -> Result<Option<Repository>, SourceError> {
+    let Some(repository) = repository else {
+        return Ok(None);
+    };
+    repository
+        .split_once('/')
+        .filter(|(owner, name)| !owner.is_empty() && !name.is_empty() && !name.contains('/'))
+        .map(|(owner, name)| {
+            Some(Repository {
+                owner: owner.to_owned(),
+                name: name.to_owned(),
+            })
+        })
+        .ok_or_else(|| SourceError(format!("{repository} is not owner/name")))
+}
+
 impl Github {
-    pub fn new(program: &str, prefix: &str, writers: &[String]) -> Self {
-        Self {
-            program: program.to_owned(),
+    pub fn with_token(
+        endpoints: Endpoints,
+        token: &str,
+        repository: Option<&str>,
+        prefix: &str,
+        writers: &[String],
+    ) -> Result<Self, SourceError> {
+        Ok(Self {
+            transport: Box::new(Http::new(endpoints, token)),
+            repository: named(repository)?,
             prefix: prefix.to_owned(),
             writers: writers.to_vec(),
+        })
+    }
+
+    pub fn with_cli(
+        program: &str,
+        hostname: Option<&str>,
+        repository: Option<&str>,
+        prefix: &str,
+        writers: &[String],
+    ) -> Result<Self, SourceError> {
+        Ok(Self {
+            transport: Box::new(Cli::new(program, hostname)),
+            repository: named(repository)?,
+            prefix: prefix.to_owned(),
+            writers: writers.to_vec(),
+        })
+    }
+
+    fn query(&self, query: &str, variables: Value) -> Result<Value, SourceError> {
+        let reply = self
+            .transport
+            .graphql(&json!({ "query": query, "variables": variables }))?;
+        match reply["errors"][0]["message"].as_str() {
+            Some(message) => Err(SourceError(format!("GitHub refused the query: {message}"))),
+            None => Ok(reply["data"].clone()),
         }
+    }
+
+    fn here(&self) -> Result<Repository, SourceError> {
+        self.repository.clone().ok_or_else(|| {
+            SourceError(
+                "mergelint cannot tell which repository this is; set GITHUB_REPOSITORY to owner/name, add an origin remote, or name the change by its URL"
+                    .to_owned(),
+            )
+        })
+    }
+
+    fn place(&self, reference: &str) -> Result<Place, SourceError> {
+        let plain = reference.strip_prefix('#').unwrap_or(reference);
+        if let Ok(number) = plain.parse() {
+            return Ok(Place::Pull(self.here()?, number));
+        }
+        if let Ok(sha) = Sha::parse(reference) {
+            return Ok(Place::Commit(self.here()?, sha));
+        }
+        if let Some(place) = linked(reference) {
+            return Ok(place);
+        }
+        let here = self.here()?;
+        let data = self.query(
+            BRANCH,
+            json!({ "owner": here.owner, "name": here.name, "branch": reference }),
+        )?;
+        match data["repository"]["pullRequests"]["nodes"][0]["number"].as_u64() {
+            Some(number) => Ok(Place::Pull(here, number)),
+            None => Err(SourceError(format!(
+                "{reference} is not a pull request number, a full commit hash or a URL, and no open pull request in {}/{} has it as its branch",
+                here.owner, here.name
+            ))),
+        }
+    }
+
+    fn pull(&self, at: &Repository, number: u64) -> Result<Value, SourceError> {
+        let mut comments = Value::Null;
+        let mut files = Value::Null;
+        let mut whole: Option<Value> = None;
+        for _ in 0..PAGES {
+            let data = self.query(
+                &format!("{ONE} {PULL} {HEAD}"),
+                json!({
+                    "owner": at.owner,
+                    "name": at.name,
+                    "number": number,
+                    "comments": comments,
+                    "files": files
+                }),
+            )?;
+            let node = &data["repository"]["pullRequest"];
+            if node.is_null() {
+                return Err(SourceError(format!(
+                    "there is no pull request {number} in {}/{}",
+                    at.owner, at.name
+                )));
+            }
+            let page = shaped(node)?;
+            let gathered = match whole.take() {
+                None => page,
+                Some(mut gathered) => {
+                    for connection in ["comments", "files"] {
+                        let more = page[connection].as_array().cloned().unwrap_or_default();
+                        if let Some(all) = gathered[connection].as_array_mut() {
+                            all.extend(more);
+                        }
+                    }
+                    gathered
+                }
+            };
+            if !partial(node) {
+                return Ok(in_order(gathered));
+            }
+            whole = Some(gathered);
+            if let Some(cursor) = node["comments"]["pageInfo"]["endCursor"].as_str() {
+                comments = json!(cursor);
+            }
+            if let Some(cursor) = node["files"]["pageInfo"]["endCursor"].as_str() {
+                files = json!(cursor);
+            }
+        }
+        Err(SourceError(format!(
+            "the pull request {number} has more comments or files than can be read"
+        )))
+    }
+
+    fn commit(&self, at: &Repository, sha: &Sha) -> Result<Value, SourceError> {
+        let data = self.query(
+            &format!("{COMMIT} {HEAD}"),
+            json!({ "owner": at.owner, "name": at.name, "sha": sha.as_str() }),
+        )?;
+        let object = &data["repository"]["object"];
+        if object["oid"].as_str() != Some(sha.as_str()) {
+            return Err(SourceError(format!(
+                "there is no commit {sha} in {}/{}; push it first",
+                at.owner, at.name
+            )));
+        }
+        let heading = object["associatedPullRequests"]["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|pull| pull["headRefOid"].as_str() == Some(sha.as_str()))
+            .and_then(|pull| pull["number"].as_u64());
+        if let Some(number) = heading {
+            return self.pull(at, number);
+        }
+        let mut files = Vec::new();
+        for page in 1..=FILE_PAGES {
+            let listed = self.transport.get(&format!(
+                "repos/{}/{}/commits/{sha}?per_page={FILES_AT_ONCE}&page={page}",
+                at.owner, at.name
+            ))?;
+            let names: Vec<Value> = listed["files"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|file| json!({ "path": file["filename"] }))
+                .collect();
+            let last = names.len() < FILES_AT_ONCE;
+            files.extend(names);
+            if last {
+                break;
+            }
+        }
+        let author = &object["author"];
+        let login = author["user"]["login"]
+            .as_str()
+            .or_else(|| author["name"].as_str())
+            .unwrap_or("ghost");
+        let (comments, checks) = head_of(object)?;
+        Ok(json!({
+            "headRefOid": object["oid"],
+            "title": object["messageHeadline"],
+            "body": object["messageBody"],
+            "changedFiles": object["changedFilesIfAvailable"].as_u64().unwrap_or(files.len() as u64),
+            "author": {
+                "login": login,
+                "is_bot": author["user"]["__typename"].as_str() == Some("Bot")
+            },
+            "comments": comments,
+            "files": files,
+            "statusCheckRollup": checks
+        }))
     }
 }
 
-impl Github {
-    fn run(&self, arguments: &[&str], failed: &str) -> Result<Vec<u8>, SourceError> {
-        let output = Command::new(&self.program)
-            .args(arguments)
-            .output()
-            .map_err(|error| {
-                SourceError(format!(
-                    "the GitHub CLI ({}) did not start: {error}; without it, mergelint needs GITHUB_TOKEN or GH_TOKEN, and a repository it can name, from GITHUB_REPOSITORY or an origin remote on github.com",
-                    self.program
-                ))
-            })?;
-        if output.status.success() {
-            Ok(output.stdout)
-        } else {
-            Err(SourceError(format!(
-                "{failed}: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            )))
-        }
+fn linked(reference: &str) -> Option<Place> {
+    let mut parts = reference.split_once("://")?.1.split('/');
+    let (_, owner, name, kind, which) = (
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+    );
+    let repository = Repository {
+        owner: owner.to_owned(),
+        name: name.to_owned(),
+    };
+    match kind {
+        "pull" => Some(Place::Pull(repository, which.parse().ok()?)),
+        "commit" => Some(Place::Commit(repository, Sha::parse(which).ok()?)),
+        _ => None,
     }
 }
 
-fn json(printed: &[u8]) -> Result<Value, SourceError> {
-    serde_json::from_slice(printed)
-        .map_err(|error| SourceError(format!("the GitHub CLI printed no JSON: {error}")))
+fn partial(node: &Value) -> bool {
+    ["comments", "files"]
+        .iter()
+        .any(|connection| node[*connection]["pageInfo"]["hasNextPage"].as_bool() == Some(true))
+}
+
+fn comment(node: &Value) -> Value {
+    json!({
+        "author": { "login": node["author"]["login"].as_str().unwrap_or("ghost") },
+        "authorAssociation": node["authorAssociation"],
+        "body": node["body"],
+        "createdAt": node["createdAt"]
+    })
+}
+
+fn nodes(connection: &Value) -> Vec<Value> {
+    connection["nodes"].as_array().cloned().unwrap_or_default()
+}
+
+fn head_of(commit: &Value) -> Result<(Vec<Value>, Vec<Value>), SourceError> {
+    let checks = &commit["statusCheckRollup"]["contexts"];
+    if checks["pageInfo"]["hasNextPage"].as_bool() == Some(true) {
+        return Err(SourceError(
+            "the head has more than 100 CI checks; it cannot be judged from part of them"
+                .to_owned(),
+        ));
+    }
+    if commit["comments"]["pageInfo"]["hasNextPage"].as_bool() == Some(true) {
+        return Err(SourceError(
+            "the head commit has more than 100 comments; it cannot be judged from part of them"
+                .to_owned(),
+        ));
+    }
+    let comments = nodes(&commit["comments"]).iter().map(comment).collect();
+    Ok((comments, nodes(checks)))
+}
+
+fn shaped(node: &Value) -> Result<Value, SourceError> {
+    let (on_commit, checks) = head_of(&node["commits"]["nodes"][0]["commit"])?;
+    let comments: Vec<Value> = nodes(&node["comments"]).iter().map(comment).collect();
+    Ok(json!({
+        "headRefOid": node["headRefOid"],
+        "title": node["title"],
+        "body": node["body"],
+        "changedFiles": node["changedFiles"],
+        "author": {
+            "login": node["author"]["login"].as_str().unwrap_or("ghost"),
+            "is_bot": node["author"]["__typename"].as_str() == Some("Bot")
+        },
+        "comments": comments,
+        "onCommit": on_commit,
+        "files": nodes(&node["files"]),
+        "statusCheckRollup": checks
+    }))
+}
+
+fn in_order(mut pull: Value) -> Value {
+    let mut all = pull["comments"].as_array().cloned().unwrap_or_default();
+    all.extend(pull["onCommit"].as_array().cloned().unwrap_or_default());
+    all.sort_by(|left, right| {
+        let at = |comment: &Value| comment["createdAt"].as_str().unwrap_or_default().to_owned();
+        at(left).cmp(&at(right))
+    });
+    pull["comments"] = Value::Array(all);
+    pull
 }
 
 impl ChangeSource for Github {
     fn change(&self, reference: &str) -> Result<Change, SourceError> {
-        let printed = self.run(
-            &["pr", "view", "--json", FIELDS, "--", reference],
-            &format!("the pull request {reference} could not be read"),
-        )?;
-        read(&json(&printed)?, reference, &self.prefix, &self.writers)
+        let pull = match self.place(reference)? {
+            Place::Pull(at, number) => self.pull(&at, number)?,
+            Place::Commit(at, sha) => self.commit(&at, &sha)?,
+        };
+        read(&pull, reference, &self.prefix, &self.writers)
     }
 }
 
 impl MergedSource for Github {
     fn merged(&self, limit: usize) -> Result<Vec<Merged>, SourceError> {
-        let printed = self.run(
-            &[
-                "pr",
-                "list",
-                "--state",
-                "merged",
-                "--limit",
-                &limit.to_string(),
-                "--json",
-                &format!("number,{FIELDS}"),
-            ],
-            "the merged pull requests could not be listed",
-        )?;
-        let listed = json(&printed)?;
-        let pulls = listed
-            .as_array()
-            .ok_or_else(|| SourceError("the GitHub CLI gave no list".to_owned()))?;
-        Ok(pulls
-            .iter()
-            .map(|pull| {
-                let reference = format!("#{}", pull["number"].as_u64().unwrap_or_default());
-                Merged {
-                    title: pull["title"].as_str().unwrap_or_default().to_owned(),
-                    change: read(pull, &reference, &self.prefix, &self.writers),
+        let here = self.here()?;
+        let mut found = Vec::new();
+        let mut after = Value::Null;
+        while found.len() < limit {
+            let data = self.query(
+                &format!("{LIST} {PULL} {HEAD}"),
+                json!({
+                    "owner": here.owner,
+                    "name": here.name,
+                    "limit": (limit - found.len()).min(LISTED_AT_ONCE),
+                    "after": after,
+                    "comments": null,
+                    "files": null
+                }),
+            )?;
+            let pulls = &data["repository"]["pullRequests"];
+            let listed = pulls["nodes"]
+                .as_array()
+                .ok_or_else(|| SourceError("GitHub gave no pull requests".to_owned()))?;
+            for node in listed {
+                let number = node["number"].as_u64().unwrap_or_default();
+                let reference = format!("#{number}");
+                let pull = if partial(node) {
+                    self.pull(&here, number)
+                } else {
+                    shaped(node).map(in_order)
+                };
+                found.push(Merged {
+                    title: node["title"].as_str().unwrap_or_default().to_owned(),
+                    change: pull
+                        .and_then(|pull| read(&pull, &reference, &self.prefix, &self.writers)),
                     reference,
-                }
-            })
-            .collect())
+                });
+            }
+            if listed.is_empty() || pulls["pageInfo"]["hasNextPage"].as_bool() != Some(true) {
+                break;
+            }
+            after = pulls["pageInfo"]["endCursor"].clone();
+        }
+        Ok(found)
     }
 }
 
 impl RecordWriter for Github {
     fn write(&self, reference: &str, comment: &str) -> Result<(), SourceError> {
-        self.run(
-            &["pr", "comment", "--body", comment, "--", reference],
-            &format!("the record could not be written to the pull request {reference}"),
-        )
-        .map(|_| ())
+        let path = match self.place(reference)? {
+            Place::Pull(at, number) => {
+                format!("repos/{}/{}/issues/{number}/comments", at.owner, at.name)
+            }
+            Place::Commit(at, sha) => {
+                format!("repos/{}/{}/commits/{sha}/comments", at.owner, at.name)
+            }
+        };
+        self.transport
+            .post(&path, &json!({ "body": comment }))
+            .map(|_| ())
     }
 }

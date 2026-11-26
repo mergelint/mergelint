@@ -28,7 +28,8 @@ pub fn try_out(fresh: bool) -> Result<Tried, String> {
 
 pub fn record(reference: &str, fresh: bool, author: Option<&str>) -> Result<Checked, String> {
     let config = config()?;
-    let forge = Forge::of(&config);
+    let forge = Forge::of(&config)?;
+    let reference = &crate::forge::resolved(reference)?;
     let local = Local::new(Path::new("."));
     let bench = Bench {
         changes: forge.changes(),

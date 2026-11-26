@@ -5,9 +5,13 @@ specific commit. Records are the only evidence rules accept.
 
 ## Where records live
 
-- While a change is open: in a comment on its pull request, as described under
-  "In a comment" below.
-- After it merges: trailers on the commit that lands on `main`. Not built yet.
+- On a pull request: in a comment on it, as described under "In a comment"
+  below.
+- On a commit: in a comment on the commit, in the same form. A repository that
+  uses no pull requests records there, and a pull request also counts the
+  records on its head commit.
+- After a change merges: trailers on the commit that lands on `main`. Not built
+  yet.
 
 Nothing else stores them. Where a change stands is computed from its records
 each time it is asked.

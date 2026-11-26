@@ -1,5 +1,7 @@
 #![cfg(unix)]
 
+use mergelint_fakes::github::{Pull, check_run, comment};
+use mergelint_fakes::github_cli;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -19,36 +21,31 @@ fn asked(
 ) -> Output {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
     let tools = folder.join("tools");
-    fs::create_dir_all(&tools).unwrap();
+    github_cli(&tools, &folder).unwrap();
     if let Some(config) = config {
         fs::write(folder.join("mergelint.toml"), config).unwrap();
     }
-    let comments: Vec<String> = comments
+    let mut pull = Pull::at(&"b".repeat(40));
+    pull.comments = comments
         .iter()
-        .map(|(writer, body)| {
-            let association = if *writer == "passerby" { "NONE" } else { "MEMBER" };
-            format!(
-                "{{\"author\":{{\"login\":\"{writer}\"}},\"authorAssociation\":\"{association}\",\"body\":\"{body}\"}}"
-            )
+        .enumerate()
+        .map(|(index, (writer, body))| {
+            let association = if *writer == "passerby" {
+                "NONE"
+            } else {
+                "MEMBER"
+            };
+            comment(writer, association, body, &format!("{index:02}"))
         })
         .collect();
-    let pull = format!(
-        "{{\"headRefOid\":\"{}\",\"author\":{{\"login\":\"octo\",\"is_bot\":false}},\"title\":\"fix(list): stop the flicker\",\"body\":\"## Why\\nIt flickered.\\n\",\"comments\":[{}],\"files\":[{{\"path\":\"db/migrations/001.sql\"}}],\"changedFiles\":1,\"statusCheckRollup\":[{{\"__typename\":\"CheckRun\",\"name\":\"test\",\"status\":\"COMPLETED\",\"conclusion\":\"FAILURE\"}}]}}",
-        "b".repeat(40),
-        comments.join(",")
-    );
-    fs::write(folder.join("pull.json"), pull).unwrap();
-    let program = tools.join("gh");
-    let script = format!(
-        "#!/bin/sh\n/bin/cat '{}'\n",
-        folder.join("pull.json").display()
-    );
-    fs::write(&program, script).unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    pull.files = vec!["db/migrations/001.sql".to_owned()];
+    pull.checks = vec![check_run("test", "COMPLETED", "FAILURE")];
+    fs::write(folder.join("graphql.json"), pull.reply()).unwrap();
     Command::new(env!("CARGO_BIN_EXE_mergelint"))
         .args(arguments)
         .current_dir(&folder)
         .env("PATH", &tools)
+        .env("GITHUB_REPOSITORY", "acme/widgets")
         .env_remove("GITHUB_TOKEN")
         .env_remove("GH_TOKEN")
         .output()

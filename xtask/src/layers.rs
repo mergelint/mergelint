@@ -32,6 +32,11 @@ pub fn layer(folder: &str) -> Option<Layer> {
             ],
             &[],
         ),
+        "crates/mergelint-fakes" => Layer {
+            workspace: Some(&[]),
+            external: Some(&["serde_json"]),
+            pure: false,
+        },
         "crates/mergelint-cli" => Layer {
             workspace: None,
             external: None,
@@ -135,8 +140,9 @@ pub fn problems(packages: &[Package]) -> Vec<String> {
             };
             let plugin_test = dependency.development
                 && dependency.local
-                && within(&package.folder, "plugins")
-                && dependency.name.starts_with("mergelint-plugin-");
+                && (dependency.name == "mergelint-fakes"
+                    || within(&package.folder, "plugins")
+                        && dependency.name.starts_with("mergelint-plugin-"));
             let refused = allowed.is_some_and(|names| !names.contains(&dependency.name.as_str()));
             if refused && !plugin_test {
                 problems.push(format!(
@@ -217,6 +223,20 @@ mod tests {
             &[("mergelint-plugin-mergelint", true, false)],
         );
         assert_eq!(problems(&[shipped]).len(), 1);
+    }
+
+    #[test]
+    fn any_packages_tests_may_use_the_fakes_but_no_code_may() {
+        for folder in [
+            "adapters/github",
+            "crates/mergelint-runtime",
+            "plugins/pstack",
+        ] {
+            let in_tests = package(folder, &[("mergelint-fakes", true, true)]);
+            assert!(problems(&[in_tests]).is_empty(), "{folder}");
+            let in_code = package(folder, &[("mergelint-fakes", true, false)]);
+            assert_eq!(problems(&[in_code]).len(), 1, "{folder}");
+        }
     }
 
     #[test]

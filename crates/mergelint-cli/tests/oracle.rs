@@ -1,9 +1,10 @@
 #![cfg(unix)]
 
+use mergelint_fakes::github::Pull;
+use mergelint_fakes::github_cli;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 use std::thread::{self, JoinHandle};
@@ -47,25 +48,18 @@ fn jev(probability: &str) -> (String, JoinHandle<(String, String)>) {
 fn judged(name: &str, config: &str, key: Option<&str>) -> Output {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
     let tools = folder.join("tools");
-    fs::create_dir_all(&tools).unwrap();
+    github_cli(&tools, &folder).unwrap();
     fs::write(folder.join("mergelint.toml"), config).unwrap();
-    let pull = format!(
-        "{{\"headRefOid\":\"{}\",\"author\":{{\"login\":\"octo\",\"is_bot\":false}},\"title\":\"fix: stop the flicker\",\"body\":\"One render instead of two.\",\"comments\":[],\"files\":[],\"changedFiles\":0,\"statusCheckRollup\":[]}}",
-        "b".repeat(40)
-    );
-    fs::write(folder.join("pull.json"), pull).unwrap();
-    let program = tools.join("gh");
-    let script = format!(
-        "#!/bin/sh\n/bin/cat '{}'\n",
-        folder.join("pull.json").display()
-    );
-    fs::write(&program, script).unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut pull = Pull::at(&"b".repeat(40));
+    pull.title = "fix: stop the flicker".to_owned();
+    pull.body = "One render instead of two.".to_owned();
+    fs::write(folder.join("graphql.json"), pull.reply()).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_mergelint"));
     command
         .args(["can-merge", "7"])
         .current_dir(&folder)
         .env("PATH", &tools)
+        .env("GITHUB_REPOSITORY", "acme/widgets")
         .env_remove("GITHUB_TOKEN")
         .env_remove("GH_TOKEN")
         .env_remove("TYPESAFE_API_KEY");

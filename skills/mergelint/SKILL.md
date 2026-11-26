@@ -34,6 +34,12 @@ repository has a `mergelint.toml`. Ask mergelint and repeat what it says.
    `GITHUB_TOKEN` or `GH_TOKEN` in the environment, or the GitHub CLI `gh`
    installed and signed in. If a command says neither works, tell the user.
 
+## What a `<change>` is
+
+A pull request (its number, its URL or its branch) or a commit (its full hash,
+or `HEAD` for the commit checked out here). Use the pull request when there is
+one. A commit must be pushed before mergelint can read or record on it.
+
 ## Reading the answer
 
 Every command ends with one line that is the answer, and an exit code:
@@ -49,7 +55,7 @@ Act on the last line and the exit code. Do not infer a yes from anything else.
 
 ## When you do not know what to do next
 
-`mergelint next <pull request> --as author` (or `--as verifier`) prints one
+`mergelint next <change> --as author` (or `--as verifier`) prints one
 line:
 
 - `do: <action>`: do exactly that, then ask again.
@@ -64,16 +70,34 @@ Ask it instead of working out the state yourself from the pull request.
 1. While working, run `mergelint check` as often as you like. It runs every
    check in `mergelint.toml` on the files as they are and records nothing.
 2. When it ends with `checks passed`, commit, push, and open the pull request.
-3. `mergelint check <pull request> --by <your name>` records the result at the
+3. `mergelint check <change> --by <your name>` records the result at the
    head and that you are the author, in one comment. Use one name and keep it.
    It refuses unless the checkout is clean and at the pull request's head.
 4. Hand the pull request to a verifier. **Do not record a verdict on your own
    change**, under your name or any other. A verdict from the author does not
    count, and inventing a second name defeats the one thing this tool is for.
-5. `mergelint can-merge <pull request>` tells you where the change stands. Each
+5. `mergelint can-merge <change>` tells you where the change stands. Each
    line before the last is a finding: the rule, and what is missing. Fix what an
    `error` names, then run it again. After a new commit, the checks and the
    verdict are needed again at the new head.
+
+## If there is no pull request
+
+The same steps work on a commit. Records go to comments on the commit.
+
+1. Run `mergelint check` until it passes, then commit.
+2. Push the commit to a branch, not to `main`.
+3. `mergelint check HEAD --by <your name>` records the result on the commit.
+4. A verifier checks out that commit and records
+   `mergelint verdict HEAD <verdict> --by <their name>`.
+5. `mergelint can-merge <full hash>`. Only when it says `can merge`, move `main`
+   forward to exactly that commit, as a fast-forward and never with force:
+   `git push origin <full hash>:main`. The hash stays the same, so the records
+   still cover it.
+
+A commit pushed straight to `main` can still be checked and verified this way,
+but only after the fact: nothing stops it from landing. Do that only when the
+user has said this repository works that way.
 
 ## If you are verifying someone else's change
 
@@ -83,7 +107,7 @@ Ask it instead of working out the state yourself from the pull request.
    verifying. Run the checks with `mergelint check --fresh`: a pass remembered
    from the author's run is the author's evidence, not yours.
 3. Record what you found, at the root of that checkout:
-   `mergelint verdict <pull request> <verdict> --by <your name>`
+   `mergelint verdict <change> <verdict> --by <your name>`
 
    Always give `--by`. A verdict that names nobody, from an account the
    author also uses, counts as the author's own.
@@ -103,7 +127,7 @@ Ask it instead of working out the state yourself from the pull request.
 
 ## Before merging
 
-Run `mergelint can-merge <pull request>`. Merge only when the last line is
+Run `mergelint can-merge <change>`. Merge only when the last line is
 `can merge` and the exit code is `0`. If you were told to merge and it says
 `cannot merge`, do not merge; report the findings.
 
@@ -115,7 +139,7 @@ the merge. It does not mean you may skip a step the user asked for.
 - A check that passed is remembered for the exact files it ran on. Running
   `mergelint check` again without changing a file skips it and says so. After
   a passing `mergelint check`, commit and push without editing anything, and
-  `mergelint check <pull request>` records the pass without running anything.
+  `mergelint check <change>` records the pass without running anything.
 - Run the checks through `mergelint check`, not by calling the test command
   yourself first. Calling it yourself is a second run that nothing remembers.
 - Do not run `mergelint check` in a loop while nothing changes.
@@ -141,13 +165,13 @@ the merge. It does not mean you may skip a step the user asked for.
 | Command | Does |
 | --- | --- |
 | `mergelint check` | runs the checks on the files as they are; records nothing |
-| `mergelint check <pull request> --by <name>` | runs them at the head; records the result and the author |
-| `mergelint submit <pull request> --by <name>` | records who the author is, on its own |
-| `mergelint verdict <pull request> <verdict> [--by <name>]` | records a verdict at the head |
-| `mergelint can-merge <pull request>` | judges the pull request by the rules |
-| `mergelint next <pull request> --as <author\|verifier>` | the one next thing to do, for you |
+| `mergelint check <change> --by <name>` | runs them at the head; records the result and the author |
+| `mergelint submit <change> --by <name>` | records who the author is, on its own |
+| `mergelint verdict <change> <verdict> [--by <name>]` | records a verdict at the head |
+| `mergelint can-merge <change>` | judges the pull request by the rules |
+| `mergelint next <change> --as <author\|verifier>` | the one next thing to do, for you |
 | `mergelint audit` | judges the last merged pull requests by today's rules; changes nothing |
 | `mergelint init --check <name>=<command>` | writes a first `mergelint.toml` |
 | `mergelint rules` | lists the rules and presets that exist |
 
-`<pull request>` is a number, a URL or a branch name.
+

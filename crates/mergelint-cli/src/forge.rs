@@ -1,75 +1,88 @@
 use mergelint_adapter_command::CommandForge;
-use mergelint_adapter_github::{Endpoints, Github, GithubApi, repository_of};
+use mergelint_adapter_github::{Endpoints, Github, repository_of};
 use mergelint_adapter_local::Local;
 use mergelint_config::Config;
-use mergelint_ports::{ChangeSource, MergedSource, RecordWriter};
+use mergelint_ports::{ChangeSource, Checkout, MergedSource, RecordWriter};
 use std::path::Path;
 
 #[derive(Debug)]
 pub enum Forge {
     Command(CommandForge),
-    Api(GithubApi),
-    Cli(Github),
+    Github(Github),
 }
 
 fn set(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|value| !value.is_empty())
 }
 
-fn api(config: &Config) -> Option<GithubApi> {
-    let token = set("GITHUB_TOKEN").or_else(|| set("GH_TOKEN"))?;
+pub fn resolved(reference: &str) -> Result<String, String> {
+    if reference == "HEAD" {
+        Local::new(Path::new("."))
+            .head()
+            .map(|sha| sha.to_string())
+            .map_err(|error| error.to_string())
+    } else {
+        Ok(reference.to_owned())
+    }
+}
+
+fn github(config: &Config) -> Result<Github, String> {
     let rest = set("GITHUB_API_URL");
-    let repository = match set("GITHUB_REPOSITORY") {
-        Some(repository) => repository,
-        None => {
-            let origin = Local::new(Path::new(".")).origin()?;
-            let (host, repository) = repository_of(&origin)?;
-            (host == "github.com" || rest.is_some()).then_some(repository)?
-        }
+    let located = match set("GITHUB_REPOSITORY") {
+        Some(repository) => Some(("github.com".to_owned(), repository)),
+        None => Local::new(Path::new("."))
+            .origin()
+            .and_then(|origin| repository_of(&origin)),
     };
-    let endpoints = Endpoints::from(rest.as_deref(), set("GITHUB_GRAPHQL_URL").as_deref());
-    GithubApi::new(
-        endpoints,
-        &token,
-        &repository,
-        &config.prefix,
-        &config.writers,
-    )
-    .ok()
+    let repository = located.as_ref().map(|(_, repository)| repository.as_str());
+    let elsewhere = located
+        .as_ref()
+        .map(|(host, _)| host.as_str())
+        .filter(|host| *host != "github.com");
+    let token = set("GITHUB_TOKEN").or_else(|| set("GH_TOKEN"));
+    let built = match token {
+        Some(token) if elsewhere.is_none() || rest.is_some() => Github::with_token(
+            Endpoints::from(rest.as_deref(), set("GITHUB_GRAPHQL_URL").as_deref()),
+            &token,
+            repository,
+            &config.prefix,
+            &config.writers,
+        ),
+        _ => Github::with_cli("gh", elsewhere, repository, &config.prefix, &config.writers),
+    };
+    built.map_err(|error| error.to_string())
 }
 
 impl Forge {
-    pub fn of(config: &Config) -> Self {
-        if let Some(command) = &config.forge {
-            return Self::Command(CommandForge::new(command, &config.prefix, &config.writers));
-        }
-        match api(config) {
-            Some(api) => Self::Api(api),
-            None => Self::Cli(Github::new("gh", &config.prefix, &config.writers)),
+    pub fn of(config: &Config) -> Result<Self, String> {
+        match &config.forge {
+            Some(command) => Ok(Self::Command(CommandForge::new(
+                command,
+                &config.prefix,
+                &config.writers,
+            ))),
+            None => github(config).map(Self::Github),
         }
     }
 
     pub fn changes(&self) -> &dyn ChangeSource {
         match self {
             Self::Command(command) => command,
-            Self::Api(api) => api,
-            Self::Cli(cli) => cli,
+            Self::Github(github) => github,
         }
     }
 
     pub fn history(&self) -> &dyn MergedSource {
         match self {
             Self::Command(command) => command,
-            Self::Api(api) => api,
-            Self::Cli(cli) => cli,
+            Self::Github(github) => github,
         }
     }
 
     pub fn records(&self) -> &dyn RecordWriter {
         match self {
             Self::Command(command) => command,
-            Self::Api(api) => api,
-            Self::Cli(cli) => cli,
+            Self::Github(github) => github,
         }
     }
 }

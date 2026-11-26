@@ -63,7 +63,7 @@ impl fmt::Display for CheckError {
             ),
             Self::NotAtHead { head, checkout } => write!(
                 formatter,
-                "the pull request's head is {head} and this checkout is at {checkout}; push, or check out the head"
+                "the change's head is {head} and this checkout is at {checkout}; push, or check out that commit"
             ),
             Self::InvalidName(name) => write!(
                 formatter,

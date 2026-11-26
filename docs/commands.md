@@ -3,13 +3,13 @@
 | Command | Does | State |
 | --- | --- | --- |
 | `mergelint audit [--limit <n>]` | judges the last merged pull requests by today's rules and counts what stops them | built |
-| `mergelint can-merge <pull request>` | judges one pull request by the rules in `mergelint.toml` | built |
+| `mergelint can-merge <change>` | judges one pull request by the rules in `mergelint.toml` | built |
 | `mergelint check` | runs the checks in `mergelint.toml` on this checkout as it is; records nothing | built |
-| `mergelint check <pull request> [--by <name>]` | runs them on the pull request's head and records the result, and with `--by` who the author is | built |
-| `mergelint submit <pull request> --by <name>` | records who the author of the pull request is | built |
-| `mergelint verdict <pull request> <verdict> [--by <name>]` | records a verdict at the pull request's head | built |
+| `mergelint check <change> [--by <name>]` | runs them on the pull request's head and records the result, and with `--by` who the author is | built |
+| `mergelint submit <change> --by <name>` | records who the author of the pull request is | built |
+| `mergelint verdict <change> <verdict> [--by <name>]` | records a verdict at the pull request's head | built |
 | `mergelint init [--extends <preset>]... [--check <name>=<command>]...` | writes a first `mergelint.toml` | built |
-| `mergelint next <pull request> [--as author\|verifier]` | the one next thing to do for the pull request | built |
+| `mergelint next <change> [--as author\|verifier]` | the one next thing to do for the pull request | built |
 | `mergelint rules` | lists the rules and presets the installed plugins define | built |
 | `mergelint --version` | prints the version | built |
 | `mergelint stats` | which changes failed verification more than once, and how long each step took | planned |
@@ -21,10 +21,37 @@
 | `mergelint land` | merges a change that may merge, and writes its receipt | planned |
 | `mergelint dashboard` | the same facts in a terminal UI | planned |
 
-## Reaching the pull requests
+## What a change is
 
-Commands that read or write a pull request reach it in the first of these ways
-that applies:
+Every command that takes a `<change>` accepts either of:
+
+- **A pull request**: its number (`7` or `#7`), its URL, or the name of its
+  branch.
+- **A commit**: its full hash, its URL, or `HEAD` for the commit checked out
+  here. An abbreviated hash is not accepted. The commit has to be pushed:
+  mergelint reads and writes on the forge.
+
+A commit needs no pull request. Its title and description are its message, its
+paths are the files it changes, and its records live in comments on the commit,
+written and trusted by the same rules as on a pull request. This is how a
+repository that pushes without pull requests is judged.
+
+The two meet in one place. A record is about a commit, so a pull request is
+judged from the comments on it and the comments on its head commit together,
+in the order they were written; and a commit that is the head of a pull request
+is judged as that pull request. A record is written where it was asked for: on
+the pull request for a pull request, on the commit for a commit.
+
+To stop a change before it reaches `main` without a pull request: push the
+commit to a branch, record on the commit, and move `main` forward to exactly
+that commit once `can-merge` says yes. The hash does not change, so the records
+still cover it. Pushed straight to `main`, a commit can only be judged after
+the fact.
+
+## Reaching the forge
+
+Commands that read or write a change reach it in the first of these ways that
+applies:
 
 1. The command under `[forge] command` in `mergelint.toml`, when there is one.
    See [forge-command.md](forge-command.md).
@@ -99,7 +126,7 @@ merged before the repository wrote records; that says the records were not
 there, not that the changes were bad. With an oracle configured, rules that ask a
 question are asked for every pull request listed.
 
-## `mergelint can-merge <pull request>`
+## `mergelint can-merge <change>`
 
 Run in a directory that holds `mergelint.toml`. The pull request is a number, a
 URL or a branch.
@@ -151,7 +178,7 @@ not run again, passed earlier on exactly these files: lint, test (--fresh runs t
 checks passed; nothing was recorded
 ```
 
-Committing those files does not change the tree, so `check <pull request>`
+Committing those files does not change the tree, so `check <change>`
 after a passing `check` records the pass without running anything. A failure
 is never remembered. `--fresh` runs everything.
 
@@ -160,7 +187,7 @@ its worktrees, never committed. It knows the files and the command and nothing
 else: after changing a tool, a dependency outside the repository or the
 environment, use `--fresh`.
 
-## `mergelint check <pull request>`
+## `mergelint check <change>`
 
 Run at the root of a checkout of the pull request's head, where
 `mergelint.toml` is. This is the one to run once the work is pushed.
@@ -206,7 +233,7 @@ mergelint init --check test="cargo test" --check lint="cargo clippy -- -D warnin
 mergelint does not guess the commands. Whoever runs `init` knows how the
 repository is tested; mergelint does not.
 
-## `mergelint next <pull request> [--as author|verifier]`
+## `mergelint next <change> [--as author|verifier]`
 
 Judges the pull request like `can-merge` and prints one line: the one thing to
 do next, and who does it.
@@ -228,17 +255,17 @@ With `--as`, the answer is for that role: `do: ...` when it is theirs,
 
 The exit code is `0` whatever the answer; read the line.
 
-## `mergelint submit <pull request> --by <name>`
+## `mergelint submit <change> --by <name>`
 
 Writes `mergelint-submit sha=<head> by=<name>`: the author of the pull request
 is the agent of that name, not the account that opened it. Agents that share
 one account need it, or every verdict from that account is the author's own.
 
-## `mergelint verdict <pull request> <verdict> [--by <name>]`
+## `mergelint verdict <change> <verdict> [--by <name>]`
 
 Run at the root of a checkout of the pull request's head. The verdict is
 `PASS`, `PASS+NOTES`, `FAIL`, `cannot-run` or `not-run`. Refuses, like
-`check <pull request>`, when the checkout has uncommitted changes or is not at
+`check <change>`, when the checkout has uncommitted changes or is not at
 the head: a verdict is about the commit it names.
 
 Writes `mergelint-verdict sha=<head> verdict=<verdict>`, with `by=<name>` when

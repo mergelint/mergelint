@@ -37,9 +37,10 @@ and records the result on the pull request. `mergelint can-merge <pull request>`
 reads the pull request, its records and its CI results, and judges it by the
 rules in `mergelint.toml`. `mergelint verdict` records a verifier's verdict,
 `mergelint next` says whose move it is, and `mergelint audit` shows what the
-rules would have caught in what is already merged. They reach GitHub with a
-token or through the GitHub CLI, and any other forge through a command a
-repository names. Nothing is published. [docs/commands.md](docs/commands.md) says what is built and what is
+rules would have caught in what is already merged. A change is a pull request
+or, without one, a commit. They reach GitHub with a token or through the GitHub
+CLI, and any other forge through a command a repository names. Nothing is
+published. [docs/commands.md](docs/commands.md) says what is built and what is
 planned.
 
 ## For agents

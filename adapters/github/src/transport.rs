@@ -1,0 +1,192 @@
+use mergelint_ports::SourceError;
+use serde_json::Value;
+use std::fmt;
+use std::io::{ErrorKind, Write};
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+pub trait Transport: fmt::Debug {
+    fn graphql(&self, body: &Value) -> Result<Value, SourceError>;
+    fn get(&self, path: &str) -> Result<Value, SourceError>;
+    fn post(&self, path: &str, body: &Value) -> Result<Value, SourceError>;
+}
+
+const PUBLIC: &str = "https://api.github.com";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Endpoints {
+    pub rest: String,
+    pub graphql: String,
+}
+
+impl Endpoints {
+    pub fn from(rest: Option<&str>, graphql: Option<&str>) -> Self {
+        let rest = rest.unwrap_or(PUBLIC).trim_end_matches('/').to_owned();
+        let graphql = match (graphql, rest.strip_suffix("/api/v3")) {
+            (Some(graphql), _) => graphql.to_owned(),
+            (None, Some(host)) => format!("{host}/api/graphql"),
+            (None, None) => format!("{rest}/graphql"),
+        };
+        Self { rest, graphql }
+    }
+}
+
+#[derive(Clone)]
+pub struct Http {
+    endpoints: Endpoints,
+    token: String,
+    agent: ureq::Agent,
+}
+
+impl fmt::Debug for Http {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Http")
+            .field("endpoints", &self.endpoints)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Http {
+    pub fn new(endpoints: Endpoints, token: &str) -> Self {
+        let agent = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(60)))
+            .build()
+            .new_agent();
+        Self {
+            endpoints,
+            token: token.to_owned(),
+            agent,
+        }
+    }
+
+    fn read(mut response: ureq::http::Response<ureq::Body>) -> Result<Value, SourceError> {
+        let text = response
+            .body_mut()
+            .read_to_string()
+            .map_err(|error| SourceError(format!("GitHub's answer could not be read: {error}")))?;
+        serde_json::from_str(&text)
+            .map_err(|error| SourceError(format!("GitHub's answer is not JSON: {error}")))
+    }
+
+    fn refused(error: &ureq::Error) -> SourceError {
+        SourceError(format!(
+            "GitHub did not accept the request: {error}; the token is read from GITHUB_TOKEN or GH_TOKEN"
+        ))
+    }
+
+    fn send(&self, url: &str, body: &Value) -> Result<Value, SourceError> {
+        self.agent
+            .post(url)
+            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "mergelint")
+            .send_json(body)
+            .map_err(|error| Self::refused(&error))
+            .and_then(Self::read)
+    }
+}
+
+impl Transport for Http {
+    fn graphql(&self, body: &Value) -> Result<Value, SourceError> {
+        self.send(&self.endpoints.graphql, body)
+    }
+
+    fn get(&self, path: &str) -> Result<Value, SourceError> {
+        self.agent
+            .get(format!("{}/{path}", self.endpoints.rest))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "mergelint")
+            .call()
+            .map_err(|error| Self::refused(&error))
+            .and_then(Self::read)
+    }
+
+    fn post(&self, path: &str, body: &Value) -> Result<Value, SourceError> {
+        self.send(&format!("{}/{path}", self.endpoints.rest), body)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cli {
+    program: String,
+    hostname: Option<String>,
+}
+
+impl Cli {
+    pub fn new(program: &str, hostname: Option<&str>) -> Self {
+        Self {
+            program: program.to_owned(),
+            hostname: hostname.map(str::to_owned),
+        }
+    }
+
+    fn run(&self, arguments: &[&str], input: Option<&Value>) -> Result<Value, SourceError> {
+        let mut command = Command::new(&self.program);
+        command.arg("api").args(arguments);
+        if let Some(hostname) = &self.hostname {
+            command.args(["--hostname", hostname]);
+        }
+        let mut child = command
+            .stdin(if input.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| {
+                SourceError(format!(
+                    "the GitHub CLI ({}) did not start: {error}; without it, mergelint needs GITHUB_TOKEN or GH_TOKEN, and a repository it can name, from GITHUB_REPOSITORY or an origin remote on github.com",
+                    self.program
+                ))
+            })?;
+        if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+            match stdin.write_all(input.to_string().as_bytes()) {
+                Err(error) if error.kind() != ErrorKind::BrokenPipe => {
+                    return Err(SourceError(format!(
+                        "the GitHub CLI did not take the request: {error}"
+                    )));
+                }
+                _ => {}
+            }
+        }
+        let output = child
+            .wait_with_output()
+            .map_err(|error| SourceError(format!("the GitHub CLI did not finish: {error}")))?;
+        let printed: Option<Value> = serde_json::from_slice(&output.stdout).ok();
+        match printed {
+            Some(reply) if output.status.success() || !reply["errors"].is_null() => Ok(reply),
+            None if output.status.success()
+                && output.stdout.iter().all(u8::is_ascii_whitespace) =>
+            {
+                Ok(Value::Null)
+            }
+            None if output.status.success() => Err(SourceError(
+                "the GitHub CLI printed something that is not JSON".to_owned(),
+            )),
+            _ => Err(SourceError(format!(
+                "GitHub did not accept the request: {}",
+                String::from_utf8_lossy(&output.stderr)
+                    .trim()
+                    .trim_start_matches("gh: ")
+            ))),
+        }
+    }
+}
+
+impl Transport for Cli {
+    fn graphql(&self, body: &Value) -> Result<Value, SourceError> {
+        self.run(&["graphql", "--input", "-"], Some(body))
+    }
+
+    fn get(&self, path: &str) -> Result<Value, SourceError> {
+        self.run(&[path], None)
+    }
+
+    fn post(&self, path: &str, body: &Value) -> Result<Value, SourceError> {
+        self.run(&[path, "--method", "POST", "--input", "-"], Some(body))
+    }
+}

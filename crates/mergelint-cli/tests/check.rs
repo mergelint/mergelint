@@ -1,7 +1,9 @@
 #![cfg(unix)]
 
+use mergelint_fakes::github::{Commit, Pull, comment, commit_files};
+use mergelint_fakes::{fresh_folder, github_cli};
+use serde_json::Value;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -25,36 +27,29 @@ fn git(folder: &Path, arguments: &[&str]) -> String {
 }
 
 struct Checkout {
+    root: PathBuf,
     folder: PathBuf,
     tools: PathBuf,
     head: String,
 }
 
 fn checkout(name: &str, config: &str) -> Checkout {
-    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
-    let _ = fs::remove_dir_all(&root);
+    let root = fresh_folder(env!("CARGO_TARGET_TMPDIR"), name).unwrap();
     let folder = root.join("repository");
     let tools = root.join("tools");
     fs::create_dir_all(&folder).unwrap();
-    fs::create_dir_all(&tools).unwrap();
+    github_cli(&tools, &root).unwrap();
     git(&folder, &["init", "--quiet"]);
     fs::write(folder.join("mergelint.toml"), config).unwrap();
     git(&folder, &["add", "."]);
     git(&folder, &["commit", "--quiet", "--message", "first"]);
     let head = git(&folder, &["rev-parse", "HEAD"]);
-    let pull = format!(
-        "{{\"headRefOid\":\"{head}\",\"author\":{{\"login\":\"octo\",\"is_bot\":false}},\"title\":\"t\",\"body\":\"b\",\"comments\":[],\"files\":[],\"changedFiles\":0,\"statusCheckRollup\":[]}}"
-    );
-    fs::write(root.join("pull.json"), pull).unwrap();
-    let script = format!(
-        "#!/bin/sh\nif [ \"$2\" = view ]; then /bin/cat '{}'; else printf '%s\\n' \"$@\" > '{}'; fi\n",
-        root.join("pull.json").display(),
-        root.join("commented").display()
-    );
-    let program = tools.join("gh");
-    fs::write(&program, script).unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut pull = Pull::at(&head);
+    pull.title = "t".to_owned();
+    pull.body = "b".to_owned();
+    fs::write(root.join("graphql.json"), pull.reply()).unwrap();
     Checkout {
+        root,
         folder,
         tools,
         head,
@@ -76,6 +71,7 @@ impl Checkout {
             .args(arguments)
             .current_dir(&self.folder)
             .env("PATH", path)
+            .env("GITHUB_REPOSITORY", "acme/widgets")
             .env_remove("GITHUB_TOKEN")
             .env_remove("GH_TOKEN")
             .output()
@@ -83,7 +79,13 @@ impl Checkout {
     }
 
     fn commented(&self) -> Option<String> {
-        fs::read_to_string(self.tools.with_file_name("commented")).ok()
+        let posted = fs::read_to_string(self.root.join("posted")).ok()?;
+        let body: Value = serde_json::from_str(&posted).unwrap();
+        Some(body["body"].as_str().unwrap().to_owned())
+    }
+
+    fn posted_to(&self) -> String {
+        fs::read_to_string(self.root.join("posted-to")).unwrap()
     }
 }
 
@@ -109,13 +111,17 @@ fn passing_checks_are_recorded_on_the_pull_request_at_the_head() {
     let commented = checkout.commented().unwrap();
     assert!(
         commented.starts_with(&format!(
-            "pr\ncomment\n--body\n<!--\nmergelint-checks sha={} result=pass\n-->\n### ✅ Checks passed\n",
+            "<!--\nmergelint-checks sha={} result=pass\n-->\n### ✅ Checks passed\n",
             checkout.head
         )),
         "{commented}"
     );
     assert!(commented.contains("| `files` | `ls mergelint.toml` | ✅ passed |\n"));
-    assert!(commented.ends_with("</sub>\n\n--\n7\n"), "{commented}");
+    assert!(commented.ends_with("</sub>\n"), "{commented}");
+    assert_eq!(
+        checkout.posted_to(),
+        "api\nrepos/acme/widgets/issues/7/comments\n--method\nPOST\n--input\n-\n"
+    );
 }
 
 #[test]
@@ -202,7 +208,7 @@ fn without_a_pull_request_the_checks_run_on_work_in_progress_and_nothing_is_reco
 }
 
 fn runs(checkout: &Checkout) -> usize {
-    fs::read_to_string(checkout.tools.with_file_name("ran"))
+    fs::read_to_string(checkout.root.join("ran"))
         .map(|log| log.lines().count())
         .unwrap_or(0)
 }
@@ -247,7 +253,7 @@ fn a_verdict_is_written_to_the_pull_request_at_the_head() {
     let commented = checkout.commented().unwrap();
     assert!(
         commented.starts_with(&format!(
-            "pr\ncomment\n--body\n<!--\nmergelint-verdict sha={} verdict=PASS+NOTES by=verifier\n-->\n### ✅ Verdict: PASS+NOTES\n\n`verifier` verified commit `",
+            "<!--\nmergelint-verdict sha={} verdict=PASS+NOTES by=verifier\n-->\n### ✅ Verdict: PASS+NOTES\n\n`verifier` verified commit `",
             checkout.head
         )),
         "{commented}"
@@ -277,7 +283,7 @@ fn a_submit_names_the_author_on_the_pull_request() {
     let commented = checkout.commented().unwrap();
     assert!(
         commented.starts_with(&format!(
-            "pr\ncomment\n--body\n<!--\nmergelint-submit sha={} by=worker\n-->\n### 📝 Author: `worker`\n",
+            "<!--\nmergelint-submit sha={} by=worker\n-->\n### 📝 Author: `worker`\n",
             checkout.head
         )),
         "{commented}"
@@ -301,4 +307,100 @@ fn a_check_recorded_with_by_names_the_author_in_the_same_comment() {
         commented.contains("The author of this change is `worker`."),
         "{commented}"
     );
+}
+
+fn commit_checkout(name: &str, config: &str, comments: Vec<Value>) -> Checkout {
+    let checkout = checkout(name, config);
+    let mut commit = Commit::at(&checkout.head);
+    commit.comments = comments;
+    fs::write(checkout.root.join("graphql.json"), commit.reply()).unwrap();
+    fs::write(
+        checkout.root.join("rest.json"),
+        commit_files(&["mergelint.toml"]),
+    )
+    .unwrap();
+    checkout
+}
+
+#[test]
+fn a_commit_without_a_pull_request_is_checked_and_recorded_on_the_commit() {
+    let checkout = commit_checkout(
+        "check-commit",
+        "[checks.files]\nrun = \"ls mergelint.toml\"\n",
+        Vec::new(),
+    );
+    let output = checkout.run(&["check", "HEAD", "--by", "worker"]);
+    assert_eq!(
+        text(output.stdout),
+        format!(
+            "ran and passed: files\nchecks passed at {}; recorded\n",
+            checkout.head
+        )
+    );
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        checkout.posted_to(),
+        format!(
+            "api\nrepos/acme/widgets/commits/{}/comments\n--method\nPOST\n--input\n-\n",
+            checkout.head
+        )
+    );
+    assert!(checkout.commented().unwrap().starts_with(&format!(
+        "<!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass\n-->\n",
+        head = checkout.head
+    )));
+}
+
+#[test]
+fn a_verdict_can_be_recorded_on_a_commit_by_its_full_hash() {
+    let checkout = commit_checkout("verdict-commit", "extends = []\n", Vec::new());
+    let output = checkout.run(&["verdict", &checkout.head, "PASS", "--by", "verifier"]);
+    assert_eq!(
+        text(output.stdout),
+        format!("recorded PASS at {} by verifier\n", checkout.head)
+    );
+    assert!(checkout.posted_to().contains(&format!(
+        "repos/acme/widgets/commits/{}/comments",
+        checkout.head
+    )));
+}
+
+#[test]
+fn a_commit_is_judged_from_the_records_in_its_own_comments() {
+    let config = "extends = [\"mergelint/recommended\", \"pstack/recommended\"]\n";
+    let bare = commit_checkout("judge-commit-bare", config, Vec::new());
+    let before = bare.run(&["next", "HEAD", "--as", "author"]);
+    assert_eq!(
+        text(before.stdout),
+        format!(
+            "do: run `mergelint check HEAD` in a clean checkout of the head (no checks were recorded at head {})\n",
+            bare.head
+        )
+    );
+    let recorded = commit_checkout("judge-commit", config, Vec::new());
+    let head = recorded.head.clone();
+    let comments = vec![
+        comment(
+            "octo",
+            "OWNER",
+            &format!(
+                "<!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass\n-->\n### Checks passed"
+            ),
+            "05",
+        ),
+        comment(
+            "octo",
+            "OWNER",
+            &format!(
+                "<!--\nmergelint-verdict sha={head} verdict=PASS by=verifier\n-->\n### Verdict"
+            ),
+            "10",
+        ),
+    ];
+    let mut commit = Commit::at(&head);
+    commit.comments = comments;
+    fs::write(recorded.root.join("graphql.json"), commit.reply()).unwrap();
+    let output = recorded.run(&["can-merge", &head]);
+    assert_eq!(text(output.stdout), "can merge\n");
+    assert_eq!(output.status.code(), Some(0));
 }

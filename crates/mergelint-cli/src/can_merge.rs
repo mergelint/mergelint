@@ -13,7 +13,8 @@ pub fn judge(reference: &str) -> Result<Report, String> {
         .map_err(|error| format!("{FILE} could not be read in this directory: {error}"))?;
     let config = mergelint_config::parse(&text).map_err(|error| format!("{FILE}: {error}"))?;
     let registry = plugins::registry().map_err(|error| error.to_string())?;
-    let forge = Forge::of(&config);
+    let forge = Forge::of(&config)?;
+    let reference = &crate::forge::resolved(reference)?;
     let jev = oracle::of(&config)?;
     let outside = Outside {
         changes: forge.changes(),
@@ -70,7 +71,7 @@ pub fn render_next(report: &Report, reference: &str, asking: Option<Role>) -> St
             },
             asking,
         ) => {
-            let action = action.replace("<pull request>", reference);
+            let action = action.replace("<change>", reference);
             match asking {
                 None => format!("{}: {action} ({because})\n", named(who)),
                 Some(asking) if asking == who => format!("do: {action} ({because})\n"),

@@ -1,0 +1,181 @@
+use serde_json::{Value, json};
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Pull {
+    pub number: u64,
+    pub head: String,
+    pub title: String,
+    pub body: String,
+    pub opened_by: String,
+    pub comments: Vec<Value>,
+    pub more_comments: Option<String>,
+    pub commit_comments: Vec<Value>,
+    pub files: Vec<String>,
+    pub changed_files: Option<u64>,
+    pub checks: Vec<Value>,
+}
+
+impl Pull {
+    pub fn at(head: &str) -> Self {
+        Self {
+            number: 7,
+            head: head.to_owned(),
+            title: "fix(list): stop the flicker".to_owned(),
+            body: "## Why\nIt flickered.\n".to_owned(),
+            opened_by: "octo".to_owned(),
+            comments: Vec::new(),
+            more_comments: None,
+            commit_comments: Vec::new(),
+            files: Vec::new(),
+            changed_files: None,
+            checks: Vec::new(),
+        }
+    }
+
+    pub fn node(&self) -> Value {
+        let files: Vec<Value> = self
+            .files
+            .iter()
+            .map(|path| json!({ "path": path }))
+            .collect();
+        json!({
+            "number": self.number,
+            "headRefOid": self.head,
+            "title": self.title,
+            "body": self.body,
+            "changedFiles": self.changed_files.unwrap_or(self.files.len() as u64),
+            "author": { "login": self.opened_by, "__typename": "User" },
+            "comments": {
+                "nodes": self.comments,
+                "pageInfo": {
+                    "hasNextPage": self.more_comments.is_some(),
+                    "endCursor": self.more_comments
+                }
+            },
+            "files": {
+                "nodes": files,
+                "pageInfo": { "hasNextPage": false, "endCursor": "f1" }
+            },
+            "commits": { "nodes": [{ "commit": head(&self.commit_comments, &self.checks) }] }
+        })
+    }
+
+    pub fn reply(&self) -> String {
+        one(self.node())
+    }
+}
+
+fn head(comments: &[Value], checks: &[Value]) -> Value {
+    json!({
+        "comments": { "nodes": comments, "pageInfo": { "hasNextPage": false } },
+        "statusCheckRollup": {
+            "contexts": { "nodes": checks, "pageInfo": { "hasNextPage": false } }
+        }
+    })
+}
+
+pub fn comment(login: &str, association: &str, body: &str, at: &str) -> Value {
+    json!({
+        "id": format!("comment-{at}"),
+        "author": { "login": login },
+        "authorAssociation": association,
+        "body": body,
+        "createdAt": format!("2026-11-27T10:{at}:00Z")
+    })
+}
+
+pub fn check_run(name: &str, status: &str, conclusion: &str) -> Value {
+    json!({ "__typename": "CheckRun", "name": name, "status": status, "conclusion": conclusion })
+}
+
+pub fn one(node: Value) -> String {
+    json!({ "data": { "repository": { "pullRequest": node } } }).to_string()
+}
+
+pub fn listed(nodes: Vec<Value>, more: Option<&str>) -> String {
+    json!({ "data": { "repository": { "pullRequests": {
+        "nodes": nodes,
+        "pageInfo": { "hasNextPage": more.is_some(), "endCursor": more }
+    } } } })
+    .to_string()
+}
+
+pub fn branch(number: Option<u64>) -> String {
+    let nodes: Vec<Value> = number
+        .into_iter()
+        .map(|number| json!({ "number": number }))
+        .collect();
+    json!({ "data": { "repository": { "pullRequests": { "nodes": nodes } } } }).to_string()
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Commit {
+    pub sha: String,
+    pub headline: String,
+    pub body: String,
+    pub login: Option<String>,
+    pub name: String,
+    pub comments: Vec<Value>,
+    pub checks: Vec<Value>,
+    pub changed_files: Option<u64>,
+    pub pulls: Vec<(u64, String)>,
+}
+
+impl Commit {
+    pub fn at(sha: &str) -> Self {
+        Self {
+            sha: sha.to_owned(),
+            headline: "fix: stop the flicker".to_owned(),
+            body: "One render instead of two.".to_owned(),
+            login: Some("octo".to_owned()),
+            name: "Octo Cat".to_owned(),
+            comments: Vec::new(),
+            checks: Vec::new(),
+            changed_files: Some(1),
+            pulls: Vec::new(),
+        }
+    }
+
+    pub fn reply(&self) -> String {
+        let mut object = head(&self.comments, &self.checks);
+        let pulls: Vec<Value> = self
+            .pulls
+            .iter()
+            .map(|(number, head)| json!({ "number": number, "headRefOid": head }))
+            .collect();
+        let user = self
+            .login
+            .as_ref()
+            .map(|login| json!({ "login": login, "__typename": "User" }));
+        if let Some(fields) = object.as_object_mut() {
+            fields.insert("oid".to_owned(), json!(self.sha));
+            fields.insert("messageHeadline".to_owned(), json!(self.headline));
+            fields.insert("messageBody".to_owned(), json!(self.body));
+            fields.insert(
+                "changedFilesIfAvailable".to_owned(),
+                json!(self.changed_files),
+            );
+            fields.insert(
+                "author".to_owned(),
+                json!({ "name": self.name, "user": user }),
+            );
+            fields.insert(
+                "associatedPullRequests".to_owned(),
+                json!({ "nodes": pulls }),
+            );
+        }
+        json!({ "data": { "repository": { "object": object } } }).to_string()
+    }
+}
+
+pub fn no_commit() -> String {
+    json!({ "data": { "repository": { "object": null } } }).to_string()
+}
+
+pub fn commit_files(paths: &[&str]) -> String {
+    let files: Vec<Value> = paths
+        .iter()
+        .map(|path| json!({ "filename": path }))
+        .collect();
+    json!({ "files": files }).to_string()
+}

@@ -10,7 +10,8 @@ pub fn verdict(reference: &str, token: &str, by: Option<&str>) -> Result<String,
         format!("{token} is not a verdict; use PASS, PASS+NOTES, FAIL, cannot-run or not-run")
     })?;
     let config = config()?;
-    let forge = Forge::of(&config);
+    let forge = Forge::of(&config)?;
+    let reference = &crate::forge::resolved(reference)?;
     let local = Local::new(Path::new("."));
     let bench = Bench {
         changes: forge.changes(),
@@ -25,7 +26,8 @@ pub fn verdict(reference: &str, token: &str, by: Option<&str>) -> Result<String,
 
 pub fn submit(reference: &str, by: &str) -> Result<String, String> {
     let config = config()?;
-    let forge = Forge::of(&config);
+    let forge = Forge::of(&config)?;
+    let reference = &crate::forge::resolved(reference)?;
     let head = submit_change(forge.changes(), forge.records(), reference, by, &config)
         .map_err(|error| error.to_string())?;
     Ok(format!("recorded {by} as the author at {head}\n"))

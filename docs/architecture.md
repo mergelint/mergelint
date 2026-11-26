@@ -22,6 +22,7 @@ Everything that touches the outside happens in `collect`. `judge` is pure.
 | `crates/mergelint-cli` | the `mergelint` binary | anything | no |
 | `plugins/<name>` | rules and presets | model, engine | yes |
 | `adapters/<name>` | one implementation of a port | model, ports; any outside library | no |
+| `crates/mergelint-fakes` | stand-ins for tests: an HTTP service, an executable, GitHub's replies | `serde_json`; only tests may depend on it | no |
 | `xtask` | repository checks | no workspace crate | no |
 
 Pure means the crate names no `std::fs`, `std::process`, `std::net`, `std::env`,
@@ -120,7 +121,7 @@ An adapter implements one port for one outside system.
 | Path | Port | Reaches |
 | --- | --- | --- |
 | `adapters/command` | `ChangeSource`, `MergedSource`, `RecordWriter` | whatever forge an executable named in `mergelint.toml` speaks for, over JSON; see [forge-command.md](forge-command.md) |
-| `adapters/github` | `ChangeSource`, `MergedSource`, `RecordWriter` | a pull request, its comments and CI results, the pull requests merged last, and writing a comment: through GitHub's API with a token, or through the GitHub CLI |
+| `adapters/github` | `ChangeSource`, `MergedSource`, `RecordWriter` | a pull request or a commit with its comments, files and CI results, the pull requests merged last, and writing a comment. One set of queries, sent either with a token over HTTP or through `gh api` |
 | `adapters/local` | `Checkout`, `Runner`, `PassCache` | this machine: the commit checked out, whether it is clean and the tree of its files, through git; a command, through `sh`; passes remembered under `.git/mergelint/` |
 | `adapters/jev` | `Oracle` | TypeSafe's Jev over HTTP: one question as one Noul, the probability of yes back |
 

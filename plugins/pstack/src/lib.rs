@@ -61,7 +61,7 @@ fn author_not_verifier(change: &Change, _: &Options) -> Vec<Found> {
     let at_head = |record: &&mergelint_model::Record| {
         matches!(record.kind, RecordKind::Verdict(_)) && record.sha == change.head
     };
-    let action = "someone who did not write the change verifies the head, then records it with `mergelint verdict <pull request> <verdict> --by <name>`";
+    let action = "someone who did not write the change verifies the head, then records it with `mergelint verdict <change> <verdict> --by <name>`";
     let mut found = Vec::new();
     if change
         .records

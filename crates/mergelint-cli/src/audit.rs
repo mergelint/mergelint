@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 pub fn run(limit: usize) -> Result<String, String> {
     let config = config()?;
     let registry = plugins::registry().map_err(|error| error.to_string())?;
-    let forge = Forge::of(&config);
+    let forge = Forge::of(&config)?;
     let jev = oracle::of(&config)?;
     let audited = audit(
         forge.history(),

@@ -19,8 +19,10 @@ the command wrote to standard error is shown to the user as the reason.
 
 ## `change <reference>`
 
-Print the change the reference names. The reference is whatever the user typed;
-its meaning is the command's to decide.
+Print the change the reference names. The reference is whatever the user typed:
+a number, a URL, a branch, a full commit hash. Its meaning is the command's to
+decide. mergelint turns `HEAD` into the hash of the commit checked out before
+it asks.
 
 ```json
 {

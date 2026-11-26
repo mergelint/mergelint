@@ -328,6 +328,7 @@ dependencies = [
 name = "mergelint-adapter-github"
 version = "0.0.0"
 dependencies = [
+ "mergelint-fakes",
  "mergelint-model",
  "mergelint-ports",
  "serde_json",
@@ -362,11 +363,13 @@ dependencies = [
  "mergelint-adapter-local",
  "mergelint-config",
  "mergelint-engine",
+ "mergelint-fakes",
  "mergelint-model",
  "mergelint-plugin-mergelint",
  "mergelint-plugin-pstack",
  "mergelint-ports",
  "mergelint-runtime",
+ "serde_json",
 ]
 
 [[package]]
@@ -383,6 +386,13 @@ name = "mergelint-engine"
 version = "0.0.0"
 dependencies = [
  "mergelint-model",
+]
+
+[[package]]
+name = "mergelint-fakes"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

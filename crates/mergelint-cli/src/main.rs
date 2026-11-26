@@ -12,24 +12,27 @@ use std::process::ExitCode;
 
 const USAGE: &str = "Usage: mergelint <command>
 
+A <change> is a pull request (its number, URL or branch) or a commit (its full
+hash or URL, or HEAD for the commit checked out here).
+
 Commands:
-  audit [--limit <n>]       Judge the last merged pull requests by today's rules
-  can-merge <pull request>  Judge a pull request by the rules in mergelint.toml
+  init [--extends <preset>]... [--check <name>=<command>]...
+                            Write a first mergelint.toml here
   check [--fresh]           Run the checks in mergelint.toml; record nothing.
                             A check that passed on these exact files is not run
                             again unless --fresh is given
-  check <pull request> [--by <name>]
-                            Run them on the pull request's head and record the result;
-                            --by also records who the author is; --fresh as above
-  submit <pull request> --by <name>
-                            Record who the author of the pull request is
-  verdict <pull request> <verdict> [--by <name>]
-                            Record a verdict at the pull request's head:
+  check <change> [--by <name>] [--fresh]
+                            Run them on the change's head and record the result;
+                            --by also records who the author is
+  submit <change> --by <name>
+                            Record who the author of the change is
+  verdict <change> <verdict> [--by <name>]
+                            Record a verdict at the change's head:
                             PASS, PASS+NOTES, FAIL, cannot-run or not-run
-  init [--extends <preset>]... [--check <name>=<command>]...
-                            Write a first mergelint.toml here
-  next <pull request> [--as author|verifier]
-                            The one next thing to do for the pull request
+  can-merge <change>        Judge a change by the rules in mergelint.toml
+  next <change> [--as author|verifier]
+                            The one next thing to do for the change
+  audit [--limit <n>]       Judge the last merged pull requests by today's rules
   rules                     List the rules and presets the installed plugins define
   --version                 Print the version
 ";

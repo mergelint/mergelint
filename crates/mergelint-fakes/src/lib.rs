@@ -1,0 +1,93 @@
+pub mod github;
+
+use std::fs;
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::thread::{self, JoinHandle};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Heard {
+    pub head: String,
+    pub body: String,
+}
+
+fn answer(mut stream: TcpStream, status: &str, reply: &str) -> io::Result<Heard> {
+    let mut reader = BufReader::new(stream.try_clone()?);
+    let mut head = String::new();
+    let mut length = 0;
+    loop {
+        let mut line = String::new();
+        reader.read_line(&mut line)?;
+        if line == "\r\n" || line.is_empty() {
+            break;
+        }
+        let line = line.to_ascii_lowercase();
+        if let Some(value) = line.strip_prefix("content-length:") {
+            length = value.trim().parse().unwrap_or(0);
+        }
+        head.push_str(&line);
+    }
+    let mut sent = vec![0; length];
+    reader.read_exact(&mut sent)?;
+    let answer = format!(
+        "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}",
+        reply.len()
+    );
+    stream.write_all(answer.as_bytes())?;
+    Ok(Heard {
+        head,
+        body: String::from_utf8_lossy(&sent).into_owned(),
+    })
+}
+
+pub fn http(replies: Vec<(&'static str, String)>) -> io::Result<(String, JoinHandle<Vec<Heard>>)> {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let url = format!("http://{}", listener.local_addr()?);
+    let heard = thread::spawn(move || {
+        let mut heard = Vec::new();
+        for (status, reply) in replies {
+            let Ok((stream, _)) = listener.accept() else {
+                break;
+            };
+            match answer(stream, status, &reply) {
+                Ok(one) => heard.push(one),
+                Err(_) => break,
+            }
+        }
+        heard
+    });
+    Ok((url, heard))
+}
+
+pub fn fresh_folder(root: &str, name: &str) -> io::Result<PathBuf> {
+    let folder = Path::new(root).join(name);
+    if folder.exists() {
+        fs::remove_dir_all(&folder)?;
+    }
+    fs::create_dir_all(&folder)?;
+    Ok(folder)
+}
+
+#[cfg(unix)]
+pub fn script(folder: &Path, name: &str, body: &str) -> io::Result<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::create_dir_all(folder)?;
+    let program = folder.join(name);
+    fs::write(&program, format!("#!/bin/sh\n{body}\n"))?;
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755))?;
+    Ok(program)
+}
+
+#[cfg(unix)]
+pub fn github_cli(tools: &Path, replies: &Path) -> io::Result<PathBuf> {
+    fs::create_dir_all(replies)?;
+    let at = replies.display();
+    script(
+        tools,
+        "gh",
+        &format!(
+            "input=$(/bin/cat)\nprintf '%s\\n' \"$@\" >> '{at}/asked'\ncase \"$*\" in\n  *'--method POST'*) printf '%s' \"$input\" > '{at}/posted'; printf '%s\\n' \"$@\" > '{at}/posted-to'; echo '{{\"id\":1}}' ;;\n  'api graphql'*) /bin/cat '{at}/graphql.json' ;;\n  *) /bin/cat '{at}/rest.json' ;;\nesac"
+        ),
+    )
+}
