@@ -2,6 +2,7 @@ mod audit;
 mod can_merge;
 mod check;
 mod forge;
+mod init;
 mod oracle;
 mod plugins;
 mod record;
@@ -22,6 +23,8 @@ Commands:
   verdict <pull request> <verdict> [--by <name>]
                             Record a verdict at the pull request's head:
                             PASS, PASS+NOTES, FAIL, cannot-run or not-run
+  init [--extends <preset>]... [--check <name>=<command>]...
+                            Write a first mergelint.toml here
   next <pull request> [--as author|verifier]
                             The one next thing to do for the pull request
   rules                     List the rules and presets the installed plugins define
@@ -51,6 +54,10 @@ fn main() -> ExitCode {
                 Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
             }
         }
+        ["init", rest @ ..] => match init::asked(rest) {
+            Some((extends, checks)) => told(init::run(&extends, &checks)),
+            None => fail(USAGE, USAGE_ERROR),
+        },
         ["audit"] => told(audit::run(30)),
         ["audit", "--limit", limit] => match limit.parse::<usize>() {
             Ok(limit) if (1..=200).contains(&limit) => told(audit::run(limit)),

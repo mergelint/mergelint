@@ -8,12 +8,12 @@
 | `mergelint check <pull request>` | runs them on the pull request's head and records the result | built |
 | `mergelint submit <pull request> --by <name>` | records who the author of the pull request is | built |
 | `mergelint verdict <pull request> <verdict> [--by <name>]` | records a verdict at the pull request's head | built |
+| `mergelint init [--extends <preset>]... [--check <name>=<command>]...` | writes a first `mergelint.toml` | built |
 | `mergelint next <pull request> [--as author\|verifier]` | the one next thing to do for the pull request | built |
 | `mergelint rules` | lists the rules and presets the installed plugins define | built |
 | `mergelint --version` | prints the version | built |
 | `mergelint stats` | which changes failed verification more than once, and how long each step took | planned |
 | `mergelint why <change>` | explains each finding | planned |
-| `mergelint init` | writes a first `mergelint.toml` | planned |
 | `mergelint doctor` | checks the setup | planned |
 | `mergelint status` | where every open change stands | planned |
 | `mergelint answer` | records a verifier's answer to a question a rule asks | planned |
@@ -180,6 +180,24 @@ or `checks failed at <sha>: <names>; recorded`.
 The record is written as the account the token or the GitHub CLI belongs to.
 Nothing proves that a `checks` record was written by this command rather than
 by hand; `mergelint/ci-passes` is the evidence that does not depend on that.
+
+## `mergelint init [--extends <preset>]... [--check <name>=<command>]...`
+
+Writes `mergelint.toml` in the current directory and never replaces one that
+is there.
+
+```sh
+mergelint init --check test="cargo test" --check lint="cargo clippy -- -D warnings"
+```
+
+- `--extends` names a preset, `mergelint/recommended` when left out. A preset
+  no plugin defines is refused.
+- `--check` adds a check. Without any, the file gets one check that fails and
+  says to replace it: a starter file must not let a change pass before the
+  repository has said how it is checked.
+
+mergelint does not guess the commands. Whoever runs `init` knows how the
+repository is tested; mergelint does not.
 
 ## `mergelint next <pull request> [--as author|verifier]`
 

@@ -261,6 +261,19 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
     })
 }
 
+pub const PLACEHOLDER: &str =
+    "echo 'replace this with the command that runs your tests' >&2; exit 1";
+
+pub fn starter(extends: &[String], checks: &[(String, String)]) -> String {
+    let quoted = |text: &str| toml::Value::String(text.to_owned()).to_string();
+    let presets: Vec<String> = extends.iter().map(|preset| quoted(preset)).collect();
+    let mut text = format!("extends = [{}]\n", presets.join(", "));
+    for (name, run) in checks {
+        text.push_str(&format!("\n[checks.{name}]\nrun = {}\n", quoted(run)));
+    }
+    text
+}
+
 fn severity(level: &str) -> Option<Severity> {
     match level {
         "off" => Some(Severity::Off),
@@ -480,6 +493,36 @@ mod tests {
         let config = parse("[records]\nwriters = [\"our-bot\"]\n").unwrap();
         assert_eq!(config.writers, ["our-bot"]);
         assert_eq!(config.prefix, "mergelint");
+    }
+
+    #[test]
+    fn a_starter_file_reads_back_as_what_it_was_made_from() {
+        let extends = [
+            "mergelint/recommended".to_owned(),
+            "pstack/recommended".to_owned(),
+        ];
+        let checks = [
+            ("test".to_owned(), "cargo test --workspace".to_owned()),
+            (
+                "quotes".to_owned(),
+                "sh -c \"echo 'it''s \\\"quoted\\\"'\"".to_owned(),
+            ),
+            ("placeholder".to_owned(), PLACEHOLDER.to_owned()),
+        ];
+        let text = starter(&extends, &checks);
+        assert!(text.starts_with(
+            "extends = [\"mergelint/recommended\", \"pstack/recommended\"]\n\n[checks.test]\nrun = \"cargo test --workspace\"\n"
+        ));
+        let config = parse(&text).unwrap();
+        assert_eq!(config.extends, extends);
+        let read: Vec<(String, String)> = config
+            .checks
+            .into_iter()
+            .map(|check| (check.name, check.run))
+            .collect();
+        let mut expected = checks.to_vec();
+        expected.sort();
+        assert_eq!(read, expected);
     }
 
     #[test]

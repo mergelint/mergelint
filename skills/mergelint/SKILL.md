@@ -20,15 +20,15 @@ repository has a `mergelint.toml`. Ask mergelint and repeat what it says.
    `cargo install --git https://github.com/mergelint/mergelint mergelint-cli`,
    or tell the user if that is not possible.
 2. There must be a `mergelint.toml` at the root. If there is none, stop and ask
-   the user: which rules a repository follows is theirs to decide. A reasonable
-   start to propose:
+   the user: which rules a repository follows is theirs to decide. Propose the
+   commands this repository is tested with, and once they agree:
 
-   ```toml
-   extends = ["mergelint/recommended"]
-
-   [checks.test]
-   run = "<the command that runs the tests>"
+   ```sh
+   mergelint init --check test="<the command that runs the tests>"
    ```
+
+   Add `--check <name>="<command>"` for each further check (lint, types), and
+   `--extends pstack/recommended` if the team follows pstack.
 
 3. Commands that read or write a pull request need a way to reach GitHub:
    `GITHUB_TOKEN` or `GH_TOKEN` in the environment, or the GitHub CLI `gh`
@@ -143,6 +143,7 @@ the merge. It does not mean you may skip a step the user asked for.
 | `mergelint can-merge <pull request>` | judges the pull request by the rules |
 | `mergelint next <pull request> --as <author\|verifier>` | the one next thing to do, for you |
 | `mergelint audit` | judges the last merged pull requests by today's rules; changes nothing |
+| `mergelint init --check <name>=<command>` | writes a first `mergelint.toml` |
 | `mergelint rules` | lists the rules and presets that exist |
 
 `<pull request>` is a number, a URL or a branch name.
