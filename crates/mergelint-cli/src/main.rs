@@ -1,6 +1,7 @@
 mod can_merge;
 mod check;
 mod plugins;
+mod record;
 
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -12,6 +13,11 @@ Commands:
   check                     Run the checks in mergelint.toml; record nothing
   check <pull request>      Run them on the pull request's head and record the result
                             --fresh runs checks that already passed on these files
+  submit <pull request> --by <name>
+                            Record who the author of the pull request is
+  verdict <pull request> <verdict> [--by <name>]
+                            Record a verdict at the pull request's head:
+                            PASS, PASS+NOTES, FAIL, cannot-run or not-run
   rules                     List the rules and presets the installed plugins define
   --version                 Print the version
 ";
@@ -39,6 +45,18 @@ fn main() -> ExitCode {
                 Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
             }
         }
+        ["verdict", rest @ ..] => match named(rest) {
+            Some((by, [reference, token])) if !reference.starts_with('-') => {
+                told(record::verdict(reference, token, by))
+            }
+            _ => fail(USAGE, USAGE_ERROR),
+        },
+        ["submit", rest @ ..] => match named(rest) {
+            Some((Some(by), [reference])) if !reference.starts_with('-') => {
+                told(record::submit(reference, by))
+            }
+            _ => fail(USAGE, USAGE_ERROR),
+        },
         ["check", rest @ ..] => {
             let fresh = rest.contains(&"--fresh");
             let others: Vec<&str> = rest
@@ -78,6 +96,21 @@ fn rules() -> Result<String, String> {
         text.push_str(&format!("preset {preset}\n"));
     }
     Ok(text)
+}
+
+fn named<'a>(words: &'a [&'a str]) -> Option<(Option<&'a str>, &'a [&'a str])> {
+    match words {
+        [rest @ .., "--by", name] => Some((Some(name), rest)),
+        rest if rest.contains(&"--by") => None,
+        rest => Some((None, rest)),
+    }
+}
+
+fn told(outcome: Result<String, String>) -> ExitCode {
+    match outcome {
+        Ok(text) => say(&text),
+        Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
+    }
 }
 
 fn answer(text: &str, yes: bool) -> ExitCode {

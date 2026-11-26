@@ -1,9 +1,9 @@
 use mergelint_config::parse;
-use mergelint_model::{Actor, Change, Sha};
+use mergelint_model::{Actor, Change, Sha, Verdict};
 use mergelint_ports::{
     ChangeSource, Checkout, LocalError, PassCache, Ran, RecordWriter, Runner, SourceError,
 };
-use mergelint_runtime::{Bench, CheckError, Machine, check, rehearse};
+use mergelint_runtime::{Bench, CheckError, Machine, check, rehearse, submit, verdict};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
@@ -294,4 +294,80 @@ fn outside_a_checkout_every_check_runs_every_time() {
             .is_empty()
     );
     assert_eq!(desk.ran.borrow().len(), 4);
+}
+
+#[test]
+fn a_verdict_is_recorded_at_the_head_by_the_name_given() {
+    let (forge, desk) = (forge("b"), desk("b", true));
+    let config = parse("").unwrap();
+    let at = verdict(
+        bench(&forge, &desk),
+        "7",
+        Verdict::PassWithNotes,
+        Some("verifier"),
+        &config,
+    );
+    assert_eq!(at.unwrap(), sha("b"));
+    verdict(bench(&forge, &desk), "7", Verdict::Fail, None, &config).unwrap();
+    let head = "b".repeat(40);
+    assert_eq!(
+        *forge.written.borrow(),
+        [
+            format!("7: mergelint-verdict sha={head} verdict=PASS+NOTES by=verifier"),
+            format!("7: mergelint-verdict sha={head} verdict=FAIL"),
+        ]
+    );
+    assert!(desk.ran.borrow().is_empty());
+}
+
+#[test]
+fn a_verdict_is_refused_away_from_the_head_or_over_uncommitted_changes() {
+    let config = parse("").unwrap();
+    let (moved, behind) = (forge("b"), desk("a", true));
+    assert!(matches!(
+        verdict(bench(&moved, &behind), "7", Verdict::Pass, None, &config).unwrap_err(),
+        CheckError::NotAtHead { .. }
+    ));
+    let (forge, dirty) = (forge("b"), desk("b", false));
+    assert_eq!(
+        verdict(bench(&forge, &dirty), "7", Verdict::Pass, None, &config).unwrap_err(),
+        CheckError::Dirty(sha("b"))
+    );
+    assert!(moved.written.borrow().is_empty() && forge.written.borrow().is_empty());
+}
+
+#[test]
+fn a_name_that_could_break_a_record_is_refused_before_anything_is_read() {
+    let (forge, desk) = (forge("b"), desk("b", true));
+    let config = parse("").unwrap();
+    assert_eq!(
+        verdict(
+            bench(&forge, &desk),
+            "7",
+            Verdict::Pass,
+            Some("a b"),
+            &config
+        )
+        .unwrap_err(),
+        CheckError::InvalidName("a b".to_owned())
+    );
+    assert_eq!(
+        submit(&forge, &forge, "7", "x verdict=PASS", &config).unwrap_err(),
+        CheckError::InvalidName("x verdict=PASS".to_owned())
+    );
+    assert!(forge.written.borrow().is_empty());
+}
+
+#[test]
+fn a_submit_names_the_author_at_the_pull_requests_head() {
+    let forge = forge("b");
+    let at = submit(&forge, &forge, "7", "worker", &parse("").unwrap()).unwrap();
+    assert_eq!(at, sha("b"));
+    assert_eq!(
+        *forge.written.borrow(),
+        [format!(
+            "7: mergelint-submit sha={} by=worker",
+            "b".repeat(40)
+        )]
+    );
 }

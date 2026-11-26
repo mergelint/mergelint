@@ -187,6 +187,13 @@ pub enum Actor {
     Agent(String),
 }
 
+pub fn is_agent_name(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+}
+
 impl fmt::Display for Actor {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -583,6 +590,16 @@ mod tests {
             ),
             format!("mergelint-checks sha={sha} result=pass")
         );
+    }
+
+    #[test]
+    fn an_agents_name_is_letters_digits_hyphens_underscores_and_dots() {
+        for name in ["verifier", "codex-2", "claude_opus.1", "A"] {
+            assert!(is_agent_name(name), "{name}");
+        }
+        for name in ["", "two words", "a=b", "who?", "名前"] {
+            assert!(!is_agent_name(name), "{name}");
+        }
     }
 
     #[test]

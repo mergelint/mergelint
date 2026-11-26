@@ -5,6 +5,8 @@
 | `mergelint can-merge <pull request>` | judges one pull request by the rules in `mergelint.toml` | built |
 | `mergelint check` | runs the checks in `mergelint.toml` on this checkout as it is; records nothing | built |
 | `mergelint check <pull request>` | runs them on the pull request's head and records the result | built |
+| `mergelint submit <pull request> --by <name>` | records who the author of the pull request is | built |
+| `mergelint verdict <pull request> <verdict> [--by <name>]` | records a verdict at the pull request's head | built |
 | `mergelint rules` | lists the rules and presets the installed plugins define | built |
 | `mergelint --version` | prints the version | built |
 | `mergelint audit` | lints changes already merged | planned |
@@ -14,7 +16,6 @@
 | `mergelint doctor` | checks the setup | planned |
 | `mergelint next` | the one next action, for the role that asks; "wait" is an answer | planned |
 | `mergelint status` | where every open change stands | planned |
-| `mergelint start` / `submit` / `verdict` | the steps of one change, recorded | planned |
 | `mergelint answer` | records a verifier's answer to a question a rule asks | planned |
 | `mergelint approve` / `reject` | a person's decision, through a path only a person has | planned |
 | `mergelint land` | merges a change that may merge, and writes its receipt | planned |
@@ -116,6 +117,27 @@ or `checks failed at <sha>: <names>; recorded`.
 The record is written through the GitHub CLI, as the account signed in to it.
 Nothing proves that a `checks` record was written by this command rather than
 by hand; `mergelint/ci-passes` is the evidence that does not depend on that.
+
+## `mergelint submit <pull request> --by <name>`
+
+Writes `mergelint-submit sha=<head> by=<name>`: the author of the pull request
+is the agent of that name, not the account that opened it. Agents that share
+one account need it, or every verdict from that account is the author's own.
+
+## `mergelint verdict <pull request> <verdict> [--by <name>]`
+
+Run at the root of a checkout of the pull request's head. The verdict is
+`PASS`, `PASS+NOTES`, `FAIL`, `cannot-run` or `not-run`. Refuses, like
+`check <pull request>`, when the checkout has uncommitted changes or is not at
+the head: a verdict is about the commit it names.
+
+Writes `mergelint-verdict sha=<head> verdict=<verdict>`, with `by=<name>` when
+given, as a comment on the pull request, and prints
+`recorded <verdict> at <sha>`. A name is letters, digits, hyphens, underscores
+and dots.
+
+The command records what it is told. Whether the verdict counts is for the
+rules: `pstack/author-not-verifier` does not accept the author's own.
 
 ## `mergelint rules`
 

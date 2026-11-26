@@ -147,7 +147,7 @@ fn a_checkout_with_uncommitted_changes_is_refused_and_nothing_is_recorded() {
     assert_eq!(
         text(output.stderr),
         format!(
-            "mergelint: this checkout has changes that are not in {}; commit or stash them, so the checks run on the commit the record names\n",
+            "mergelint: this checkout has changes that are not in {}; commit or stash them, because a record names a commit and must be about exactly its files\n",
             checkout.head
         )
     );
@@ -213,4 +213,51 @@ fn a_check_that_passed_on_these_files_is_not_run_again_until_they_change() {
     fs::write(checkout.folder.join("scratch.txt"), "wip\n").unwrap();
     checkout.run(&["check"]);
     assert_eq!(runs(&checkout), 3);
+}
+
+#[test]
+fn a_verdict_is_written_to_the_pull_request_at_the_head() {
+    let checkout = checkout("verdict-writes", "extends = []\n");
+    let output = checkout.run(&["verdict", "7", "PASS+NOTES", "--by", "verifier"]);
+    assert_eq!(
+        text(output.stdout),
+        format!("recorded PASS+NOTES at {} by verifier\n", checkout.head)
+    );
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        checkout.commented().unwrap(),
+        format!(
+            "pr\ncomment\n--body\nmergelint-verdict sha={} verdict=PASS+NOTES by=verifier\n--\n7\n",
+            checkout.head
+        )
+    );
+}
+
+#[test]
+fn a_word_that_is_not_a_verdict_is_refused_and_nothing_is_written() {
+    let checkout = checkout("verdict-refuses", "extends = []\n");
+    let output = checkout.run(&["verdict", "7", "pass"]);
+    assert_eq!(
+        text(output.stderr),
+        "mergelint: pass is not a verdict; use PASS, PASS+NOTES, FAIL, cannot-run or not-run\n"
+    );
+    assert_eq!(output.status.code(), Some(3));
+    assert_eq!(checkout.commented(), None);
+}
+
+#[test]
+fn a_submit_names_the_author_on_the_pull_request() {
+    let checkout = checkout("submit-writes", "extends = []\n");
+    let output = checkout.run(&["submit", "7", "--by", "worker"]);
+    assert_eq!(
+        text(output.stdout),
+        format!("recorded worker as the author at {}\n", checkout.head)
+    );
+    assert_eq!(
+        checkout.commented().unwrap(),
+        format!(
+            "pr\ncomment\n--body\nmergelint-submit sha={} by=worker\n--\n7\n",
+            checkout.head
+        )
+    );
 }

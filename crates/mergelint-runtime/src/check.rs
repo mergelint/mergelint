@@ -1,5 +1,5 @@
 use mergelint_config::Config;
-use mergelint_model::{Record, RecordKind, Sha};
+use mergelint_model::{Record, RecordKind, Sha, Verdict, is_agent_name};
 use mergelint_ports::{
     ChangeSource, Checkout, LocalError, PassCache, RecordWriter, Runner, SourceError,
 };
@@ -44,6 +44,7 @@ pub enum CheckError {
     NoChecks,
     Dirty(Sha),
     NotAtHead { head: Sha, checkout: Sha },
+    InvalidName(String),
     Source(SourceError),
     Local(LocalError),
 }
@@ -56,11 +57,15 @@ impl fmt::Display for CheckError {
             ),
             Self::Dirty(checkout) => write!(
                 formatter,
-                "this checkout has changes that are not in {checkout}; commit or stash them, so the checks run on the commit the record names"
+                "this checkout has changes that are not in {checkout}; commit or stash them, because a record names a commit and must be about exactly its files"
             ),
             Self::NotAtHead { head, checkout } => write!(
                 formatter,
                 "the pull request's head is {head} and this checkout is at {checkout}; push, or check out the head"
+            ),
+            Self::InvalidName(name) => write!(
+                formatter,
+                "--by takes a name of letters, digits, hyphens, underscores and dots, not \"{name}\""
             ),
             Self::Source(error) => error.fmt(formatter),
             Self::Local(error) => error.fmt(formatter),
@@ -109,20 +114,7 @@ pub fn check(
     if config.checks.is_empty() {
         return Err(CheckError::NoChecks);
     }
-    let checkout = bench.machine.checkout.head().map_err(CheckError::Local)?;
-    if !bench.machine.checkout.clean().map_err(CheckError::Local)? {
-        return Err(CheckError::Dirty(checkout));
-    }
-    let change = bench
-        .changes
-        .change(reference)
-        .map_err(CheckError::Source)?;
-    if change.head != checkout {
-        return Err(CheckError::NotAtHead {
-            head: change.head,
-            checkout,
-        });
-    }
+    let checkout = at_head(bench, reference)?;
     let tried = rehearse(bench.machine, config, fresh)?;
     let kind = RecordKind::Checks {
         passed: tried.failed.is_empty(),
@@ -144,4 +136,62 @@ pub fn check(
         head: checkout,
         tried,
     })
+}
+
+fn at_head(bench: Bench<'_>, reference: &str) -> Result<Sha, CheckError> {
+    let checkout = bench.machine.checkout.head().map_err(CheckError::Local)?;
+    if !bench.machine.checkout.clean().map_err(CheckError::Local)? {
+        return Err(CheckError::Dirty(checkout));
+    }
+    let change = bench
+        .changes
+        .change(reference)
+        .map_err(CheckError::Source)?;
+    if change.head != checkout {
+        return Err(CheckError::NotAtHead {
+            head: change.head,
+            checkout,
+        });
+    }
+    Ok(checkout)
+}
+
+fn named(by: Option<&str>) -> Result<Option<&str>, CheckError> {
+    match by {
+        Some(name) if !is_agent_name(name) => Err(CheckError::InvalidName(name.to_owned())),
+        by => Ok(by),
+    }
+}
+
+pub fn verdict(
+    bench: Bench<'_>,
+    reference: &str,
+    verdict: Verdict,
+    by: Option<&str>,
+    config: &Config,
+) -> Result<Sha, CheckError> {
+    let by = named(by)?;
+    let checkout = at_head(bench, reference)?;
+    let line = Record::compose(&config.prefix, &RecordKind::Verdict(verdict), &checkout, by);
+    bench
+        .records
+        .write(reference, &line)
+        .map_err(CheckError::Source)?;
+    Ok(checkout)
+}
+
+pub fn submit(
+    changes: &dyn ChangeSource,
+    records: &dyn RecordWriter,
+    reference: &str,
+    by: &str,
+    config: &Config,
+) -> Result<Sha, CheckError> {
+    let by = named(Some(by))?;
+    let head = changes.change(reference).map_err(CheckError::Source)?.head;
+    let line = Record::compose(&config.prefix, &RecordKind::Submitted, &head, by);
+    records
+        .write(reference, &line)
+        .map_err(CheckError::Source)?;
+    Ok(head)
 }

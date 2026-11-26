@@ -7,13 +7,13 @@ use std::path::Path;
 
 const FILE: &str = "mergelint.toml";
 
-fn config() -> Result<Config, String> {
+pub fn config() -> Result<Config, String> {
     let text = fs::read_to_string(FILE)
         .map_err(|error| format!("{FILE} could not be read in this directory: {error}"))?;
     mergelint_config::parse(&text).map_err(|error| format!("{FILE}: {error}"))
 }
 
-fn machine(local: &Local) -> Machine<'_> {
+pub fn machine(local: &Local) -> Machine<'_> {
     Machine {
         checkout: local,
         runner: local,
