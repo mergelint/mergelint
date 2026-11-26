@@ -1,0 +1,97 @@
+use mergelint_config::parse;
+use mergelint_engine::{Judgment, Plugin, Registry, RuleDefinition};
+use mergelint_model::{Actor, Change, Found, Options, Sha};
+use mergelint_ports::{Merged, MergedSource, SourceError};
+use mergelint_runtime::{JudgeError, audit};
+use std::cell::Cell;
+
+fn change(body: &str) -> Change {
+    Change {
+        head: Sha::parse(&"b".repeat(40)).unwrap(),
+        author: Actor::Agent("worker".to_owned()),
+        title: String::new(),
+        body: body.to_owned(),
+        paths: Vec::new(),
+        ci: Vec::new(),
+        records: Vec::new(),
+        rejected: Vec::new(),
+    }
+}
+
+#[derive(Debug)]
+struct History {
+    asked: Cell<usize>,
+}
+
+impl MergedSource for History {
+    fn merged(&self, limit: usize) -> Result<Vec<Merged>, SourceError> {
+        self.asked.set(limit);
+        let merged = |reference: &str, change| Merged {
+            reference: reference.to_owned(),
+            title: format!("title of {reference}"),
+            change,
+        };
+        Ok(vec![
+            merged("#3", Ok(change("explained"))),
+            merged("#2", Ok(change(""))),
+            merged("#1", Err(SourceError("too large".to_owned()))),
+        ])
+    }
+}
+
+fn described(change: &Change, _: &Options) -> Vec<Found> {
+    if change.body.is_empty() {
+        vec![Found::author("no description".to_owned(), "write one")]
+    } else {
+        Vec::new()
+    }
+}
+
+fn registry() -> Registry {
+    Registry::with([Plugin {
+        name: "sample",
+        rules: vec![RuleDefinition {
+            name: "described",
+            summary: "The change is described.",
+            options: &[],
+            judgment: Judgment::Facts(described),
+        }],
+        presets: Vec::new(),
+    }])
+    .unwrap()
+}
+
+#[test]
+fn each_merged_change_is_judged_by_the_rules_in_force_and_one_that_cannot_be_read_is_kept() {
+    let history = History {
+        asked: Cell::new(0),
+    };
+    let config = parse("[rules]\n\"sample/described\" = \"error\"\n").unwrap();
+    let audited = audit(&history, 3, &registry(), &config).unwrap();
+    assert_eq!(history.asked.get(), 3);
+    let outcomes: Vec<(&str, Option<bool>)> = audited
+        .iter()
+        .map(|one| {
+            let blocked = one.outcome.as_ref().ok().map(|report| report.blocked());
+            (one.reference.as_str(), blocked)
+        })
+        .collect();
+    assert_eq!(
+        outcomes,
+        [("#3", Some(false)), ("#2", Some(true)), ("#1", None)]
+    );
+    assert_eq!(audited[1].title, "title of #2");
+}
+
+#[test]
+fn a_file_naming_an_unknown_rule_is_refused_before_anything_is_listed() {
+    let history = History {
+        asked: Cell::new(0),
+    };
+    let config = parse("[rules]\n\"sample/missing\" = \"error\"\n").unwrap();
+    assert!(matches!(
+        audit(&history, 3, &registry(), &config).unwrap_err(),
+        JudgeError::Rules(_)
+    ));
+    assert_eq!(history.asked.get(), 0);
+}

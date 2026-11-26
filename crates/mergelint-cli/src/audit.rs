@@ -1,0 +1,56 @@
+use crate::check::config;
+use crate::plugins;
+use mergelint_adapter_github::Github;
+use mergelint_model::Severity;
+use mergelint_runtime::{Audited, audit};
+use std::collections::BTreeMap;
+
+pub fn run(limit: usize) -> Result<String, String> {
+    let config = config()?;
+    let registry = plugins::registry().map_err(|error| error.to_string())?;
+    let github = Github::new("gh", &config.prefix, &config.writers);
+    let audited = audit(&github, limit, &registry, &config).map_err(|error| error.to_string())?;
+    Ok(render(&audited))
+}
+
+pub fn render(audited: &[Audited]) -> String {
+    let mut text = String::new();
+    let mut stopped = 0;
+    let mut unjudged = 0;
+    let mut by_rule: BTreeMap<String, usize> = BTreeMap::new();
+    for one in audited {
+        let verdict = match &one.outcome {
+            Err(problem) => {
+                unjudged += 1;
+                format!("not judged: {problem}")
+            }
+            Ok(report) if report.blocked() => {
+                stopped += 1;
+                let mut rules: Vec<String> = report
+                    .findings
+                    .iter()
+                    .filter(|finding| finding.severity == Severity::Error)
+                    .map(|finding| finding.rule.to_string())
+                    .collect();
+                rules.dedup();
+                for rule in &rules {
+                    *by_rule.entry(rule.clone()).or_default() += 1;
+                }
+                format!("stopped by {}", rules.join(", "))
+            }
+            Ok(_) => "would pass".to_owned(),
+        };
+        text.push_str(&format!("{}  {verdict}  {}\n", one.reference, one.title));
+    }
+    let passed = audited.len() - stopped - unjudged;
+    text.push_str(&format!(
+        "{} merged pull requests judged by today's rules: {stopped} would be stopped, {passed} would pass, {unjudged} could not be judged\n",
+        audited.len()
+    ));
+    let mut counts: Vec<(String, usize)> = by_rule.into_iter().collect();
+    counts.sort_by(|left, right| right.1.cmp(&left.1).then(left.0.cmp(&right.0)));
+    for (rule, count) in counts {
+        text.push_str(&format!("{count:>4}  {rule}\n"));
+    }
+    text
+}

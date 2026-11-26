@@ -49,6 +49,9 @@ fn an_unknown_command_prints_the_usage_and_exits_2() {
         &["verdict", "--by", "x", "7", "PASS"][..],
         &["submit", "7"][..],
         &["next"][..],
+        &["audit", "--limit", "0"][..],
+        &["audit", "--limit", "many"][..],
+        &["audit", "7"][..],
         &["next", "7", "--as", "reviewer"][..],
         &["check", "7", "8"][..],
     ] {

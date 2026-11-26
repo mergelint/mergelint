@@ -35,8 +35,10 @@ require = { heading = "Migration plan" }
 Early. `mergelint check <pull request>` runs the checks a repository declares
 and records the result on the pull request. `mergelint can-merge <pull request>`
 reads the pull request, its records and its CI results, and judges it by the
-rules in `mergelint.toml`. `mergelint verdict` records a verifier's verdict.
-All of them go through the GitHub CLI. Nothing is published. [docs/commands.md](docs/commands.md) says what is built and what is
+rules in `mergelint.toml`. `mergelint verdict` records a verifier's verdict,
+`mergelint next` says whose move it is, and `mergelint audit` shows what the
+rules would have caught in what is already merged. All of them go through the
+GitHub CLI. Nothing is published. [docs/commands.md](docs/commands.md) says what is built and what is
 planned.
 
 ## For agents

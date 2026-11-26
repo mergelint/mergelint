@@ -16,9 +16,9 @@ Everything that touches the outside happens in `collect`. `judge` is pure.
 | --- | --- | --- | --- |
 | `crates/mergelint-model` | `Change`, `Record`, `Verdict`, `Finding`, `RuleId`, `DeclaredRule`, `Question`, `Likelihood` | nothing | yes |
 | `crates/mergelint-engine` | `Plugin`, `Registry`, `Ruleset`, `evaluate`, `next` | model | yes |
-| `crates/mergelint-ports` | `ChangeSource`, `RecordWriter`, `Checkout`, `Runner`, `PassCache`, `Oracle` | model | yes |
+| `crates/mergelint-ports` | `ChangeSource`, `MergedSource`, `RecordWriter`, `Checkout`, `Runner`, `PassCache`, `Oracle` | model | yes |
 | `crates/mergelint-config` | `mergelint.toml` into `Config` | model; `serde`, `toml` | yes |
-| `crates/mergelint-runtime` | `judge`: resolve the rules, collect, ask, evaluate. `check`: run the checks, record the result | model, engine, ports, config | yes |
+| `crates/mergelint-runtime` | `judge`: resolve the rules, collect, ask, evaluate. `audit`: the same over merged changes. `check`: run the checks, record the result | model, engine, ports, config | yes |
 | `crates/mergelint-cli` | the `mergelint` binary | anything | no |
 | `plugins/<name>` | rules and presets | model, engine | yes |
 | `adapters/<name>` | one implementation of a port | model, ports; any outside library | no |
@@ -118,11 +118,12 @@ An adapter implements one port for one outside system.
 
 | Path | Port | Reaches |
 | --- | --- | --- |
-| `adapters/github` | `ChangeSource`, `RecordWriter` | a pull request, its comments and CI results, and writing a comment, through the GitHub CLI |
+| `adapters/github` | `ChangeSource`, `MergedSource`, `RecordWriter` | a pull request, its comments and CI results, and writing a comment, through the GitHub CLI |
 | `adapters/local` | `Checkout`, `Runner`, `PassCache` | this machine: the commit checked out, whether it is clean and the tree of its files, through git; a command, through `sh`; passes remembered under `.git/mergelint/` |
 | `adapters/jev` | `Oracle` | TypeSafe's Jev over HTTP: one question as one Noul, the probability of yes back |
 
 Ports that exist: `ChangeSource` (a change and its records, by reference),
+`MergedSource` (the changes merged last),
 `RecordWriter` (a record onto a change), `Checkout` (the commit checked out,
 whether it is clean, the tree of its files), `Runner` (a command and whether it
 passed), `PassCache` (which checks passed on which tree) and `Oracle`

@@ -5,9 +5,9 @@ pub use check::{
 };
 
 use mergelint_config::Config;
-use mergelint_engine::{Registry, RegistryError, Report, evaluate};
+use mergelint_engine::{Registry, RegistryError, Report, Ruleset, evaluate};
 use mergelint_model::{Answers, Level, Options};
-use mergelint_ports::{ChangeSource, Oracle, SourceError};
+use mergelint_ports::{ChangeSource, MergedSource, Oracle, SourceError};
 use std::error::Error;
 use std::fmt;
 
@@ -34,12 +34,7 @@ impl fmt::Display for JudgeError {
 
 impl Error for JudgeError {}
 
-pub fn judge(
-    outside: Outside<'_>,
-    reference: &str,
-    registry: &Registry,
-    config: &Config,
-) -> Result<Report, JudgeError> {
+fn ruleset(registry: &Registry, config: &Config) -> Result<Ruleset, JudgeError> {
     let mut registry = registry.clone();
     let mut levels = Vec::new();
     for declared in &config.declared {
@@ -51,9 +46,45 @@ pub fn judge(
         });
     }
     levels.extend(config.levels.iter().cloned());
-    let ruleset = registry
+    registry
         .ruleset(&config.extends, &levels)
-        .map_err(JudgeError::Rules)?;
+        .map_err(JudgeError::Rules)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Audited {
+    pub reference: String,
+    pub title: String,
+    pub outcome: Result<Report, SourceError>,
+}
+
+pub fn audit(
+    history: &dyn MergedSource,
+    limit: usize,
+    registry: &Registry,
+    config: &Config,
+) -> Result<Vec<Audited>, JudgeError> {
+    let ruleset = ruleset(registry, config)?;
+    let merged = history.merged(limit).map_err(JudgeError::Source)?;
+    Ok(merged
+        .into_iter()
+        .map(|merged| Audited {
+            reference: merged.reference,
+            title: merged.title,
+            outcome: merged
+                .change
+                .map(|change| evaluate(&change, &ruleset, &Answers::new())),
+        })
+        .collect())
+}
+
+pub fn judge(
+    outside: Outside<'_>,
+    reference: &str,
+    registry: &Registry,
+    config: &Config,
+) -> Result<Report, JudgeError> {
+    let ruleset = ruleset(registry, config)?;
     let change = outside
         .changes
         .change(reference)

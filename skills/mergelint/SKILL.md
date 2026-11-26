@@ -139,6 +139,7 @@ the merge. It does not mean you may skip a step the user asked for.
 | `mergelint verdict <pull request> <verdict> [--by <name>]` | records a verdict at the head |
 | `mergelint can-merge <pull request>` | judges the pull request by the rules |
 | `mergelint next <pull request> --as <author\|verifier>` | the one next thing to do, for you |
+| `mergelint audit` | judges the last merged pull requests by today's rules; changes nothing |
 | `mergelint rules` | lists the rules and presets that exist |
 
 `<pull request>` is a number, a URL or a branch name.

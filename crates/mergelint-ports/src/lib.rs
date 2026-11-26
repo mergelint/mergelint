@@ -18,6 +18,17 @@ pub trait ChangeSource: fmt::Debug {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Merged {
+    pub reference: String,
+    pub title: String,
+    pub change: Result<Change, SourceError>,
+}
+
+pub trait MergedSource: fmt::Debug {
+    fn merged(&self, limit: usize) -> Result<Vec<Merged>, SourceError>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OracleError(pub String);
 
 impl fmt::Display for OracleError {

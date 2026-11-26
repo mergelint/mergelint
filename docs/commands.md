@@ -2,6 +2,7 @@
 
 | Command | Does | State |
 | --- | --- | --- |
+| `mergelint audit [--limit <n>]` | judges the last merged pull requests by today's rules and counts what stops them | built |
 | `mergelint can-merge <pull request>` | judges one pull request by the rules in `mergelint.toml` | built |
 | `mergelint check` | runs the checks in `mergelint.toml` on this checkout as it is; records nothing | built |
 | `mergelint check <pull request>` | runs them on the pull request's head and records the result | built |
@@ -10,8 +11,7 @@
 | `mergelint next <pull request> [--as author\|verifier]` | the one next thing to do for the pull request | built |
 | `mergelint rules` | lists the rules and presets the installed plugins define | built |
 | `mergelint --version` | prints the version | built |
-| `mergelint audit` | lints changes already merged | planned |
-| `mergelint stats` | which rules stop changes most often, and which changes failed verification more than once | planned |
+| `mergelint stats` | which changes failed verification more than once, and how long each step took | planned |
 | `mergelint why <change>` | explains each finding | planned |
 | `mergelint init` | writes a first `mergelint.toml` | planned |
 | `mergelint doctor` | checks the setup | planned |
@@ -31,6 +31,30 @@
 | `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the pull request could not be read, the checkout is not clean or not at the head |
 
 A change that could not be judged is never reported as one that can merge.
+
+## `mergelint audit [--limit <n>]`
+
+Run in a checkout that holds `mergelint.toml`. Judges the last `n` merged pull
+requests of the repository, 30 when left out and 200 at most, each at the head
+it was merged with, by the rules in force today.
+
+```text
+#412  would pass  feat: add search
+#411  stopped by team/migration-needs-plan  fix: widen the id column
+#410  not judged: the pull request #410 changes 900 files and the GitHub CLI listed 100; ...
+3 merged pull requests judged by today's rules: 1 would be stopped, 1 would pass, 1 could not be judged
+   1  team/migration-needs-plan
+```
+
+One line per pull request, then the totals, then each rule with the number of
+pull requests it would have stopped, most first. It changes nothing and writes
+nothing. The exit code is `0` whatever it finds.
+
+It answers "what would these rules have caught", which is how to choose rules
+before turning them on. Rules that ask for records stop every pull request
+merged before the repository wrote records; that says the records were not
+there, not that the changes were bad. No oracle is asked, so rules that ask a
+question are not counted.
 
 ## `mergelint can-merge <pull request>`
 

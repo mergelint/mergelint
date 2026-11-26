@@ -2,7 +2,7 @@
 
 use mergelint_adapter_github::Github;
 use mergelint_model::{Actor, Outcome, RecordKind, Verdict};
-use mergelint_ports::{ChangeSource, RecordWriter};
+use mergelint_ports::{ChangeSource, MergedSource, RecordWriter};
 use serde_json::{Value, json};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -235,5 +235,38 @@ fn a_record_that_could_not_be_written_is_an_error() {
     assert_eq!(
         error.0,
         "the record could not be written to the pull request 7: not permitted"
+    );
+}
+
+#[test]
+fn merged_pull_requests_are_listed_and_each_is_read_on_its_own() {
+    let sha = "b".repeat(40);
+    let mut first = pull(json!([
+        { "author": { "login": "hubot" }, "authorAssociation": "MEMBER", "body": format!("mergelint-verdict sha={sha} verdict=PASS") }
+    ]));
+    first["number"] = json!(12);
+    let mut partial = pull(json!([]));
+    partial["number"] = json!(11);
+    partial["title"] = json!("chore: move everything");
+    partial["changedFiles"] = json!(900);
+    let program = printing("merged", &json!([first, partial]));
+    let merged = Github::new(&program, "mergelint", &[]).merged(25).unwrap();
+    assert_eq!(merged.len(), 2);
+    assert_eq!(merged[0].reference, "#12");
+    assert_eq!(merged[0].title, "fix(list): stop the flicker");
+    assert_eq!(merged[0].change.as_ref().unwrap().records.len(), 1);
+    assert_eq!(merged[1].reference, "#11");
+    assert!(
+        merged[1]
+            .change
+            .as_ref()
+            .unwrap_err()
+            .0
+            .starts_with("the pull request #11 changes 900 files")
+    );
+    let asked = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("merged/asked");
+    assert_eq!(
+        fs::read_to_string(asked).unwrap(),
+        "pr\nlist\n--state\nmerged\n--limit\n25\n--json\nnumber,headRefOid,author,title,body,comments,files,changedFiles,statusCheckRollup\n"
     );
 }

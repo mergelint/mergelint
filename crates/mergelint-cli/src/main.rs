@@ -1,3 +1,4 @@
+mod audit;
 mod can_merge;
 mod check;
 mod plugins;
@@ -9,6 +10,7 @@ use std::process::ExitCode;
 const USAGE: &str = "Usage: mergelint <command>
 
 Commands:
+  audit [--limit <n>]       Judge the last merged pull requests by today's rules
   can-merge <pull request>  Judge a pull request by the rules in mergelint.toml
   check                     Run the checks in mergelint.toml; record nothing
   check <pull request>      Run them on the pull request's head and record the result
@@ -47,6 +49,11 @@ fn main() -> ExitCode {
                 Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
             }
         }
+        ["audit"] => told(audit::run(30)),
+        ["audit", "--limit", limit] => match limit.parse::<usize>() {
+            Ok(limit) if (1..=200).contains(&limit) => told(audit::run(limit)),
+            _ => fail(USAGE, USAGE_ERROR),
+        },
         ["next", reference] if !reference.starts_with('-') => told(
             can_merge::judge(reference)
                 .map(|report| can_merge::render_next(&report, reference, None)),
