@@ -1,9 +1,10 @@
 use crate::forge::Forge;
 use crate::plugins;
+use crate::{note, oracle};
 use mergelint_adapter_local::Local;
 use mergelint_config::Config;
 use mergelint_engine::Ruleset;
-use mergelint_runtime::{Bench, Checked, Failed, Machine, Tried, check, rehearse, resolve};
+use mergelint_runtime::{Bench, Checked, Machine, Run, Tried, check, rehearse, resolve};
 use std::fs;
 use std::path::Path;
 
@@ -38,27 +39,39 @@ pub fn record(reference: &str, fresh: bool, author: Option<&str>) -> Result<Chec
     let forge = Forge::of(&config)?;
     let reference = &crate::forge::resolved(reference)?;
     let local = Local::new(Path::new("."));
-    let rules = rules(&config)?;
+    let rules = rules(&config);
+    let jev = oracle::of(&config)?;
     let bench = Bench {
         changes: forge.changes(),
         records: forge.records(),
         machine: machine(&local),
-        rules: &rules,
+        rules: rules.as_ref().ok(),
+        oracle: oracle::port(&jev),
     };
     check(bench, reference, &config, fresh, author).map_err(|error| error.to_string())
 }
 
-fn shown(tried: &Tried) -> String {
+fn printed(text: &mut String, run: &Run, passed: bool) {
+    let how = if passed { " (passed)" } else { "" };
+    text.push_str(&format!("---- {}: {}{how}\n", run.name, run.run));
+    text.push_str(&run.output);
+    if !run.output.ends_with('\n') {
+        text.push('\n');
+    }
+}
+
+fn shown(tried: &Tried, show: bool) -> String {
     let mut text = String::new();
-    for check in &tried.failed {
-        text.push_str(&format!("---- {}: {}\n", check.name, check.run));
-        text.push_str(&check.output);
-        if !check.output.ends_with('\n') {
-            text.push('\n');
+    if show {
+        for run in &tried.passed {
+            printed(&mut text, run, true);
         }
     }
+    for run in &tried.failed {
+        printed(&mut text, run, false);
+    }
     if !tried.passed.is_empty() {
-        text.push_str(&format!("ran and passed: {}\n", tried.passed.join(", ")));
+        text.push_str(&format!("ran and passed: {}\n", names(&tried.passed)));
     }
     if !tried.reused.is_empty() {
         text.push_str(&format!(
@@ -69,12 +82,12 @@ fn shown(tried: &Tried) -> String {
     text
 }
 
-fn names(failed: &[Failed]) -> String {
-    let names: Vec<&str> = failed.iter().map(|check| check.name.as_str()).collect();
+fn names(runs: &[Run]) -> String {
+    let names: Vec<&str> = runs.iter().map(|run| run.name.as_str()).collect();
     names.join(", ")
 }
 
-pub fn render_tried(tried: &Tried) -> String {
+pub fn render_tried(tried: &Tried, show: bool) -> String {
     let last = if tried.failed.is_empty() {
         "checks passed; nothing was recorded\n".to_owned()
     } else {
@@ -83,10 +96,10 @@ pub fn render_tried(tried: &Tried) -> String {
             names(&tried.failed)
         )
     };
-    shown(tried) + &last
+    shown(tried, show) + &last
 }
 
-pub fn render_recorded(checked: &Checked) -> String {
+pub fn render_recorded(checked: &Checked, show: bool) -> String {
     let last = if checked.tried.failed.is_empty() {
         format!("checks passed at {}; recorded\n", checked.head)
     } else {
@@ -96,11 +109,17 @@ pub fn render_recorded(checked: &Checked) -> String {
             names(&checked.tried.failed)
         )
     };
-    shown(&checked.tried) + &now(checked.standing.as_deref()) + &last
+    shown(&checked.tried, show) + &now(&checked.standing) + &last
 }
 
-pub fn now(standing: Option<&str>) -> String {
-    standing
-        .map(|standing| format!("now: {standing}\n"))
-        .unwrap_or_default()
+pub fn now(standing: &Result<String, String>) -> String {
+    match standing {
+        Ok(standing) => format!("now: {standing}\n"),
+        Err(why) => {
+            note(&format!(
+                "mergelint: the record is written, but where the change stands is not said: {why}; ask `mergelint next`\n"
+            ));
+            String::new()
+        }
+    }
 }

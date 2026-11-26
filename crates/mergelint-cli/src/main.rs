@@ -18,17 +18,20 @@ hash or URL, or HEAD for the commit checked out here).
 Commands:
   init [--extends <preset>]... [--check <name>=<command>]...
                             Write a first mergelint.toml here
-  check [--fresh]           Run the checks in mergelint.toml; record nothing.
+  check [--fresh] [--show]  Run the checks in mergelint.toml; record nothing.
                             A check that passed on these exact files is not run
-                            again unless --fresh is given
-  check <change> [--by <name>] [--fresh]
+                            again unless --fresh is given. --show prints what
+                            the passing checks printed too
+  check <change> [--by <name>] [--fresh] [--show]
                             Run them on the change's head and record the result;
                             --by also records who the author is
   submit <change> --by <name>
                             Record who the author of the change is
-  verdict <change> <verdict> [--by <name>]
+  verdict <change> <verdict> [--by <name>] [--notes <file>]
                             Record a verdict at the change's head:
-                            PASS, PASS+NOTES, FAIL, cannot-run or not-run
+                            PASS, PASS+NOTES, FAIL, cannot-run or not-run.
+                            --notes puts the file's text, what was verified and
+                            how, in the same comment
   can-merge <change>        Judge a change by the rules in mergelint.toml
   next <change> [--as author|verifier]
                             The one next thing to do for the change
@@ -82,34 +85,51 @@ fn main() -> ExitCode {
                 None => fail(USAGE, USAGE_ERROR),
             }
         }
-        ["verdict", rest @ ..] => match named(rest) {
-            Some((by, [reference, token])) if !reference.starts_with('-') => {
-                told(record::verdict(reference, token, by))
+        ["verdict", rest @ ..] => {
+            let Some((given, plain)) = options(rest, &["--by", "--notes"], &[]) else {
+                return fail(USAGE, USAGE_ERROR);
+            };
+            match plain.as_slice() {
+                [reference, token] if mergelint_model::Verdict::parse(token).is_none() => fail(
+                    &format!(
+                        "mergelint: {token} is not a verdict for {reference}; use PASS, PASS+NOTES, FAIL, cannot-run or not-run\n"
+                    ),
+                    USAGE_ERROR,
+                ),
+                [reference, token] => told(record::verdict(
+                    reference,
+                    token,
+                    given.value("--by"),
+                    given.value("--notes"),
+                )),
+                _ => fail(USAGE, USAGE_ERROR),
             }
-            _ => fail(USAGE, USAGE_ERROR),
-        },
-        ["submit", rest @ ..] => match named(rest) {
-            Some((Some(by), [reference])) if !reference.starts_with('-') => {
-                told(record::submit(reference, by))
+        }
+        ["submit", rest @ ..] => {
+            let Some((given, plain)) = options(rest, &["--by"], &[]) else {
+                return fail(USAGE, USAGE_ERROR);
+            };
+            match (plain.as_slice(), given.value("--by")) {
+                ([reference], Some(by)) => told(record::submit(reference, by)),
+                _ => fail(USAGE, USAGE_ERROR),
             }
-            _ => fail(USAGE, USAGE_ERROR),
-        },
+        }
         ["check", rest @ ..] => {
-            let fresh = rest.contains(&"--fresh");
-            let others: Vec<&str> = rest
-                .iter()
-                .copied()
-                .filter(|word| *word != "--fresh")
-                .collect();
-            match named(&others) {
-                Some((None, [])) => match check::try_out(fresh) {
-                    Ok(tried) => answer(&check::render_tried(&tried), tried.failed.is_empty()),
+            let Some((given, plain)) = options(rest, &["--by"], &["--fresh", "--show"]) else {
+                return fail(USAGE, USAGE_ERROR);
+            };
+            match (plain.as_slice(), given.value("--by")) {
+                ([], None) => match check::try_out(given.has("--fresh")) {
+                    Ok(tried) => answer(
+                        &check::render_tried(&tried, given.has("--show")),
+                        tried.failed.is_empty(),
+                    ),
                     Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
                 },
-                Some((author, [reference])) if !reference.starts_with('-') => {
-                    match check::record(reference, fresh, author) {
+                ([reference], author) => {
+                    match check::record(reference, given.has("--fresh"), author) {
                         Ok(checked) => answer(
-                            &check::render_recorded(&checked),
+                            &check::render_recorded(&checked, given.has("--show")),
                             checked.tried.failed.is_empty(),
                         ),
                         Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
@@ -135,12 +155,49 @@ fn rules() -> Result<String, String> {
     Ok(text)
 }
 
-fn named<'a>(words: &'a [&'a str]) -> Option<(Option<&'a str>, &'a [&'a str])> {
-    match words {
-        [rest @ .., "--by", name] => Some((Some(name), rest)),
-        rest if rest.contains(&"--by") => None,
-        rest => Some((None, rest)),
+#[derive(Debug, Default)]
+struct Given<'a> {
+    values: Vec<(&'a str, &'a str)>,
+    flags: Vec<&'a str>,
+}
+
+impl<'a> Given<'a> {
+    fn value(&self, name: &str) -> Option<&'a str> {
+        self.values
+            .iter()
+            .find(|(given, _)| *given == name)
+            .map(|(_, value)| *value)
     }
+
+    fn has(&self, name: &str) -> bool {
+        self.flags.contains(&name)
+    }
+}
+
+fn options<'a>(
+    words: &'a [&'a str],
+    valued: &[&str],
+    flags: &[&str],
+) -> Option<(Given<'a>, Vec<&'a str>)> {
+    let mut given = Given::default();
+    let mut plain = Vec::new();
+    let mut rest = words.iter().copied();
+    while let Some(word) = rest.next() {
+        if valued.contains(&word) {
+            let value = rest.next()?;
+            if given.value(word).is_some() {
+                return None;
+            }
+            given.values.push((word, value));
+        } else if flags.contains(&word) {
+            given.flags.push(word);
+        } else if word.starts_with("--") {
+            return None;
+        } else {
+            plain.push(word);
+        }
+    }
+    Some((given, plain))
 }
 
 pub fn note(text: &str) {

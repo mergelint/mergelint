@@ -121,13 +121,14 @@ An adapter implements one port for one outside system.
 | Path | Port | Reaches |
 | --- | --- | --- |
 | `adapters/command` | `ChangeSource`, `MergedSource`, `RecordWriter` | whatever forge an executable named in `mergelint.toml` speaks for, over JSON; see [forge-command.md](forge-command.md) |
-| `adapters/github` | `ChangeSource`, `MergedSource`, `RecordWriter` | a pull request or a commit with its comments, files and CI results, the pull requests merged last, and writing a comment. One set of queries, sent either with a token over HTTP or through `gh api` |
+| `adapters/github` | `ChangeSource`, `MergedSource`, `RecordWriter` | a pull request or a commit with its comments, files and CI results; the pull requests merged last; writing a comment, completing the one just written, and folding outdated ones. One set of queries, sent either with a token over HTTP or through `gh api` |
 | `adapters/local` | `Checkout`, `Runner`, `PassCache` | this machine: the commit checked out, whether it is clean and the tree of its files, through git; a command, through `sh`; passes remembered under `.git/mergelint/` |
 | `adapters/jev` | `Oracle` | TypeSafe's Jev over HTTP: one question as one Noul, the probability of yes back |
 
 Ports that exist: `ChangeSource` (a change and its records, by reference),
 `MergedSource` (the changes merged last),
-`RecordWriter` (a record onto a change), `Checkout` (the commit checked out,
+`RecordWriter` (a comment onto a change, completing the comment just written,
+folding comments that are outdated), `Checkout` (the commit checked out,
 whether it is clean, the tree of its files), `Runner` (a command and whether it
 passed), `PassCache` (which checks passed on which tree) and `Oracle`
 (the likelihood that a question's answer is yes). Ports are added when

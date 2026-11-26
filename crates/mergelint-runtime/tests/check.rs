@@ -64,6 +64,7 @@ struct Forge {
     head: Sha,
     recorded: Vec<Record>,
     readable: Cell<usize>,
+    stale: bool,
     written: RefCell<Vec<String>>,
     amended: RefCell<Vec<String>>,
     retired: RefCell<Vec<String>>,
@@ -75,6 +76,12 @@ impl ChangeSource for Forge {
             return Err(SourceError("the forge stopped answering".to_owned()));
         }
         self.readable.set(self.readable.get() - 1);
+        let mut records = self.recorded.clone();
+        if !self.stale {
+            for _ in self.written.borrow().iter() {
+                records.push(recorded(RecordKind::VerifyStarted, "b", "just-written"));
+            }
+        }
         Ok(Change {
             head: self.head.clone(),
             author: Actor::Agent("worker".to_owned()),
@@ -82,7 +89,7 @@ impl ChangeSource for Forge {
             body: String::new(),
             paths: Vec::new(),
             ci: Vec::new(),
-            records: self.recorded.clone(),
+            records,
             rejected: Vec::new(),
         })
     }
@@ -162,6 +169,7 @@ fn forge(head: &str) -> Forge {
         head: sha(head),
         recorded: Vec::new(),
         readable: Cell::new(usize::MAX),
+        stale: false,
         written: RefCell::new(Vec::new()),
         amended: RefCell::new(Vec::new()),
         retired: RefCell::new(Vec::new()),
@@ -191,7 +199,8 @@ fn bench<'a>(forge: &'a Forge, desk: &'a Desk) -> Bench<'a> {
         changes: forge,
         records: forge,
         machine: machine(desk),
-        rules: &RULES,
+        rules: Some(&RULES),
+        oracle: None,
     }
 }
 
@@ -417,10 +426,19 @@ fn a_verdict_is_recorded_at_the_head_by_the_name_given() {
         "7",
         Verdict::PassWithNotes,
         Some("verifier"),
+        None,
         &config,
     );
     assert_eq!(at.unwrap().head, sha("b"));
-    verdict(bench(&forge, &desk), "7", Verdict::Fail, None, &config).unwrap();
+    verdict(
+        bench(&forge, &desk),
+        "7",
+        Verdict::Fail,
+        None,
+        None,
+        &config,
+    )
+    .unwrap();
     let head = "b".repeat(40);
     let written = forge.written.borrow();
     assert_eq!(
@@ -440,12 +458,28 @@ fn a_verdict_is_refused_away_from_the_head_or_over_uncommitted_changes() {
     let config = parse("").unwrap();
     let (moved, behind) = (forge("b"), desk("a", true));
     assert!(matches!(
-        verdict(bench(&moved, &behind), "7", Verdict::Pass, None, &config).unwrap_err(),
+        verdict(
+            bench(&moved, &behind),
+            "7",
+            Verdict::Pass,
+            None,
+            None,
+            &config
+        )
+        .unwrap_err(),
         CheckError::NotAtHead { .. }
     ));
     let (forge, dirty) = (forge("b"), desk("b", false));
     assert_eq!(
-        verdict(bench(&forge, &dirty), "7", Verdict::Pass, None, &config).unwrap_err(),
+        verdict(
+            bench(&forge, &dirty),
+            "7",
+            Verdict::Pass,
+            None,
+            None,
+            &config
+        )
+        .unwrap_err(),
         CheckError::Dirty(sha("b"))
     );
     assert!(moved.written.borrow().is_empty() && forge.written.borrow().is_empty());
@@ -461,6 +495,7 @@ fn a_name_that_could_break_a_record_is_refused_before_anything_is_read() {
             "7",
             Verdict::Pass,
             Some("a b"),
+            None,
             &config
         )
         .unwrap_err(),
@@ -523,7 +558,7 @@ fn what_is_written_is_then_completed_with_where_the_change_stands() {
     )
     .unwrap();
     let standing = "it cannot merge yet. Next, the verifier: record a verdict with `mergelint verdict 7 PASS`.";
-    assert_eq!(checked.standing.as_deref(), Some(standing));
+    assert_eq!(checked.standing.as_deref(), Ok(standing));
     let (written, amended) = (forge.written.borrow(), forge.amended.borrow());
     assert!(!written[0].contains("Where this stands"));
     assert!(
@@ -551,9 +586,10 @@ fn a_change_with_nothing_left_to_do_is_said_to_be_able_to_merge() {
         "7",
         Verdict::Pass,
         Some("verifier"),
+        None,
         &config,
     );
-    assert_eq!(recorded.unwrap().standing.as_deref(), Some("it can merge."));
+    assert_eq!(recorded.unwrap().standing.as_deref(), Ok("it can merge."));
     assert!(forge.retired.borrow().is_empty());
 }
 
@@ -584,7 +620,245 @@ fn a_record_stays_written_when_the_forge_cannot_be_read_again() {
         None,
     )
     .unwrap();
-    assert_eq!(checked.standing, None);
+    assert!(
+        checked
+            .standing
+            .unwrap_err()
+            .starts_with("the change could not be read again")
+    );
     assert_eq!(forge.written.borrow().len(), 1);
     assert!(forge.amended.borrow().is_empty());
+}
+
+#[test]
+fn a_verdict_carries_the_verifiers_notes_in_the_same_comment() {
+    let (forge, desk) = (forge("b"), desk("b", true));
+    let config = parse("").unwrap();
+    let notes = "Ran `cargo test`: 188 passed.\n\n- tried the new flag\n";
+    verdict(
+        bench(&forge, &desk),
+        "7",
+        Verdict::Pass,
+        Some("verifier"),
+        Some(notes),
+        &config,
+    )
+    .unwrap();
+    let written = forge.written.borrow();
+    assert!(
+        written[0].starts_with("7: <!--\nmergelint-verdict sha="),
+        "{}",
+        written[0]
+    );
+    assert!(
+        written[0].contains(
+            "found that it holds.\n\n#### What was verified\n\nRan `cargo test`: 188 passed.\n\n- tried the new flag\n\n<sub>"
+        ),
+        "{}",
+        written[0]
+    );
+    let long = "x".repeat(60_001);
+    assert_eq!(
+        verdict(
+            bench(&forge, &desk),
+            "7",
+            Verdict::Pass,
+            None,
+            Some(&long),
+            &config
+        )
+        .unwrap_err(),
+        CheckError::NotesTooLong(60_001)
+    );
+    assert_eq!(written.len(), 1);
+}
+
+#[test]
+fn what_each_check_printed_is_kept_whether_it_passed_or_failed() {
+    let desk = desk("b", false);
+    let tried = rehearse(machine(&desk), &parse(FAILING).unwrap(), false).unwrap();
+    let passed: Vec<(&str, &str)> = tried
+        .passed
+        .iter()
+        .map(|run| (run.name.as_str(), run.output.as_str()))
+        .collect();
+    assert_eq!(passed, [("test", "output of test all\n")]);
+    assert_eq!(tried.failed.len(), 2);
+}
+
+#[derive(Debug)]
+struct Doubts;
+
+impl mergelint_ports::Oracle for Doubts {
+    fn likelihood(
+        &self,
+        _: &mergelint_model::Question,
+    ) -> Result<mergelint_model::Likelihood, mergelint_ports::OracleError> {
+        Ok(mergelint_model::Likelihood::from_probability(0.05).unwrap())
+    }
+}
+
+fn title(change: &Change) -> String {
+    change.title.clone()
+}
+
+static ASKING: LazyLock<Ruleset> = LazyLock::new(|| {
+    let registry = Registry::with([Plugin {
+        name: "sample",
+        rules: vec![RuleDefinition {
+            name: "clear",
+            summary: "The title is clear.",
+            options: &[],
+            judgment: Judgment::Answer(mergelint_engine::Asked {
+                ask: "Is the title clear?",
+                otherwise: "the title is not clear",
+                state: title,
+            }),
+        }],
+        presets: Vec::new(),
+    }])
+    .unwrap();
+    let on = Level {
+        rule: RuleId::parse("sample/clear").unwrap(),
+        severity: Severity::Error,
+        options: Options::new(),
+    };
+    registry.ruleset(&[], &[on]).unwrap()
+});
+
+#[test]
+fn where_the_change_stands_is_judged_with_the_oracle_as_can_merge_would() {
+    let (forge, desk) = (forge("b"), desk("b", true));
+    let config = parse("").unwrap();
+    let asking = |oracle| Bench {
+        rules: Some(&ASKING),
+        oracle,
+        ..bench(&forge, &desk)
+    };
+    let doubted = verdict(
+        asking(Some(&Doubts)),
+        "7",
+        Verdict::Pass,
+        None,
+        None,
+        &config,
+    )
+    .unwrap();
+    assert_eq!(
+        doubted.standing.as_deref(),
+        Ok(
+            "it cannot merge yet. Next, the author: change the description so that the answer to \"Is the title clear?\" is yes."
+        )
+    );
+    let unasked = verdict(asking(None), "7", Verdict::Pass, None, None, &config).unwrap();
+    assert_eq!(
+        unasked.standing.as_deref(),
+        Ok("it can merge. `mergelint can-merge 7` shows 1 warning.")
+    );
+}
+
+#[test]
+fn a_read_that_does_not_show_the_new_record_is_not_taken_for_where_the_change_stands() {
+    let mut forge = forge("b");
+    forge.stale = true;
+    forge.recorded = vec![recorded(RecordKind::Checks { passed: true }, "a", "old")];
+    let desk = desk("b", true);
+    let recorded = verdict(
+        bench(&forge, &desk),
+        "7",
+        Verdict::Pass,
+        None,
+        None,
+        &parse("").unwrap(),
+    );
+    assert_eq!(
+        recorded.unwrap().standing.unwrap_err(),
+        "the forge does not show the new record yet"
+    );
+    assert_eq!(forge.written.borrow().len(), 1);
+    assert!(forge.amended.borrow().is_empty());
+    assert!(forge.retired.borrow().is_empty());
+}
+
+#[test]
+fn the_comment_that_names_the_author_is_never_retired_however_old() {
+    let mut forge = forge("b");
+    forge.recorded = vec![
+        recorded(RecordKind::Submitted, "a", "first-author"),
+        recorded(RecordKind::Checks { passed: true }, "a", "old-checks"),
+        recorded(RecordKind::Submitted, "a", "author"),
+        recorded(RecordKind::Verdict(Verdict::Pass), "b", "verdict"),
+    ];
+    let desk = desk("b", true);
+    verdict(
+        bench(&forge, &desk),
+        "7",
+        Verdict::Pass,
+        None,
+        None,
+        &parse("").unwrap(),
+    )
+    .unwrap();
+    assert_eq!(*forge.retired.borrow(), ["first-author", "old-checks"]);
+}
+
+#[test]
+fn a_record_is_written_even_when_the_rules_cannot_be_resolved() {
+    let (forge, desk) = (forge("b"), desk("b", true));
+    let unruled = Bench {
+        rules: None,
+        ..bench(&forge, &desk)
+    };
+    let checked = check(unruled, "7", &parse(PASSING).unwrap(), false, None).unwrap();
+    assert_eq!(
+        checked.standing.unwrap_err(),
+        "the rules in mergelint.toml could not be resolved"
+    );
+    assert_eq!(forge.written.borrow().len(), 1);
+}
+
+#[test]
+fn a_reason_to_wait_is_put_on_one_line_and_cut_short() {
+    fn waits(change: &Change, _: &Options) -> Vec<Found> {
+        if change.records.len() > 1 {
+            Vec::new()
+        } else {
+            vec![Found::nobody(format!(
+                "waiting\n\n## for {}",
+                "x".repeat(400)
+            ))]
+        }
+    }
+    let registry = Registry::with([Plugin {
+        name: "sample",
+        rules: vec![RuleDefinition {
+            name: "waits",
+            summary: "Waits.",
+            options: &[],
+            judgment: Judgment::Facts(waits),
+        }],
+        presets: Vec::new(),
+    }])
+    .unwrap();
+    let on = Level {
+        rule: RuleId::parse("sample/waits").unwrap(),
+        severity: Severity::Error,
+        options: Options::new(),
+    };
+    let rules = registry.ruleset(&[], &[on]).unwrap();
+    let (forge, desk) = (forge("b"), desk("b", true));
+    let waiting = Bench {
+        rules: Some(&rules),
+        ..bench(&forge, &desk)
+    };
+    let said = verdict(waiting, "7", Verdict::Pass, None, None, &parse("").unwrap())
+        .unwrap()
+        .standing
+        .unwrap();
+    assert!(
+        said.starts_with("it cannot merge yet: waiting ## for xxx"),
+        "{said}"
+    );
+    assert!(!said.contains('\n'));
+    assert_eq!(said.chars().count(), "it cannot merge yet: .".len() + 200);
 }

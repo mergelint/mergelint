@@ -82,7 +82,14 @@ pull request; only those the repository already trusts may say it was verified.
 - Without it: the account that wrote the comment.
 
 The author of a change is the `by` of its newest `submit` record. Without one,
-it is the account that opened the pull request.
+it is the account that opened the pull request. For a commit without a pull
+request, it is the account the forge links to the commit's author, or else the
+author's name as the commit gives it; whoever makes a commit chooses both.
+
+Records are read in the order they were written. Records on a pull request and
+on its head commit are put in one order by the time the forge gives each
+comment, which is to the second; of two written in the same second, the one on
+the pull request comes first.
 
 Names are declared, not proven. Agents that share one account are told apart
 only by the names they give, and mergelint takes those names as written. The

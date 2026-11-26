@@ -48,12 +48,23 @@ fn checkout(name: &str, config: &str) -> Checkout {
     pull.title = "t".to_owned();
     pull.body = "b".to_owned();
     fs::write(root.join("graphql.json"), pull.reply()).unwrap();
+    pull.comments = vec![just_written(&head)];
+    fs::write(root.join("graphql-after.json"), pull.reply()).unwrap();
     Checkout {
         root,
         folder,
         tools,
         head,
     }
+}
+
+fn just_written(head: &str) -> Value {
+    comment(
+        "octo",
+        "OWNER",
+        &format!("<!--\nmergelint-checks sha={head} result=pass\n-->\n### Checks passed"),
+        "50",
+    )
 }
 
 impl Checkout {
@@ -269,9 +280,9 @@ fn a_word_that_is_not_a_verdict_is_refused_and_nothing_is_written() {
     let output = checkout.run(&["verdict", "7", "pass"]);
     assert_eq!(
         text(output.stderr),
-        "mergelint: pass is not a verdict; use PASS, PASS+NOTES, FAIL, cannot-run or not-run\n"
+        "mergelint: pass is not a verdict for 7; use PASS, PASS+NOTES, FAIL, cannot-run or not-run\n"
     );
-    assert_eq!(output.status.code(), Some(3));
+    assert_eq!(output.status.code(), Some(2));
     assert_eq!(checkout.commented(), None);
 }
 
@@ -320,6 +331,8 @@ fn commit_checkout(name: &str, config: &str, comments: Vec<Value>) -> Checkout {
     let mut commit = Commit::at(&checkout.head);
     commit.comments = comments;
     fs::write(checkout.root.join("graphql.json"), commit.reply()).unwrap();
+    commit.comments.push(just_written(&checkout.head));
+    fs::write(checkout.root.join("graphql-after.json"), commit.reply()).unwrap();
     fs::write(
         checkout.root.join("rest.json"),
         commit_files(&["mergelint.toml"]),
@@ -442,6 +455,8 @@ fn the_comment_is_completed_with_where_the_change_stands_and_older_records_are_r
         ),
     ];
     fs::write(checkout.root.join("graphql.json"), pull.reply()).unwrap();
+    pull.comments.push(just_written(&checkout.head));
+    fs::write(checkout.root.join("graphql-after.json"), pull.reply()).unwrap();
     let output = checkout.check();
     let shown = text(output.stdout);
     assert!(
@@ -467,4 +482,82 @@ fn the_comment_is_completed_with_where_the_change_stands_and_older_records_are_r
     assert!(asked.contains("classifier: OUTDATED"), "{asked}");
     assert!(asked.contains("\"id\":\"comment-01\""), "{asked}");
     assert!(!asked.contains("\"id\":\"comment-02\""), "{asked}");
+}
+
+#[test]
+fn a_verdict_carries_notes_from_a_file_in_the_same_comment() {
+    let checkout = checkout("verdict-notes", "extends = []\n");
+    let notes = checkout.root.join("notes.md");
+    fs::write(&notes, "Ran the suite: 188 passed.\n").unwrap();
+    let output = checkout.run(&[
+        "verdict",
+        "7",
+        "PASS+NOTES",
+        "--notes",
+        notes.to_str().unwrap(),
+        "--by",
+        "verifier",
+    ]);
+    assert_eq!(output.status.code(), Some(0));
+    let commented = checkout.commented().unwrap();
+    assert!(
+        commented.contains("#### What was verified\n\nRan the suite: 188 passed.\n\n"),
+        "{commented}"
+    );
+    let missing = checkout.run(&["verdict", "7", "PASS", "--notes", "/nonexistent/notes.md"]);
+    assert_eq!(missing.status.code(), Some(3));
+    assert!(
+        text(missing.stderr)
+            .starts_with("mergelint: the notes in /nonexistent/notes.md could not be read")
+    );
+}
+
+#[test]
+fn show_prints_what_a_passing_check_printed() {
+    let checkout = checkout(
+        "check-shows",
+        "[checks.files]\nrun = \"echo counted: 3 files\"\n",
+    );
+    assert_eq!(
+        text(checkout.run(&["check", "--show"]).stdout),
+        "---- files: echo counted: 3 files (passed)\ncounted: 3 files\nran and passed: files\nchecks passed; nothing was recorded\n"
+    );
+    assert_eq!(
+        text(checkout.run(&["check", "--fresh"]).stdout),
+        "ran and passed: files\nchecks passed; nothing was recorded\n"
+    );
+}
+
+#[test]
+fn a_forge_that_does_not_show_the_new_record_yet_gets_no_claim_about_where_things_stand() {
+    let checkout = checkout(
+        "check-stale",
+        "[checks.files]\nrun = \"ls mergelint.toml\"\n",
+    );
+    fs::remove_file(checkout.root.join("graphql-after.json")).unwrap();
+    let output = checkout.check();
+    assert_eq!(
+        text(output.stdout),
+        format!(
+            "ran and passed: files\nchecks passed at {}; recorded\n",
+            checkout.head
+        )
+    );
+    assert_eq!(
+        text(output.stderr),
+        "mergelint: the record is written, but where the change stands is not said: the forge does not show the new record yet; ask `mergelint next`\n"
+    );
+    assert_eq!(output.status.code(), Some(0));
+    assert!(checkout.commented().is_some());
+    assert!(!checkout.root.join("patched").exists());
+}
+
+#[test]
+fn a_file_whose_rules_cannot_be_resolved_does_not_stop_a_check_from_being_recorded() {
+    let config = "extends = [\"nope/none\"]\n\n[checks.files]\nrun = \"ls mergelint.toml\"\n";
+    let checkout = checkout("check-unruled", config);
+    let output = checkout.check();
+    assert_eq!(output.status.code(), Some(0));
+    assert!(text(output.stderr).contains("the rules in mergelint.toml could not be resolved"),);
+    assert!(checkout.commented().unwrap().contains("result=pass"));
 }

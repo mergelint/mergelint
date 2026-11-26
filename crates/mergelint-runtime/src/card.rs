@@ -91,7 +91,13 @@ pub fn checks(
     }
 }
 
-pub fn verdict(line: String, head: &Sha, verdict: Verdict, by: Option<&str>) -> Card {
+pub fn verdict(
+    line: String,
+    head: &Sha,
+    verdict: Verdict,
+    by: Option<&str>,
+    notes: Option<&str>,
+) -> Card {
     let (mark, found) = match verdict {
         Verdict::Pass => ("✅", "found that it holds"),
         Verdict::PassWithNotes => ("✅", "found that it holds, with notes that do not block it"),
@@ -108,10 +114,15 @@ pub fn verdict(line: String, head: &Sha, verdict: Verdict, by: Option<&str>) -> 
     );
     Card {
         main: format!(
-            "{}### {mark} Verdict: {}\n\n{who} verified commit `{}` and {found}.\n\n",
+            "{}### {mark} Verdict: {}\n\n{who} verified commit `{}` and {found}.\n\n{}",
             hidden(&[line]),
             verdict.token(),
-            short(head)
+            short(head),
+            notes
+                .map(str::trim)
+                .filter(|notes| !notes.is_empty())
+                .map(|notes| format!("#### What was verified\n\n{notes}\n\n"))
+                .unwrap_or_default()
         ),
         footer: footer("verdict", head, " A new commit needs a new verdict."),
     }

@@ -2,7 +2,7 @@ mod card;
 mod check;
 
 pub use check::{
-    Bench, CheckError, Checked, Failed, Machine, Recorded, Tried, check, rehearse, submit, verdict,
+    Bench, CheckError, Checked, Machine, Recorded, Run, Tried, check, rehearse, submit, verdict,
 };
 
 use mergelint_config::Config;
@@ -59,7 +59,7 @@ pub struct Audited {
     pub outcome: Result<Report, SourceError>,
 }
 
-fn asked(oracle: Option<&dyn Oracle>, ruleset: &Ruleset, change: &Change) -> Answers {
+pub(crate) fn asked(oracle: Option<&dyn Oracle>, ruleset: &Ruleset, change: &Change) -> Answers {
     let mut answers = Answers::new();
     if let Some(oracle) = oracle {
         for question in ruleset.questions(change) {

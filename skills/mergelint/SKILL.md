@@ -37,7 +37,7 @@ repository has a `mergelint.toml`. Ask mergelint and repeat what it says.
 ## What a `<change>` is
 
 A pull request (its number, its URL or its branch) or a commit (its full hash,
-or `HEAD` for the commit checked out here). Use the pull request when there is
+its URL, or `HEAD` for the commit checked out here). Use the pull request when there is
 one. A commit must be pushed before mergelint can read or record on it.
 
 ## Reading the answer
@@ -56,7 +56,8 @@ Act on the last line and the exit code. Do not infer a yes from anything else.
 A command that records also prints a line starting `now:` just before the last
 one. It says whether the change can merge with that record in place and, if
 not, the next thing to do and whose it is. If it is yours, do it; if it is
-someone else's, stop.
+someone else's, stop. When the line is missing, the record was still written
+and standard error says why; ask `mergelint next <change>`.
 
 ## When you do not know what to do next
 
@@ -106,29 +107,34 @@ user has said this repository works that way.
 
 ## If you are verifying someone else's change
 
-1. Check out the head of the pull request. Change nothing.
+1. Check out the head of the change: the pull request's head, or the commit.
+   Change nothing.
 2. Verify it yourself: run it, try the behaviour the description claims, read
    the diff against what it says it does. Reading the author's summary is not
-   verifying. Run the checks with `mergelint check --fresh`: a pass remembered
-   from the author's run is the author's evidence, not yours.
-3. Record what you found, at the root of that checkout:
-   `mergelint verdict <change> <verdict> --by <your name>`
+   verifying. Run the checks with `mergelint check --fresh --show`: a pass
+   remembered from the author's run is the author's evidence, not yours, and
+   `--show` prints what the checks printed, so you see what ran.
+3. Write what you ran and what you saw to a file outside the checkout, then
+   record your verdict at the root of the checkout:
+   `mergelint verdict <change> <verdict> --by <your name> --notes <that file>`
 
    Always give `--by`. A verdict that names nobody, from an account the
-   author also uses, counts as the author's own.
+   author also uses, counts as the author's own. The notes go into the same
+   comment as the verdict, so one comment holds both.
 
    | Verdict | When |
    | --- | --- |
    | `PASS` | you tried it and it holds |
    | `PASS+NOTES` | it holds; you have notes that should not block it |
    | `FAIL` | you tried it and it does not hold |
-   | `cannot-run` | you could not run what you needed to; say why in a comment |
+   | `cannot-run` | you could not run what you needed to; say why in the notes |
    | `not-run` | you did not try |
 
    `cannot-run` and `not-run` are honest answers and never count as a pass. Do
    not write `PASS` for something you could not run.
-4. Put the details (what you ran, what you saw) in a separate comment on the
-   pull request. The record is one line; the evidence is yours to add.
+4. If you comment on the change by hand as well, do not begin the comment with
+   `<!--` or with a word that starts `mergelint-`: a comment that opens that way
+   is read as a record.
 
 ## Before merging
 
@@ -172,11 +178,9 @@ the merge. It does not mean you may skip a step the user asked for.
 | `mergelint check` | runs the checks on the files as they are; records nothing |
 | `mergelint check <change> --by <name>` | runs them at the head; records the result and the author |
 | `mergelint submit <change> --by <name>` | records who the author is, on its own |
-| `mergelint verdict <change> <verdict> [--by <name>]` | records a verdict at the head |
+| `mergelint verdict <change> <verdict> --by <name> --notes <file>` | records a verdict at the head, with what was verified |
 | `mergelint can-merge <change>` | judges the pull request by the rules |
 | `mergelint next <change> --as <author\|verifier>` | the one next thing to do, for you |
 | `mergelint audit` | judges the last merged pull requests by today's rules; changes nothing |
 | `mergelint init --check <name>=<command>` | writes a first `mergelint.toml` |
 | `mergelint rules` | lists the rules and presets that exist |
-
-

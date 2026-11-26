@@ -1,13 +1,15 @@
 use crate::card::{self, Card};
 use mergelint_config::Config;
-use mergelint_engine::{Next, Ruleset, evaluate, next};
-use mergelint_model::{Answers, Change, Record, RecordKind, Sha, Verdict, is_agent_name};
+use mergelint_engine::{Next, Report, Ruleset, evaluate, next};
+use mergelint_model::{Change, Record, RecordKind, Severity, Sha, Verdict, is_agent_name};
 use mergelint_ports::{
-    ChangeSource, Checkout, LocalError, PassCache, RecordWriter, Runner, SourceError,
+    ChangeSource, Checkout, LocalError, Oracle, PassCache, RecordWriter, Runner, SourceError,
 };
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
+
+const NOTES: usize = 60_000;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Machine<'a> {
@@ -21,11 +23,12 @@ pub struct Bench<'a> {
     pub changes: &'a dyn ChangeSource,
     pub records: &'a dyn RecordWriter,
     pub machine: Machine<'a>,
-    pub rules: &'a Ruleset,
+    pub rules: Option<&'a Ruleset>,
+    pub oracle: Option<&'a dyn Oracle>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Failed {
+pub struct Run {
     pub name: String,
     pub run: String,
     pub output: String,
@@ -33,8 +36,8 @@ pub struct Failed {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Tried {
-    pub passed: Vec<String>,
-    pub failed: Vec<Failed>,
+    pub passed: Vec<Run>,
+    pub failed: Vec<Run>,
     pub reused: Vec<String>,
 }
 
@@ -42,13 +45,13 @@ pub struct Tried {
 pub struct Checked {
     pub head: Sha,
     pub tried: Tried,
-    pub standing: Option<String>,
+    pub standing: Result<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recorded {
     pub head: Sha,
-    pub standing: Option<String>,
+    pub standing: Result<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,6 +60,7 @@ pub enum CheckError {
     Dirty(Sha),
     NotAtHead { head: Sha, checkout: Sha },
     InvalidName(String),
+    NotesTooLong(usize),
     Source(SourceError),
     Local(LocalError),
 }
@@ -78,6 +82,10 @@ impl fmt::Display for CheckError {
             Self::InvalidName(name) => write!(
                 formatter,
                 "--by takes a name of letters, digits, hyphens, underscores and dots, not \"{name}\""
+            ),
+            Self::NotesTooLong(length) => write!(
+                formatter,
+                "the notes are {length} characters; a comment holds {NOTES} at most, so put the rest somewhere it can be linked to"
             ),
             Self::Source(error) => error.fmt(formatter),
             Self::Local(error) => error.fmt(formatter),
@@ -102,17 +110,18 @@ pub fn rehearse(machine: Machine<'_>, config: &Config, fresh: bool) -> Result<Tr
             continue;
         }
         let ran = machine.runner.run(&check.run).map_err(CheckError::Local)?;
+        let run = Run {
+            name: check.name.clone(),
+            run: check.run.clone(),
+            output: ran.output,
+        };
         if ran.passed {
-            tried.passed.push(check.name.clone());
+            tried.passed.push(run);
             if let Some(tree) = &tree {
                 machine.cache.remember(tree, &check.name, &check.run);
             }
         } else {
-            tried.failed.push(Failed {
-                name: check.name.clone(),
-                run: check.run.clone(),
-                output: ran.output,
-            });
+            tried.failed.push(run);
         }
     }
     Ok(tried)
@@ -129,7 +138,8 @@ pub fn check(
         return Err(CheckError::NoChecks);
     }
     let author = named(author)?;
-    let checkout = at_head(bench, reference)?;
+    let before = at_head(bench, reference)?;
+    let checkout = before.head.clone();
     let tried = rehearse(bench.machine, config, fresh)?;
     let kind = RecordKind::Checks {
         passed: tried.failed.is_empty(),
@@ -145,7 +155,7 @@ pub fn check(
     }
     lines.push(Record::compose(&config.prefix, &kind, &checkout, None));
     let card = card::checks(&lines, &checkout, config, &tried, author);
-    let standing = settle(bench, reference, &card)?;
+    let standing = settle(bench, reference, &card, &before)?;
     Ok(Checked {
         head: checkout,
         tried,
@@ -153,18 +163,39 @@ pub fn check(
     })
 }
 
-fn standing(rules: &Ruleset, change: &Change, reference: &str) -> String {
-    match next(&evaluate(change, rules, &Answers::new())) {
-        Next::Done => "it can merge.".to_owned(),
-        Next::Wait { because } => format!("it cannot merge yet: {because}."),
+fn plain(text: &str) -> String {
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    line.chars().take(200).collect()
+}
+
+fn standing(report: &Report, reference: &str) -> String {
+    let warnings = report
+        .findings
+        .iter()
+        .filter(|finding| finding.severity == Severity::Warn)
+        .count();
+    let noted = match warnings {
+        0 => String::new(),
+        1 => format!(" `mergelint can-merge {reference}` shows 1 warning."),
+        more => format!(" `mergelint can-merge {reference}` shows {more} warnings."),
+    };
+    match next(report) {
+        Next::Done => format!("it can merge.{noted}"),
+        Next::Wait { because } => format!("it cannot merge yet: {}.{noted}", plain(&because)),
         Next::Do { who, action, .. } => format!(
-            "it cannot merge yet. Next, the {who}: {}.",
+            "it cannot merge yet. Next, the {who}: {}.{noted}",
             action.replace("<change>", reference)
         ),
     }
 }
 
 fn outdated(change: &Change) -> Vec<String> {
+    let names_author = change
+        .records
+        .iter()
+        .rev()
+        .find(|record| record.kind == RecordKind::Submitted)
+        .and_then(|record| record.comment.as_deref());
     let mut at_head: BTreeMap<&str, bool> = BTreeMap::new();
     for record in &change.records {
         if let Some(comment) = &record.comment {
@@ -173,20 +204,36 @@ fn outdated(change: &Change) -> Vec<String> {
     }
     at_head
         .into_iter()
-        .filter(|(_, current)| !current)
+        .filter(|(comment, current)| !current && Some(*comment) != names_author)
         .map(|(comment, _)| comment.to_owned())
         .collect()
 }
 
-fn settle(bench: Bench<'_>, reference: &str, card: &Card) -> Result<Option<String>, CheckError> {
+fn settle(
+    bench: Bench<'_>,
+    reference: &str,
+    card: &Card,
+    before: &Change,
+) -> Result<Result<String, String>, CheckError> {
     let written = bench
         .records
         .write(reference, &card.text(None))
         .map_err(CheckError::Source)?;
-    let Ok(after) = bench.changes.change(reference) else {
-        return Ok(None);
+    let Some(rules) = bench.rules else {
+        return Ok(Err(
+            "the rules in mergelint.toml could not be resolved".to_owned()
+        ));
     };
-    let standing = standing(bench.rules, &after, reference);
+    let after = match bench.changes.change(reference) {
+        Ok(after) => after,
+        Err(error) => return Ok(Err(format!("the change could not be read again: {error}"))),
+    };
+    let seen = |change: &Change| change.records.len() + change.rejected.len();
+    if seen(&after) <= seen(before) {
+        return Ok(Err("the forge does not show the new record yet".to_owned()));
+    }
+    let answers = crate::asked(bench.oracle, rules, &after);
+    let standing = standing(&evaluate(&after, rules, &answers), reference);
     if let Some(written) = written {
         let _ = bench
             .records
@@ -196,10 +243,10 @@ fn settle(bench: Bench<'_>, reference: &str, card: &Card) -> Result<Option<Strin
     if !outdated.is_empty() {
         let _ = bench.records.retire(&outdated);
     }
-    Ok(Some(standing))
+    Ok(Ok(standing))
 }
 
-fn at_head(bench: Bench<'_>, reference: &str) -> Result<Sha, CheckError> {
+fn at_head(bench: Bench<'_>, reference: &str) -> Result<Change, CheckError> {
     let checkout = bench.machine.checkout.head().map_err(CheckError::Local)?;
     if !bench.machine.checkout.clean().map_err(CheckError::Local)? {
         return Err(CheckError::Dirty(checkout));
@@ -214,7 +261,7 @@ fn at_head(bench: Bench<'_>, reference: &str) -> Result<Sha, CheckError> {
             checkout,
         });
     }
-    Ok(checkout)
+    Ok(change)
 }
 
 fn named(by: Option<&str>) -> Result<Option<&str>, CheckError> {
@@ -229,12 +276,19 @@ pub fn verdict(
     reference: &str,
     verdict: Verdict,
     by: Option<&str>,
+    notes: Option<&str>,
     config: &Config,
 ) -> Result<Recorded, CheckError> {
     let by = named(by)?;
-    let head = at_head(bench, reference)?;
+    let length = notes.map_or(0, |notes| notes.chars().count());
+    if length > NOTES {
+        return Err(CheckError::NotesTooLong(length));
+    }
+    let before = at_head(bench, reference)?;
+    let head = before.head.clone();
     let line = Record::compose(&config.prefix, &RecordKind::Verdict(verdict), &head, by);
-    let standing = settle(bench, reference, &card::verdict(line, &head, verdict, by))?;
+    let card = card::verdict(line, &head, verdict, by, notes);
+    let standing = settle(bench, reference, &card, &before)?;
     Ok(Recorded { head, standing })
 }
 
@@ -245,13 +299,13 @@ pub fn submit(
     config: &Config,
 ) -> Result<Recorded, CheckError> {
     let by = named(Some(by))?;
-    let head = bench
+    let before = bench
         .changes
         .change(reference)
-        .map_err(CheckError::Source)?
-        .head;
+        .map_err(CheckError::Source)?;
+    let head = before.head.clone();
     let line = Record::compose(&config.prefix, &RecordKind::Submitted, &head, by);
     let card = card::submitted(line, &head, by.unwrap_or_default());
-    let standing = settle(bench, reference, &card)?;
+    let standing = settle(bench, reference, &card, &before)?;
     Ok(Recorded { head, standing })
 }

@@ -3,13 +3,13 @@
 | Command | Does | State |
 | --- | --- | --- |
 | `mergelint audit [--limit <n>]` | judges the last merged pull requests by today's rules and counts what stops them | built |
-| `mergelint can-merge <change>` | judges one pull request by the rules in `mergelint.toml` | built |
+| `mergelint can-merge <change>` | judges one change by the rules in `mergelint.toml` | built |
 | `mergelint check` | runs the checks in `mergelint.toml` on this checkout as it is; records nothing | built |
-| `mergelint check <change> [--by <name>]` | runs them on the pull request's head and records the result, and with `--by` who the author is | built |
-| `mergelint submit <change> --by <name>` | records who the author of the pull request is | built |
-| `mergelint verdict <change> <verdict> [--by <name>]` | records a verdict at the pull request's head | built |
+| `mergelint check <change> [--by <name>]` | runs them on the change's head and records the result, and with `--by` who the author is | built |
+| `mergelint submit <change> --by <name>` | records who the author of the change is | built |
+| `mergelint verdict <change> <verdict> [--by <name>] [--notes <file>]` | records a verdict at the change's head, with what was verified | built |
 | `mergelint init [--extends <preset>]... [--check <name>=<command>]...` | writes a first `mergelint.toml` | built |
-| `mergelint next <change> [--as author\|verifier]` | the one next thing to do for the pull request | built |
+| `mergelint next <change> [--as author\|verifier]` | the one next thing to do for the change | built |
 | `mergelint rules` | lists the rules and presets the installed plugins define | built |
 | `mergelint --version` | prints the version | built |
 | `mergelint stats` | which changes failed verification more than once, and how long each step took | planned |
@@ -26,7 +26,8 @@
 Every command that takes a `<change>` accepts either of:
 
 - **A pull request**: its number (`7` or `#7`), its URL, or the name of its
-  branch.
+  branch. A branch means the pull request opened from it most recently, open
+  or not.
 - **A commit**: its full hash, its URL, or `HEAD` for the commit checked out
   here. An abbreviated hash is not accepted. The commit has to be pushed:
   mergelint reads and writes on the forge.
@@ -39,7 +40,9 @@ repository that pushes without pull requests is judged.
 The two meet in one place. A record is about a commit, so a pull request is
 judged from the comments on it and the comments on its head commit together,
 in the order they were written; and a commit that is the head of a pull request
-is judged as that pull request. A record is written where it was asked for: on
+is judged as that pull request, when the pull request is in the same repository
+and was not opened from a fork. A pull request from a fork never stands in for
+a commit: whoever opens one chooses its title, its description and its base. A record is written where it was asked for: on
 the pull request for a pull request, on the commit for a commit.
 
 To stop a change before it reaches `main` without a pull request: push the
@@ -55,18 +58,23 @@ request or on the commit. After writing it, the command reads the change again
 and does three things:
 
 1. Prints `now: ...`: whether the change can merge with this record in place,
-   and if not, the one next thing and who does it. It is what `mergelint next`
-   would say.
+   and if not, the one next thing and who does it. It is judged as `can-merge`
+   judges, the oracle included, and it says how many warnings there are.
 2. Adds the same sentence to the comment it just wrote, under "Where this
    stands, as of this record", so a reader of the pull request sees it without
    running anything. This is the only time a comment is edited, and only by the
    command that wrote it a moment before; the records in it do not change.
 3. On a pull request, folds away as outdated the earlier comments whose records
    are all about commits that are no longer the head. They stay readable and
-   still count as history; they stop crowding the page.
+   still count as history; they stop crowding the page. The comment that names
+   the author is never folded.
 
-The record is written first and stands whatever happens to these three. With a
-forge given by `[forge] command`, only the first is done.
+The record is written first and stands whatever happens to these three. When
+the forge does not show the new record yet, cannot be read again, or the rules
+in `mergelint.toml` cannot be resolved, nothing is claimed about where the
+change stands: there is no `now:` line, the comment stays as written, and a
+line on standard error says why. With a forge given by `[forge] command`, only
+the first is done.
 
 ## Reaching the forge
 
@@ -117,8 +125,8 @@ the oracle's service.
 | --- | --- |
 | `0` | done; for `can-merge`, the change can merge; for `check`, every check passed |
 | `1` | the change cannot merge; for `check`, a check failed |
-| `2` | the command line was not understood |
-| `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the pull request could not be read, the checkout is not clean or not at the head |
+| `2` | the command line was not understood, a verdict that is not one of the five included |
+| `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the change could not be read, the checkout is not clean or not at the head |
 
 A change that could not be judged is never reported as one that can merge.
 
@@ -131,7 +139,7 @@ it was merged with, by the rules in force today.
 ```text
 #412  would pass  feat: add search
 #411  stopped by team/migration-needs-plan  fix: widen the id column
-#410  not judged: the pull request #410 changes 900 files and GitHub listed 100; ...
+#410  not judged: #410 changes 900 files and GitHub listed 100; ...
 3 merged pull requests judged by today's rules: 1 would be stopped, 1 would pass, 1 could not be judged
    1  team/migration-needs-plan
 ```
@@ -148,8 +156,7 @@ question are asked for every pull request listed.
 
 ## `mergelint can-merge <change>`
 
-Run in a directory that holds `mergelint.toml`. The pull request is a number, a
-URL or a branch.
+Run in a directory that holds `mergelint.toml`.
 
 Prints one line per finding, then one last line that is `can merge` or
 `cannot merge`:
@@ -168,19 +175,19 @@ happened.
 
 An `error` stops the merge. A `warn` is shown and does not.
 
-The CI checks the forge reports for the head are read with the pull request.
+The CI checks the forge reports for the head are read with the change.
 `mergelint/ci-passes` requires all of them to have passed; it is off unless
 the repository turns it on, because CI is not required. It is the one piece of
 evidence here that does not rest on what a record's writer says.
 
-A pull request whose changed files are listed only in part is not
+A change whose files are listed only in part is not
 judged: a rule limited to some paths could be skipped without anyone knowing.
 
 ## `mergelint check`
 
 Run at the root of a checkout, where `mergelint.toml` is. Runs every
 `[checks.<name>]` command on the checkout as it is, uncommitted work included,
-and records nothing. It needs no pull request and no GitHub CLI. This is the
+and records nothing. It needs no change on a forge and no GitHub CLI. This is the
 one to run while working.
 
 The last line is `checks passed; nothing was recorded` or
@@ -209,16 +216,16 @@ environment, use `--fresh`.
 
 ## `mergelint check <change>`
 
-Run at the root of a checkout of the pull request's head, where
+Run at the root of a checkout of the change's head, where
 `mergelint.toml` is. This is the one to run once the work is pushed.
 
 1. Refuses, running nothing, when the checkout has changes that are not
    committed, including files git does not track yet, or when its commit is
-   not the pull request's head. A record names a commit; the checks must have
+   not the change's head. A record names a commit; the checks must have
    run on exactly that commit.
 2. Runs every `[checks.<name>]` command with `sh`, in order, without input.
    One failing does not stop the rest.
-3. Writes one comment on the pull request. It holds the record,
+3. Writes one comment on the pull request or the commit. It holds the record,
    `mergelint-checks sha=<head> result=pass` or `result=fail`, out of sight,
    and says for readers which checks ran, with which commands, on which commit,
    and how each went. The output of a failed check is not posted.
@@ -227,7 +234,8 @@ With `--by <name>`, the same comment also records that the author of the change
 is the agent of that name, as `mergelint submit` would. Agents that share an
 account use it, so the author's side is one comment for each commit.
 
-Prints nothing for a check that passed. For one that failed, prints its name,
+Prints `ran and passed: <names>` for the checks that passed, and what they
+printed only with `--show`. For one that failed, prints its name,
 its command and its output. The last line is `checks passed at <sha>; recorded`
 or `checks failed at <sha>: <names>; recorded`.
 
@@ -255,7 +263,7 @@ repository is tested; mergelint does not.
 
 ## `mergelint next <change> [--as author|verifier]`
 
-Judges the pull request like `can-merge` and prints one line: the one thing to
+Judges the change like `can-merge` and prints one line: the one thing to
 do next, and who does it.
 
 ```text
@@ -277,21 +285,26 @@ The exit code is `0` whatever the answer; read the line.
 
 ## `mergelint submit <change> --by <name>`
 
-Writes `mergelint-submit sha=<head> by=<name>`: the author of the pull request
+Writes `mergelint-submit sha=<head> by=<name>`: the author of the change
 is the agent of that name, not the account that opened it. Agents that share
 one account need it, or every verdict from that account is the author's own.
 
 ## `mergelint verdict <change> <verdict> [--by <name>]`
 
-Run at the root of a checkout of the pull request's head. The verdict is
+Run at the root of a checkout of the change's head. The verdict is
 `PASS`, `PASS+NOTES`, `FAIL`, `cannot-run` or `not-run`. Refuses, like
 `check <change>`, when the checkout has uncommitted changes or is not at
 the head: a verdict is about the commit it names.
 
 Writes `mergelint-verdict sha=<head> verdict=<verdict>`, with `by=<name>` when
-given, as a comment on the pull request, and prints
+given, as a comment on the pull request or the commit, and prints
 `recorded <verdict> at <sha>`. A name is letters, digits, hyphens, underscores
 and dots.
+
+`--notes <file>` puts the file's text in the same comment, under "What was
+verified": what was run and what was seen. A verdict and its evidence are then
+one comment. The text is for readers and is never read as a record; it may be
+60,000 characters at most.
 
 The command records what it is told. Whether the verdict counts is for the
 rules: `pstack/author-not-verifier` does not accept the author's own.
