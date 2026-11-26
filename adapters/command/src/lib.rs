@@ -101,6 +101,7 @@ impl CommandForge {
                     || self.writers.contains(&writer),
                 writer: Actor::Person(writer),
                 text: text(comment, "text")?,
+                id: None,
             });
         }
         let pull = Pull {
@@ -151,7 +152,16 @@ impl MergedSource for CommandForge {
 }
 
 impl RecordWriter for CommandForge {
-    fn write(&self, reference: &str, comment: &str) -> Result<(), SourceError> {
-        self.run(&["record", reference], Some(comment)).map(|_| ())
+    fn write(&self, reference: &str, comment: &str) -> Result<Option<String>, SourceError> {
+        self.run(&["record", reference], Some(comment))
+            .map(|_| None)
+    }
+
+    fn amend(&self, _: &str, _: &str, _: &str) -> Result<(), SourceError> {
+        Ok(())
+    }
+
+    fn retire(&self, _: &[String]) -> Result<(), SourceError> {
+        Ok(())
     }
 }

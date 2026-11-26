@@ -9,11 +9,12 @@ use pull::read;
 use serde_json::{Value, json};
 use transport::{Cli, Http, Transport};
 
-const HEAD: &str = "fragment head on Commit { comments(first: 100) { nodes { id author { login } authorAssociation body createdAt } pageInfo { hasNextPage } } statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } pageInfo { hasNextPage } } } }";
-const PULL: &str = "fragment pull on PullRequest { number headRefOid title body changedFiles author { login __typename } comments(first: 100, after: $comments) { nodes { id author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } files(first: 100, after: $files) { nodes { path } pageInfo { hasNextPage endCursor } } commits(last: 1) { nodes { commit { ...head } } } }";
+const HEAD: &str = "fragment head on Commit { comments(first: 100) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage } } statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } pageInfo { hasNextPage } } } }";
+const PULL: &str = "fragment pull on PullRequest { number headRefOid title body changedFiles author { login __typename } comments(first: 100, after: $comments) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } files(first: 100, after: $files) { nodes { path } pageInfo { hasNextPage endCursor } } commits(last: 1) { nodes { commit { ...head } } } }";
 const ONE: &str = "query($owner: String!, $name: String!, $number: Int!, $comments: String, $files: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { ...pull } } }";
 const LIST: &str = "query($owner: String!, $name: String!, $limit: Int!, $after: String, $comments: String, $files: String) { repository(owner: $owner, name: $name) { pullRequests(states: [MERGED], first: $limit, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { ...pull } pageInfo { hasNextPage endCursor } } } }";
 const BRANCH: &str = "query($owner: String!, $name: String!, $branch: String!) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $branch, states: [OPEN], first: 1) { nodes { number } } } }";
+const MINIMIZE: &str = "mutation($id: ID!) { minimizeComment(input: {subjectId: $id, classifier: OUTDATED}) { minimizedComment { isMinimized } } }";
 const COMMIT: &str = "query($owner: String!, $name: String!, $sha: GitObjectID!) { repository(owner: $owner, name: $name) { object(oid: $sha) { ... on Commit { oid messageHeadline messageBody changedFilesIfAvailable author { name user { login __typename } } associatedPullRequests(first: 10) { nodes { number headRefOid } } ...head } } } }";
 
 const PAGES: usize = 200;
@@ -283,7 +284,10 @@ fn partial(node: &Value) -> bool {
 }
 
 fn comment(node: &Value) -> Value {
+    let retirable = node["isMinimized"].as_bool() == Some(false)
+        && node["viewerCanMinimize"].as_bool() == Some(true);
     json!({
+        "id": if retirable { node["id"].clone() } else { Value::Null },
         "author": { "login": node["author"]["login"].as_str().unwrap_or("ghost") },
         "authorAssociation": node["authorAssociation"],
         "body": node["body"],
@@ -398,18 +402,39 @@ impl MergedSource for Github {
     }
 }
 
+impl Github {
+    fn comments_of(&self, reference: &str) -> Result<(String, String), SourceError> {
+        Ok(match self.place(reference)? {
+            Place::Pull(at, number) => (
+                format!("repos/{}/{}/issues/{number}/comments", at.owner, at.name),
+                format!("repos/{}/{}/issues/comments", at.owner, at.name),
+            ),
+            Place::Commit(at, sha) => (
+                format!("repos/{}/{}/commits/{sha}/comments", at.owner, at.name),
+                format!("repos/{}/{}/comments", at.owner, at.name),
+            ),
+        })
+    }
+}
+
 impl RecordWriter for Github {
-    fn write(&self, reference: &str, comment: &str) -> Result<(), SourceError> {
-        let path = match self.place(reference)? {
-            Place::Pull(at, number) => {
-                format!("repos/{}/{}/issues/{number}/comments", at.owner, at.name)
-            }
-            Place::Commit(at, sha) => {
-                format!("repos/{}/{}/commits/{sha}/comments", at.owner, at.name)
-            }
-        };
+    fn write(&self, reference: &str, comment: &str) -> Result<Option<String>, SourceError> {
+        let (all, _) = self.comments_of(reference)?;
+        let written = self.transport.post(&all, &json!({ "body": comment }))?;
+        Ok(written["id"].as_u64().map(|id| id.to_string()))
+    }
+
+    fn amend(&self, reference: &str, written: &str, comment: &str) -> Result<(), SourceError> {
+        let (_, one) = self.comments_of(reference)?;
         self.transport
-            .post(&path, &json!({ "body": comment }))
+            .patch(&format!("{one}/{written}"), &json!({ "body": comment }))
             .map(|_| ())
+    }
+
+    fn retire(&self, comments: &[String]) -> Result<(), SourceError> {
+        for comment in comments {
+            self.query(MINIMIZE, json!({ "id": comment }))?;
+        }
+        Ok(())
     }
 }

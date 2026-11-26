@@ -40,6 +40,7 @@ pub fn read(
             may_record: WRITERS.contains(&association)
                 || writers.iter().any(|allowed| allowed == writer),
             text: body.to_owned(),
+            id: comment["id"].as_str().map(str::to_owned),
         });
     }
     let mut paths = Vec::new();

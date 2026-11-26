@@ -14,6 +14,7 @@ fn verdict(verdict: Verdict, at: &str) -> Record {
         sha: sha(at),
         by: Actor::Agent("verifier".to_owned()),
         account: Actor::Person("octo".to_owned()),
+        comment: None,
     }
 }
 
@@ -23,6 +24,7 @@ fn checks(passed: bool, at: &str) -> Record {
         sha: sha(at),
         by: Actor::Agent("worker".to_owned()),
         account: Actor::Person("octo".to_owned()),
+        comment: None,
     }
 }
 
@@ -110,6 +112,7 @@ fn records_that_are_not_verdicts_do_not_count() {
         sha: sha("b"),
         by: Actor::Agent("worker".to_owned()),
         account: Actor::Person("octo".to_owned()),
+        comment: None,
     };
     assert_eq!(messages(vec![checks]).len(), 1);
 }

@@ -103,7 +103,7 @@ fn passing_checks_are_recorded_on_the_pull_request_at_the_head() {
     assert_eq!(
         text(output.stdout),
         format!(
-            "ran and passed: files\nchecks passed at {}; recorded\n",
+            "ran and passed: files\nnow: it can merge.\nchecks passed at {}; recorded\n",
             checkout.head
         )
     );
@@ -247,7 +247,10 @@ fn a_verdict_is_written_to_the_pull_request_at_the_head() {
     let output = checkout.run(&["verdict", "7", "PASS+NOTES", "--by", "verifier"]);
     assert_eq!(
         text(output.stdout),
-        format!("recorded PASS+NOTES at {} by verifier\n", checkout.head)
+        format!(
+            "now: it can merge.\nrecorded PASS+NOTES at {} by verifier\n",
+            checkout.head
+        )
     );
     assert_eq!(output.status.code(), Some(0));
     let commented = checkout.commented().unwrap();
@@ -278,7 +281,10 @@ fn a_submit_names_the_author_on_the_pull_request() {
     let output = checkout.run(&["submit", "7", "--by", "worker"]);
     assert_eq!(
         text(output.stdout),
-        format!("recorded worker as the author at {}\n", checkout.head)
+        format!(
+            "now: it can merge.\nrecorded worker as the author at {}\n",
+            checkout.head
+        )
     );
     let commented = checkout.commented().unwrap();
     assert!(
@@ -333,7 +339,7 @@ fn a_commit_without_a_pull_request_is_checked_and_recorded_on_the_commit() {
     assert_eq!(
         text(output.stdout),
         format!(
-            "ran and passed: files\nchecks passed at {}; recorded\n",
+            "ran and passed: files\nnow: it can merge.\nchecks passed at {}; recorded\n",
             checkout.head
         )
     );
@@ -357,7 +363,10 @@ fn a_verdict_can_be_recorded_on_a_commit_by_its_full_hash() {
     let output = checkout.run(&["verdict", &checkout.head, "PASS", "--by", "verifier"]);
     assert_eq!(
         text(output.stdout),
-        format!("recorded PASS at {} by verifier\n", checkout.head)
+        format!(
+            "now: it can merge.\nrecorded PASS at {} by verifier\n",
+            checkout.head
+        )
     );
     assert!(checkout.posted_to().contains(&format!(
         "repos/acme/widgets/commits/{}/comments",
@@ -403,4 +412,59 @@ fn a_commit_is_judged_from_the_records_in_its_own_comments() {
     let output = recorded.run(&["can-merge", &head]);
     assert_eq!(text(output.stdout), "can merge\n");
     assert_eq!(output.status.code(), Some(0));
+}
+
+fn patched(checkout: &Checkout) -> String {
+    let patched = fs::read_to_string(checkout.root.join("patched")).unwrap();
+    let body: Value = serde_json::from_str(&patched).unwrap();
+    body["body"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn the_comment_is_completed_with_where_the_change_stands_and_older_records_are_retired() {
+    let config =
+        "extends = [\"mergelint/recommended\"]\n\n[checks.files]\nrun = \"ls mergelint.toml\"\n";
+    let checkout = checkout("check-settles", config);
+    let old = "a".repeat(40);
+    let mut pull = Pull::at(&checkout.head);
+    pull.comments = vec![
+        comment(
+            "octo",
+            "OWNER",
+            &format!("mergelint-checks sha={old} result=pass"),
+            "01",
+        ),
+        comment(
+            "octo",
+            "OWNER",
+            &format!("mergelint-checks sha={} result=pass", checkout.head),
+            "02",
+        ),
+    ];
+    fs::write(checkout.root.join("graphql.json"), pull.reply()).unwrap();
+    let output = checkout.check();
+    let shown = text(output.stdout);
+    assert!(
+        shown.contains("now: it cannot merge yet. Next, the verifier: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name>`.\n"),
+        "{shown}"
+    );
+    assert_eq!(
+        fs::read_to_string(checkout.root.join("patched-to")).unwrap(),
+        "api\nrepos/acme/widgets/issues/comments/41\n--method\nPATCH\n--input\n-\n"
+    );
+    let amended = patched(&checkout);
+    assert!(
+        amended.starts_with("<!--\nmergelint-checks sha="),
+        "{amended}"
+    );
+    assert!(
+        amended.contains(
+            "**Where this stands, as of this record:** it cannot merge yet. Next, the verifier:"
+        ),
+        "{amended}"
+    );
+    let asked = fs::read_to_string(checkout.root.join("bodies")).unwrap();
+    assert!(asked.contains("classifier: OUTDATED"), "{asked}");
+    assert!(asked.contains("\"id\":\"comment-01\""), "{asked}");
+    assert!(!asked.contains("\"id\":\"comment-02\""), "{asked}");
 }

@@ -22,6 +22,7 @@ fn pass(by: Actor, at: &str) -> Record {
         sha: sha(at),
         by,
         account: shared(),
+        comment: None,
     }
 }
 
@@ -31,6 +32,7 @@ fn submitted(by: Actor) -> Record {
         sha: sha("b"),
         by,
         account: shared(),
+        comment: None,
     }
 }
 
@@ -125,6 +127,7 @@ fn the_authors_checks_and_older_verdicts_are_not_verdicts_on_head() {
         sha: sha("b"),
         by: agent("worker"),
         account: shared(),
+        comment: None,
     };
     let records = vec![checks, pass(agent("worker"), "a")];
     assert!(found(&rule, &change("", records)).is_empty());
@@ -201,6 +204,7 @@ fn the_recommended_preset_needs_checks_and_a_verdict_from_someone_else_and_asks_
         sha: sha("b"),
         by: agent("worker"),
         account: shared(),
+        comment: None,
     };
     assert!(blocked(vec![checks(), pass(agent("worker"), "b")]));
     assert!(blocked(vec![pass(agent("verifier"), "b")]));

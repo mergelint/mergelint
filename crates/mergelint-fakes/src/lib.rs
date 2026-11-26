@@ -87,7 +87,7 @@ pub fn github_cli(tools: &Path, replies: &Path) -> io::Result<PathBuf> {
         tools,
         "gh",
         &format!(
-            "input=$(/bin/cat)\nprintf '%s\\n' \"$@\" >> '{at}/asked'\ncase \"$*\" in\n  *'--method POST'*) printf '%s' \"$input\" > '{at}/posted'; printf '%s\\n' \"$@\" > '{at}/posted-to'; echo '{{\"id\":1}}' ;;\n  'api graphql'*) /bin/cat '{at}/graphql.json' ;;\n  *) /bin/cat '{at}/rest.json' ;;\nesac"
+            "input=$(/bin/cat)\nprintf '%s\\n' \"$@\" >> '{at}/asked'\nprintf '%s\\n' \"$input\" >> '{at}/bodies'\ncase \"$*\" in\n  *'--method POST'*) printf '%s' \"$input\" > '{at}/posted'; printf '%s\\n' \"$@\" > '{at}/posted-to'; echo '{{\"id\":41}}' ;;\n  *'--method PATCH'*) printf '%s' \"$input\" > '{at}/patched'; printf '%s\\n' \"$@\" > '{at}/patched-to'; echo '{{\"id\":41}}' ;;\n  'api graphql'*) /bin/cat '{at}/graphql.json' ;;\n  *) /bin/cat '{at}/rest.json' ;;\nesac"
         ),
     )
 }

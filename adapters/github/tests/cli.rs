@@ -98,10 +98,11 @@ fn a_commit_is_read_with_a_query_and_a_listing_of_its_files() {
 fn a_record_is_posted_through_the_github_cli_with_its_text_on_standard_input() {
     let stand = stand("cli-writes");
     stand.replies("{}", "{}");
-    stand
+    let written = stand
         .github(None)
         .write("7", "the comment\nin full")
         .unwrap();
+    assert_eq!(written.as_deref(), Some("41"));
     assert_eq!(
         stand.read("posted-to"),
         "api\nrepos/acme/widgets/issues/7/comments\n--method\nPOST\n--input\n-\n"
@@ -184,4 +185,17 @@ fn a_github_cli_that_does_not_read_its_input_is_still_heard() {
     )
     .unwrap();
     assert_eq!(github.change("7").unwrap().head.as_str(), head());
+}
+
+#[test]
+fn a_comment_is_amended_through_the_github_cli() {
+    let stand = stand("cli-amends");
+    stand.replies("{}", "{}");
+    stand.github(None).amend("7", "41", "again").unwrap();
+    assert_eq!(
+        stand.read("patched-to"),
+        "api\nrepos/acme/widgets/issues/comments/41\n--method\nPATCH\n--input\n-\n"
+    );
+    let patched: Value = serde_json::from_str(&stand.read("patched")).unwrap();
+    assert_eq!(patched, json!({ "body": "again" }));
 }

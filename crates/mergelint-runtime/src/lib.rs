@@ -2,7 +2,7 @@ mod card;
 mod check;
 
 pub use check::{
-    Bench, CheckError, Checked, Failed, Machine, Tried, check, rehearse, submit, verdict,
+    Bench, CheckError, Checked, Failed, Machine, Recorded, Tried, check, rehearse, submit, verdict,
 };
 
 use mergelint_config::Config;
@@ -35,7 +35,7 @@ impl fmt::Display for JudgeError {
 
 impl Error for JudgeError {}
 
-fn ruleset(registry: &Registry, config: &Config) -> Result<Ruleset, JudgeError> {
+pub fn resolve(registry: &Registry, config: &Config) -> Result<Ruleset, JudgeError> {
     let mut registry = registry.clone();
     let mut levels = Vec::new();
     for declared in &config.declared {
@@ -79,7 +79,7 @@ pub fn audit(
     registry: &Registry,
     config: &Config,
 ) -> Result<Vec<Audited>, JudgeError> {
-    let ruleset = ruleset(registry, config)?;
+    let ruleset = resolve(registry, config)?;
     let merged = history.merged(limit).map_err(JudgeError::Source)?;
     Ok(merged
         .into_iter()
@@ -99,7 +99,7 @@ pub fn judge(
     registry: &Registry,
     config: &Config,
 ) -> Result<Report, JudgeError> {
-    let ruleset = ruleset(registry, config)?;
+    let ruleset = resolve(registry, config)?;
     let change = outside
         .changes
         .change(reference)

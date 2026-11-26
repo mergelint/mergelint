@@ -48,6 +48,26 @@ that commit once `can-merge` says yes. The hash does not change, so the records
 still cover it. Pushed straight to `main`, a commit can only be judged after
 the fact.
 
+## What a command leaves behind when it records
+
+`check <change>`, `verdict` and `submit` each write one comment, on the pull
+request or on the commit. After writing it, the command reads the change again
+and does three things:
+
+1. Prints `now: ...`: whether the change can merge with this record in place,
+   and if not, the one next thing and who does it. It is what `mergelint next`
+   would say.
+2. Adds the same sentence to the comment it just wrote, under "Where this
+   stands, as of this record", so a reader of the pull request sees it without
+   running anything. This is the only time a comment is edited, and only by the
+   command that wrote it a moment before; the records in it do not change.
+3. On a pull request, folds away as outdated the earlier comments whose records
+   are all about commits that are no longer the head. They stay readable and
+   still count as history; they stop crowding the page.
+
+The record is written first and stands whatever happens to these three. With a
+forge given by `[forge] command`, only the first is done.
+
 ## Reaching the forge
 
 Commands that read or write a change reach it in the first of these ways that

@@ -1,8 +1,10 @@
 # mergelint
 
-A linter for changes. A code linter reads the code; mergelint reads how a change
-was verified before it reaches `main`: which checks ran on which commit, who
-gave the verdict, and whether that verdict still covers the head.
+**A linter for changes: safely auto-merge your agents' work, only when it was checked and independently verified.**
+
+A code linter reads the code. mergelint reads how a change was verified before
+it reaches `main`: which checks ran on which commit, who gave the verdict, and
+whether that verdict still covers the head.
 
 Agents do the work. mergelint holds the process: the rules are in one file, they
 are judged by a program, and the same facts always give the same answer.

@@ -207,6 +207,7 @@ pub struct Comment {
     pub writer: Actor,
     pub may_record: bool,
     pub text: String,
+    pub id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -270,6 +271,7 @@ pub struct Record {
     pub sha: Sha,
     pub by: Actor,
     pub account: Actor,
+    pub comment: Option<String>,
 }
 
 impl Record {
@@ -344,6 +346,7 @@ impl Record {
             sha,
             by,
             account: writer.clone(),
+            comment: None,
         })
     }
 }
@@ -405,7 +408,10 @@ impl Change {
                         "{} may not write records here, so this one does not count: \"{line}\"",
                         comment.writer
                     )),
-                    Some(Ok(record)) => records.push(record),
+                    Some(Ok(record)) => records.push(Record {
+                        comment: comment.id.clone(),
+                        ..record
+                    }),
                     Some(Err(invalid)) => rejected.push(invalid.0),
                     None => {}
                 }
@@ -481,6 +487,16 @@ pub enum Role {
     Author,
     Verifier,
     Nobody,
+}
+
+impl fmt::Display for Role {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Author => "author",
+            Self::Verifier => "verifier",
+            Self::Nobody => "nobody",
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -599,6 +615,7 @@ mod tests {
                 sha: Sha::parse(&sha).unwrap(),
                 by: Actor::Agent("verifier".to_owned()),
                 account: person("octo"),
+                comment: None,
             }))
         );
         let kinds = [
@@ -727,10 +744,12 @@ mod tests {
     fn assembled(comments: &[(&str, String)]) -> Change {
         let comments: Vec<Comment> = comments
             .iter()
-            .map(|(writer, text)| Comment {
+            .enumerate()
+            .map(|(index, (writer, text))| Comment {
                 writer: person(writer),
                 may_record: *writer != "passerby",
                 text: text.clone(),
+                id: Some(format!("c{index}")),
             })
             .collect();
         let pull = Pull {
@@ -773,6 +792,12 @@ mod tests {
             ]
         );
         assert_eq!(change.records[1].by, person("hubot"));
+        let sources: Vec<Option<&str>> = change
+            .records
+            .iter()
+            .map(|record| record.comment.as_deref())
+            .collect();
+        assert_eq!(sources, [Some("c1"), Some("c3")]);
         assert_eq!(change.rejected.len(), 1);
         assert_eq!(change.author, person("octo"));
     }

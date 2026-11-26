@@ -53,6 +53,11 @@ Every command ends with one line that is the answer, and an exit code:
 
 Act on the last line and the exit code. Do not infer a yes from anything else.
 
+A command that records also prints a line starting `now:` just before the last
+one. It says whether the change can merge with that record in place and, if
+not, the next thing to do and whose it is. If it is yours, do it; if it is
+someone else's, stop.
+
 ## When you do not know what to do next
 
 `mergelint next <change> --as author` (or `--as verifier`) prints one

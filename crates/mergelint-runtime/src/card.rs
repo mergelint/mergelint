@@ -2,6 +2,24 @@ use crate::check::Tried;
 use mergelint_config::Config;
 use mergelint_model::{Sha, Verdict};
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Card {
+    main: String,
+    footer: String,
+}
+
+impl Card {
+    pub fn text(&self, standing: Option<&str>) -> String {
+        match standing {
+            Some(standing) => format!(
+                "{}**Where this stands, as of this record:** {standing}\n\n{}",
+                self.main, self.footer
+            ),
+            None => format!("{}{}", self.main, self.footer),
+        }
+    }
+}
+
 fn hidden(lines: &[String]) -> String {
     format!("<!--\n{}\n-->\n", lines.join("\n"))
 }
@@ -31,7 +49,7 @@ pub fn checks(
     config: &Config,
     tried: &Tried,
     author: Option<&str>,
-) -> String {
+) -> Card {
     let failed = tried.failed.len();
     let all = config.checks.len();
     let (title, outcome) = if failed == 0 {
@@ -67,15 +85,13 @@ pub fn checks(
     if let Some(author) = author {
         text.push_str(&format!("The author of this change is `{author}`.\n\n"));
     }
-    text.push_str(&footer(
-        "check",
-        head,
-        " A new commit needs the checks again.",
-    ));
-    text
+    Card {
+        main: text,
+        footer: footer("check", head, " A new commit needs the checks again."),
+    }
 }
 
-pub fn verdict(line: String, head: &Sha, verdict: Verdict, by: Option<&str>) -> String {
+pub fn verdict(line: String, head: &Sha, verdict: Verdict, by: Option<&str>) -> Card {
     let (mark, found) = match verdict {
         Verdict::Pass => ("✅", "found that it holds"),
         Verdict::PassWithNotes => ("✅", "found that it holds, with notes that do not block it"),
@@ -90,19 +106,23 @@ pub fn verdict(line: String, head: &Sha, verdict: Verdict, by: Option<&str>) -> 
         || "The account that wrote this comment".to_owned(),
         |name| format!("`{name}`"),
     );
-    format!(
-        "{}### {mark} Verdict: {}\n\n{who} verified commit `{}` and {found}.\n\n{}",
-        hidden(&[line]),
-        verdict.token(),
-        short(head),
-        footer("verdict", head, " A new commit needs a new verdict.")
-    )
+    Card {
+        main: format!(
+            "{}### {mark} Verdict: {}\n\n{who} verified commit `{}` and {found}.\n\n",
+            hidden(&[line]),
+            verdict.token(),
+            short(head)
+        ),
+        footer: footer("verdict", head, " A new commit needs a new verdict."),
+    }
 }
 
-pub fn submitted(line: String, head: &Sha, by: &str) -> String {
-    format!(
-        "{}### 📝 Author: `{by}`\n\nThe author of this change is the agent named `{by}`, not the account that opened it.\n\n{}",
-        hidden(&[line]),
-        footer("submit", head, "")
-    )
+pub fn submitted(line: String, head: &Sha, by: &str) -> Card {
+    Card {
+        main: format!(
+            "{}### 📝 Author: `{by}`\n\nThe author of this change is the agent named `{by}`, not the account that opened it.\n\n",
+            hidden(&[line])
+        ),
+        footer: footer("submit", head, ""),
+    }
 }

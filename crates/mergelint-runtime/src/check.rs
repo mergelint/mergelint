@@ -1,9 +1,11 @@
-use crate::card;
+use crate::card::{self, Card};
 use mergelint_config::Config;
-use mergelint_model::{Record, RecordKind, Sha, Verdict, is_agent_name};
+use mergelint_engine::{Next, Ruleset, evaluate, next};
+use mergelint_model::{Answers, Change, Record, RecordKind, Sha, Verdict, is_agent_name};
 use mergelint_ports::{
     ChangeSource, Checkout, LocalError, PassCache, RecordWriter, Runner, SourceError,
 };
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 
@@ -19,6 +21,7 @@ pub struct Bench<'a> {
     pub changes: &'a dyn ChangeSource,
     pub records: &'a dyn RecordWriter,
     pub machine: Machine<'a>,
+    pub rules: &'a Ruleset,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +42,13 @@ pub struct Tried {
 pub struct Checked {
     pub head: Sha,
     pub tried: Tried,
+    pub standing: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recorded {
+    pub head: Sha,
+    pub standing: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,15 +144,59 @@ pub fn check(
         ));
     }
     lines.push(Record::compose(&config.prefix, &kind, &checkout, None));
-    let comment = card::checks(&lines, &checkout, config, &tried, author);
-    bench
-        .records
-        .write(reference, &comment)
-        .map_err(CheckError::Source)?;
+    let card = card::checks(&lines, &checkout, config, &tried, author);
+    let standing = settle(bench, reference, &card)?;
     Ok(Checked {
         head: checkout,
         tried,
+        standing,
     })
+}
+
+fn standing(rules: &Ruleset, change: &Change, reference: &str) -> String {
+    match next(&evaluate(change, rules, &Answers::new())) {
+        Next::Done => "it can merge.".to_owned(),
+        Next::Wait { because } => format!("it cannot merge yet: {because}."),
+        Next::Do { who, action, .. } => format!(
+            "it cannot merge yet. Next, the {who}: {}.",
+            action.replace("<change>", reference)
+        ),
+    }
+}
+
+fn outdated(change: &Change) -> Vec<String> {
+    let mut at_head: BTreeMap<&str, bool> = BTreeMap::new();
+    for record in &change.records {
+        if let Some(comment) = &record.comment {
+            *at_head.entry(comment).or_default() |= record.sha == change.head;
+        }
+    }
+    at_head
+        .into_iter()
+        .filter(|(_, current)| !current)
+        .map(|(comment, _)| comment.to_owned())
+        .collect()
+}
+
+fn settle(bench: Bench<'_>, reference: &str, card: &Card) -> Result<Option<String>, CheckError> {
+    let written = bench
+        .records
+        .write(reference, &card.text(None))
+        .map_err(CheckError::Source)?;
+    let Ok(after) = bench.changes.change(reference) else {
+        return Ok(None);
+    };
+    let standing = standing(bench.rules, &after, reference);
+    if let Some(written) = written {
+        let _ = bench
+            .records
+            .amend(reference, &written, &card.text(Some(&standing)));
+    }
+    let outdated = outdated(&after);
+    if !outdated.is_empty() {
+        let _ = bench.records.retire(&outdated);
+    }
+    Ok(Some(standing))
 }
 
 fn at_head(bench: Bench<'_>, reference: &str) -> Result<Sha, CheckError> {
@@ -176,32 +230,28 @@ pub fn verdict(
     verdict: Verdict,
     by: Option<&str>,
     config: &Config,
-) -> Result<Sha, CheckError> {
+) -> Result<Recorded, CheckError> {
     let by = named(by)?;
-    let checkout = at_head(bench, reference)?;
-    let line = Record::compose(&config.prefix, &RecordKind::Verdict(verdict), &checkout, by);
-    bench
-        .records
-        .write(reference, &card::verdict(line, &checkout, verdict, by))
-        .map_err(CheckError::Source)?;
-    Ok(checkout)
+    let head = at_head(bench, reference)?;
+    let line = Record::compose(&config.prefix, &RecordKind::Verdict(verdict), &head, by);
+    let standing = settle(bench, reference, &card::verdict(line, &head, verdict, by))?;
+    Ok(Recorded { head, standing })
 }
 
 pub fn submit(
-    changes: &dyn ChangeSource,
-    records: &dyn RecordWriter,
+    bench: Bench<'_>,
     reference: &str,
     by: &str,
     config: &Config,
-) -> Result<Sha, CheckError> {
+) -> Result<Recorded, CheckError> {
     let by = named(Some(by))?;
-    let head = changes.change(reference).map_err(CheckError::Source)?.head;
+    let head = bench
+        .changes
+        .change(reference)
+        .map_err(CheckError::Source)?
+        .head;
     let line = Record::compose(&config.prefix, &RecordKind::Submitted, &head, by);
-    records
-        .write(
-            reference,
-            &card::submitted(line, &head, by.unwrap_or_default()),
-        )
-        .map_err(CheckError::Source)?;
-    Ok(head)
+    let card = card::submitted(line, &head, by.unwrap_or_default());
+    let standing = settle(bench, reference, &card)?;
+    Ok(Recorded { head, standing })
 }

@@ -1,4 +1,4 @@
-use crate::check::{config, machine};
+use crate::check::{config, machine, now, rules};
 use crate::forge::Forge;
 use mergelint_adapter_local::Local;
 use mergelint_model::Verdict;
@@ -13,22 +13,40 @@ pub fn verdict(reference: &str, token: &str, by: Option<&str>) -> Result<String,
     let forge = Forge::of(&config)?;
     let reference = &crate::forge::resolved(reference)?;
     let local = Local::new(Path::new("."));
+    let rules = rules(&config)?;
     let bench = Bench {
         changes: forge.changes(),
         records: forge.records(),
         machine: machine(&local),
+        rules: &rules,
     };
-    let head = record_verdict(bench, reference, verdict, by, &config)
+    let recorded = record_verdict(bench, reference, verdict, by, &config)
         .map_err(|error| error.to_string())?;
     let by = by.map(|name| format!(" by {name}")).unwrap_or_default();
-    Ok(format!("recorded {token} at {head}{by}\n"))
+    Ok(format!(
+        "{}recorded {token} at {}{by}\n",
+        now(recorded.standing.as_deref()),
+        recorded.head
+    ))
 }
 
 pub fn submit(reference: &str, by: &str) -> Result<String, String> {
     let config = config()?;
     let forge = Forge::of(&config)?;
     let reference = &crate::forge::resolved(reference)?;
-    let head = submit_change(forge.changes(), forge.records(), reference, by, &config)
-        .map_err(|error| error.to_string())?;
-    Ok(format!("recorded {by} as the author at {head}\n"))
+    let local = Local::new(Path::new("."));
+    let rules = rules(&config)?;
+    let bench = Bench {
+        changes: forge.changes(),
+        records: forge.records(),
+        machine: machine(&local),
+        rules: &rules,
+    };
+    let recorded =
+        submit_change(bench, reference, by, &config).map_err(|error| error.to_string())?;
+    Ok(format!(
+        "{}recorded {by} as the author at {}\n",
+        now(recorded.standing.as_deref()),
+        recorded.head
+    ))
 }

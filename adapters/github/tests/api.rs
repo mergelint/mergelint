@@ -252,7 +252,10 @@ fn a_record_goes_to_the_pull_request_or_to_the_commit_it_was_asked_for() {
     ])
     .unwrap();
     let api = api(&url);
-    api.write("7", "on the pull request").unwrap();
+    assert_eq!(
+        api.write("7", "on the pull request").unwrap().as_deref(),
+        Some("1")
+    );
     api.write(&head(), "on the commit").unwrap();
     let heard = heard.join().unwrap();
     assert!(
@@ -429,4 +432,73 @@ fn the_endpoints_follow_the_host_the_api_is_on() {
     let given = Endpoints::from(Some("https://a.example"), Some("https://b.example/gql"));
     assert_eq!(given.graphql, "https://b.example/gql");
     assert!(Github::with_token(given, "t", Some("not-a-repository"), "mergelint", &[]).is_err());
+}
+
+#[test]
+fn a_written_comment_is_amended_where_it_was_written() {
+    let (url, heard) = http(vec![
+        ("200 OK", json!({ "id": 41 }).to_string()),
+        ("200 OK", json!({ "id": 42 }).to_string()),
+    ])
+    .unwrap();
+    let api = api(&url);
+    api.amend("7", "41", "the whole comment again").unwrap();
+    api.amend(&head(), "42", "on the commit").unwrap();
+    let heard = heard.join().unwrap();
+    assert!(
+        heard[0]
+            .head
+            .starts_with("patch /repos/acme/widgets/issues/comments/41 http/1.1\r\n")
+    );
+    assert_eq!(
+        sent(&heard[0]),
+        json!({ "body": "the whole comment again" })
+    );
+    assert!(
+        heard[1]
+            .head
+            .starts_with("patch /repos/acme/widgets/comments/42 http/1.1\r\n")
+    );
+}
+
+#[test]
+fn comments_are_retired_by_marking_them_outdated() {
+    let done =
+        json!({ "data": { "minimizeComment": { "minimizedComment": { "isMinimized": true } } } });
+    let (url, heard) = http(vec![
+        ("200 OK", done.to_string()),
+        ("200 OK", done.to_string()),
+    ])
+    .unwrap();
+    api(&url)
+        .retire(&["comment-05".to_owned(), "comment-10".to_owned()])
+        .unwrap();
+    let heard = heard.join().unwrap();
+    assert_eq!(heard.len(), 2);
+    assert_eq!(sent(&heard[0])["variables"], json!({ "id": "comment-05" }));
+    assert!(
+        sent(&heard[0])["query"]
+            .as_str()
+            .unwrap()
+            .contains("classifier: OUTDATED")
+    );
+}
+
+#[test]
+fn a_comment_already_folded_or_not_ours_to_fold_is_not_offered_for_retiring() {
+    let mut folded = comment("hubot", "MEMBER", &verdict("PASS"), "10");
+    folded["isMinimized"] = json!(true);
+    let mut locked = comment("hubot", "MEMBER", &verdict("FAIL"), "11");
+    locked["viewerCanMinimize"] = json!(false);
+    let mut pull = Pull::at(&head());
+    pull.comments = vec![folded, locked, comment("hubot", "MEMBER", &checks(), "12")];
+    let (url, heard) = http(vec![("200 OK", pull.reply())]).unwrap();
+    let change = api(&url).change("7").unwrap();
+    let sources: Vec<Option<&str>> = change
+        .records
+        .iter()
+        .map(|record| record.comment.as_deref())
+        .collect();
+    assert_eq!(sources, [None, None, Some("comment-12")]);
+    heard.join().unwrap();
 }

@@ -1,7 +1,9 @@
 use crate::forge::Forge;
+use crate::plugins;
 use mergelint_adapter_local::Local;
 use mergelint_config::Config;
-use mergelint_runtime::{Bench, Checked, Failed, Machine, Tried, check, rehearse};
+use mergelint_engine::Ruleset;
+use mergelint_runtime::{Bench, Checked, Failed, Machine, Tried, check, rehearse, resolve};
 use std::fs;
 use std::path::Path;
 
@@ -21,6 +23,11 @@ pub fn machine(local: &Local) -> Machine<'_> {
     }
 }
 
+pub fn rules(config: &Config) -> Result<Ruleset, String> {
+    let registry = plugins::registry().map_err(|error| error.to_string())?;
+    resolve(&registry, config).map_err(|error| format!("{FILE}: {error}"))
+}
+
 pub fn try_out(fresh: bool) -> Result<Tried, String> {
     let local = Local::new(Path::new("."));
     rehearse(machine(&local), &config()?, fresh).map_err(|error| error.to_string())
@@ -31,10 +38,12 @@ pub fn record(reference: &str, fresh: bool, author: Option<&str>) -> Result<Chec
     let forge = Forge::of(&config)?;
     let reference = &crate::forge::resolved(reference)?;
     let local = Local::new(Path::new("."));
+    let rules = rules(&config)?;
     let bench = Bench {
         changes: forge.changes(),
         records: forge.records(),
         machine: machine(&local),
+        rules: &rules,
     };
     check(bench, reference, &config, fresh, author).map_err(|error| error.to_string())
 }
@@ -87,5 +96,11 @@ pub fn render_recorded(checked: &Checked) -> String {
             names(&checked.tried.failed)
         )
     };
-    shown(&checked.tried) + &last
+    shown(&checked.tried) + &now(checked.standing.as_deref()) + &last
+}
+
+pub fn now(standing: Option<&str>) -> String {
+    standing
+        .map(|standing| format!("now: {standing}\n"))
+        .unwrap_or_default()
 }

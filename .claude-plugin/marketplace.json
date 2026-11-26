@@ -1,11 +1,13 @@
 {
   "name": "mergelint",
-  "owner": { "name": "The mergelint contributors" },
+  "owner": {
+    "name": "The mergelint contributors"
+  },
   "plugins": [
     {
       "name": "mergelint",
       "source": "./",
-      "description": "A linter for changes: check, record and judge how a change was verified before it merges."
+      "description": "A linter for changes: safely auto-merge your agents' work, only when it was checked and independently verified."
     }
   ]
 }

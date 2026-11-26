@@ -44,7 +44,9 @@ pub trait Oracle: fmt::Debug {
 }
 
 pub trait RecordWriter: fmt::Debug {
-    fn write(&self, reference: &str, comment: &str) -> Result<(), SourceError>;
+    fn write(&self, reference: &str, comment: &str) -> Result<Option<String>, SourceError>;
+    fn amend(&self, reference: &str, written: &str, comment: &str) -> Result<(), SourceError>;
+    fn retire(&self, comments: &[String]) -> Result<(), SourceError>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

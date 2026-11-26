@@ -77,6 +77,8 @@ fn head(comments: &[Value], checks: &[Value]) -> Value {
 pub fn comment(login: &str, association: &str, body: &str, at: &str) -> Value {
     json!({
         "id": format!("comment-{at}"),
+        "isMinimized": false,
+        "viewerCanMinimize": true,
         "author": { "login": login },
         "authorAssociation": association,
         "body": body,
