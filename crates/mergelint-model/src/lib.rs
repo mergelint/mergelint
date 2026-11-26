@@ -359,8 +359,15 @@ pub struct Change {
     pub body: String,
     pub paths: Vec<String>,
     pub ci: Vec<CiCheck>,
+    pub span: Option<Span>,
     pub records: Vec<Record>,
     pub rejected: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Span {
+    pub base: Sha,
+    pub commits: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -384,6 +391,7 @@ pub struct Pull {
     pub body: String,
     pub paths: Vec<String>,
     pub ci: Vec<CiCheck>,
+    pub span: Option<Span>,
     pub comments: Vec<Comment>,
 }
 
@@ -429,6 +437,7 @@ impl Change {
             body: pull.body,
             paths: pull.paths,
             ci: pull.ci,
+            span: pull.span,
             records,
             rejected,
         }
@@ -759,6 +768,7 @@ mod tests {
             body: "body".to_owned(),
             paths: vec!["src/list.rs".to_owned()],
             ci: Vec::new(),
+            span: None,
             comments,
         };
         Change::assemble(pull, "mergelint")

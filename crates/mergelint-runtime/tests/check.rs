@@ -1,7 +1,7 @@
 use mergelint_config::parse;
 use mergelint_engine::{Judgment, Plugin, Registry, RuleDefinition, Ruleset};
 use mergelint_model::{
-    Actor, Change, Found, Level, Options, Record, RecordKind, RuleId, Severity, Sha, Verdict,
+    Actor, Change, Found, Level, Options, Record, RecordKind, RuleId, Severity, Sha, Span, Verdict,
 };
 use mergelint_ports::{
     ChangeSource, Checkout, LocalError, PassCache, Ran, RecordWriter, Runner, SourceError,
@@ -65,6 +65,7 @@ struct Forge {
     recorded: Vec<Record>,
     readable: Cell<usize>,
     stale: bool,
+    span: Option<Span>,
     written: RefCell<Vec<String>>,
     amended: RefCell<Vec<String>>,
     retired: RefCell<Vec<String>>,
@@ -89,6 +90,7 @@ impl ChangeSource for Forge {
             body: String::new(),
             paths: Vec::new(),
             ci: Vec::new(),
+            span: self.span.clone(),
             records,
             rejected: Vec::new(),
         })
@@ -170,6 +172,7 @@ fn forge(head: &str) -> Forge {
         recorded: Vec::new(),
         readable: Cell::new(usize::MAX),
         stale: false,
+        span: None,
         written: RefCell::new(Vec::new()),
         amended: RefCell::new(Vec::new()),
         retired: RefCell::new(Vec::new()),
@@ -861,4 +864,46 @@ fn a_reason_to_wait_is_put_on_one_line_and_cut_short() {
     );
     assert!(!said.contains('\n'));
     assert_eq!(said.chars().count(), "it cannot merge yet: .".len() + 200);
+}
+
+#[test]
+fn a_comment_says_how_many_commits_the_change_is_when_it_is_more_than_one() {
+    let mut forge = forge("b");
+    forge.span = Some(Span {
+        base: sha("a"),
+        commits: 4,
+    });
+    let desk = desk("b", true);
+    check(
+        bench(&forge, &desk),
+        "7",
+        &parse(PASSING).unwrap(),
+        false,
+        None,
+    )
+    .unwrap();
+    verdict(
+        bench(&forge, &desk),
+        "7",
+        Verdict::Pass,
+        Some("verifier"),
+        None,
+        &parse("").unwrap(),
+    )
+    .unwrap();
+    let written = forge.written.borrow();
+    assert!(
+        written[0].contains(
+            "were run on commit `bbbbbbbbbbbb`, the last of 4 commits since `aaaaaaaaaaaa`, and all of them passed."
+        ),
+        "{}",
+        written[0]
+    );
+    assert!(
+        written[1].contains(
+            "`verifier` verified commit `bbbbbbbbbbbb`, the last of 4 commits since `aaaaaaaaaaaa`, and found that it holds."
+        ),
+        "{}",
+        written[1]
+    );
 }

@@ -32,10 +32,25 @@ Every command that takes a `<change>` accepts either of:
   here. An abbreviated hash is not accepted. The commit has to be pushed:
   mergelint reads and writes on the forge.
 
-A commit needs no pull request. Its title and description are its message, its
-paths are the files it changes, and its records live in comments on the commit,
-written and trusted by the same rules as on a pull request. This is how a
-repository that pushes without pull requests is judged.
+A commit needs no pull request. It stands for everything between the
+repository's default branch and itself: when three commits were pushed to a
+branch, naming the last one names all three, as a pull request would. So:
+
+- Its paths are all the files changed since the default branch. A rule limited
+  to some paths applies when any commit on the way touched them.
+- Its title and description are the message of the commit that was named, the
+  last one.
+- Its records live in comments on that commit, written and trusted by the same
+  rules as on a pull request. A record on an earlier commit is about that
+  commit, and a new commit needs its own.
+- A comment written by a command says how many commits the change is and since
+  which one.
+
+A commit that is already in the default branch has nothing between the two and
+is judged alone, from the files it changes itself. When the commits on the way
+change 300 files or more, which is all the forge lists between two commits,
+the change is not judged; open a pull request for it. This is how a repository
+that pushes without pull requests is judged.
 
 The two meet in one place. A record is about a commit, so a pull request is
 judged from the comments on it and the comments on its head commit together,

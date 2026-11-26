@@ -47,6 +47,7 @@ fn found(rule: &str, records: Vec<Record>) -> Vec<String> {
         body: String::new(),
         paths: Vec::new(),
         ci: Vec::new(),
+        span: None,
         records,
         rejected: Vec::new(),
     };
@@ -130,6 +131,7 @@ fn a_record_that_could_not_be_read_is_reported_as_a_warning() {
         body: String::new(),
         paths: Vec::new(),
         ci: Vec::new(),
+        span: None,
         records: vec![checks(true, "b"), verdict(Verdict::Pass, "b")],
         rejected: vec![
             "sha is missing in the record \"mergelint-verdict verdict=PASS\"".to_owned(),
@@ -195,6 +197,7 @@ fn the_recommended_preset_needs_both_checks_and_a_verdict_at_head() {
             body: String::new(),
             paths: Vec::new(),
             ci: Vec::new(),
+            span: None,
             records,
             rejected: Vec::new(),
         };
@@ -233,6 +236,7 @@ fn ci(checks: &[(&str, Outcome)]) -> Vec<String> {
                 outcome: *outcome,
             })
             .collect(),
+        span: None,
         records: Vec::new(),
         rejected: Vec::new(),
     };

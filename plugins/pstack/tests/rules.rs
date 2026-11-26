@@ -44,6 +44,7 @@ fn change(body: &str, records: Vec<Record>) -> Change {
         body: body.to_owned(),
         paths: Vec::new(),
         ci: Vec::new(),
+        span: None,
         records,
         rejected: Vec::new(),
     }

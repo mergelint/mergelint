@@ -154,7 +154,14 @@ pub fn check(
         ));
     }
     lines.push(Record::compose(&config.prefix, &kind, &checkout, None));
-    let card = card::checks(&lines, &checkout, config, &tried, author);
+    let card = card::checks(
+        &lines,
+        &checkout,
+        config,
+        &tried,
+        author,
+        before.span.as_ref(),
+    );
     let standing = settle(bench, reference, &card, &before)?;
     Ok(Checked {
         head: checkout,
@@ -287,7 +294,7 @@ pub fn verdict(
     let before = at_head(bench, reference)?;
     let head = before.head.clone();
     let line = Record::compose(&config.prefix, &RecordKind::Verdict(verdict), &head, by);
-    let card = card::verdict(line, &head, verdict, by, notes);
+    let card = card::verdict(line, &head, verdict, by, notes, before.span.as_ref());
     let standing = settle(bench, reference, &card, &before)?;
     Ok(Recorded { head, standing })
 }

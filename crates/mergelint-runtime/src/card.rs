@@ -1,6 +1,6 @@
 use crate::check::Tried;
 use mergelint_config::Config;
-use mergelint_model::{Sha, Verdict};
+use mergelint_model::{Sha, Span, Verdict};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Card {
@@ -28,6 +28,18 @@ fn short(head: &Sha) -> &str {
     head.as_str().get(..12).unwrap_or(head.as_str())
 }
 
+fn commit(head: &Sha, span: Option<&Span>) -> String {
+    match span {
+        Some(span) if span.commits > 1 => format!(
+            "commit `{}`, the last of {} commits since `{}`",
+            short(head),
+            span.commits,
+            short(&span.base)
+        ),
+        _ => format!("commit `{}`", short(head)),
+    }
+}
+
 fn cell(command: &str) -> String {
     let escaped = command.replace('|', "\\|").replace('\n', " ");
     if escaped.contains('`') {
@@ -49,6 +61,7 @@ pub fn checks(
     config: &Config,
     tried: &Tried,
     author: Option<&str>,
+    span: Option<&Span>,
 ) -> Card {
     let failed = tried.failed.len();
     let all = config.checks.len();
@@ -74,8 +87,8 @@ pub fn checks(
     }
     let mut text = hidden(lines);
     text.push_str(&format!(
-        "{title}\n\nThe checks this repository declares in `mergelint.toml` were run on commit `{}`, and {outcome}.\n\n| Check | Command | Result |\n| --- | --- | --- |\n{rows}\n",
-        short(head)
+        "{title}\n\nThe checks this repository declares in `mergelint.toml` were run on {}, and {outcome}.\n\n| Check | Command | Result |\n| --- | --- | --- |\n{rows}\n",
+        commit(head, span)
     ));
     if failed > 0 {
         text.push_str(
@@ -97,6 +110,7 @@ pub fn verdict(
     verdict: Verdict,
     by: Option<&str>,
     notes: Option<&str>,
+    span: Option<&Span>,
 ) -> Card {
     let (mark, found) = match verdict {
         Verdict::Pass => ("✅", "found that it holds"),
@@ -114,10 +128,15 @@ pub fn verdict(
     );
     Card {
         main: format!(
-            "{}### {mark} Verdict: {}\n\n{who} verified commit `{}` and {found}.\n\n{}",
+            "{}### {mark} Verdict: {}\n\n{who} verified {}{} and {found}.\n\n{}",
             hidden(&[line]),
             verdict.token(),
-            short(head),
+            commit(head, span),
+            if span.is_some_and(|span| span.commits > 1) {
+                ","
+            } else {
+                ""
+            },
             notes
                 .map(str::trim)
                 .filter(|notes| !notes.is_empty())

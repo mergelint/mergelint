@@ -13,6 +13,7 @@ fn change(body: &str) -> Change {
         body: body.to_owned(),
         paths: Vec::new(),
         ci: Vec::new(),
+        span: None,
         records: Vec::new(),
         rejected: Vec::new(),
     }

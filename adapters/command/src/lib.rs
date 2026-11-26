@@ -1,4 +1,4 @@
-use mergelint_model::{Actor, Change, CiCheck, Comment, Outcome, Pull, Sha};
+use mergelint_model::{Actor, Change, CiCheck, Comment, Outcome, Pull, Sha, Span};
 use mergelint_ports::{ChangeSource, Merged, MergedSource, RecordWriter, SourceError};
 use serde_json::Value;
 use std::io::Write;
@@ -104,6 +104,14 @@ impl CommandForge {
                 id: None,
             });
         }
+        let span = match (pull["base"].as_str(), pull["commits"].as_u64()) {
+            (Some(base), Some(commits)) => Some(Span {
+                base: Sha::parse(base)
+                    .map_err(|invalid| SourceError(format!("the base is {invalid}")))?,
+                commits,
+            }),
+            _ => None,
+        };
         let pull = Pull {
             head,
             opened_by,
@@ -111,6 +119,7 @@ impl CommandForge {
             body: text(pull, "body")?,
             paths,
             ci,
+            span,
             comments,
         };
         Ok(Change::assemble(pull, &self.prefix))

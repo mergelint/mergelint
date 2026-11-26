@@ -14,11 +14,15 @@ record at the head covers it.
 It checks length and the order and names of headings. Whether every heading is
 required is not settled.
 
-## What a branch of several commits is, without a pull request
+## What describes a change of several commits, without a pull request
 
-A commit is judged alone: its message, its files, its records. When several
-commits are pushed to a branch and `main` is moved to the last, the checks ran
-on the whole tree and so cover them all, but rules about paths and about the
-description see only the last commit. A pull request is judged as the whole
-range. Leaning towards letting a commit be judged against a base, so that a
-branch is one change.
+A commit stands for everything since the default branch, and its paths are
+judged that way. Its title and description are still only the last commit's
+message, so a rule about the description, such as a required heading, has to be
+met there. A pull request has one description for the whole. Leaning towards
+giving rules every message in the range, and letting each say whether it wants
+one of them to qualify or all.
+
+Once `main` has moved to a commit, the range is gone: the commit is judged
+alone from then on. A record written when it lands, naming the base, would keep
+it.

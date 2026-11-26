@@ -37,8 +37,11 @@ repository has a `mergelint.toml`. Ask mergelint and repeat what it says.
 ## What a `<change>` is
 
 A pull request (its number, its URL or its branch) or a commit (its full hash,
-its URL, or `HEAD` for the commit checked out here). Use the pull request when there is
-one. A commit must be pushed before mergelint can read or record on it.
+its URL, or `HEAD` for the commit checked out here). Use the pull request when
+there is one. A commit must be pushed before mergelint can read or record on it.
+
+A commit stands for everything between the default branch and itself. If three
+commits were pushed to a branch, naming the last one names all three.
 
 ## Reading the answer
 
@@ -109,8 +112,11 @@ user has said this repository works that way.
 
 1. Check out the head of the change: the pull request's head, or the commit.
    Change nothing.
-2. Verify it yourself: run it, try the behaviour the description claims, read
-   the diff against what it says it does. Reading the author's summary is not
+2. Verify it yourself, all of it: every commit of the pull request, or for a
+   commit everything since the default branch
+   (`git diff <default branch>...<commit>`), not only the last commit. Run it,
+   try the behaviour the description claims, read the diff against what it says
+   it does. Reading the author's summary is not
    verifying. Run the checks with `mergelint check --fresh --show`: a pass
    remembered from the author's run is the author's evidence, not yours, and
    `--show` prints what the checks printed, so you see what ran.

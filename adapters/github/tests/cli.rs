@@ -77,7 +77,7 @@ fn another_host_is_named_to_the_github_cli() {
 }
 
 #[test]
-fn a_commit_is_read_with_a_query_and_a_listing_of_its_files() {
+fn a_commit_is_read_with_a_query_a_comparison_and_a_listing_of_its_files() {
     let stand = stand("cli-commit");
     stand.replies(
         &Commit::at(&head()).reply(),
@@ -88,8 +88,8 @@ fn a_commit_is_read_with_a_query_and_a_listing_of_its_files() {
     assert_eq!(
         stand.read("asked"),
         format!(
-            "api\ngraphql\n--input\n-\napi\nrepos/acme/widgets/commits/{}?per_page=100&page=1\n",
-            head()
+            "api\ngraphql\n--input\n-\napi\nrepos/acme/widgets/compare/main...{head}?per_page=1&page=1\napi\nrepos/acme/widgets/commits/{head}?per_page=100&page=1\n",
+            head = head()
         )
     );
 }

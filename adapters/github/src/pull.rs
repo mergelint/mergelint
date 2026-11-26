@@ -1,4 +1,4 @@
-use mergelint_model::{Actor, Change, CiCheck, Comment, Outcome, Pull, Sha};
+use mergelint_model::{Actor, Change, CiCheck, Comment, Outcome, Pull, Sha, Span};
 use mergelint_ports::SourceError;
 use serde_json::Value;
 
@@ -71,6 +71,10 @@ pub fn read(
             outcome: outcome(check),
         });
     }
+    let span = match (pull["base"].as_str(), pull["commits"].as_u64()) {
+        (Some(base), Some(commits)) => Sha::parse(base).ok().map(|base| Span { base, commits }),
+        _ => None,
+    };
     let pull = Pull {
         head,
         opened_by,
@@ -78,6 +82,7 @@ pub fn read(
         body: text("body")?.to_owned(),
         paths,
         ci,
+        span,
         comments,
     };
     Ok(Change::assemble(pull, prefix))

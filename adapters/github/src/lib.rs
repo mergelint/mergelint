@@ -10,17 +10,18 @@ use serde_json::{Value, json};
 use transport::{Cli, Http, Transport};
 
 const HEAD: &str = "fragment head on Commit { comments(first: 100) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage } } statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } pageInfo { hasNextPage } } } }";
-const PULL: &str = "fragment pull on PullRequest { number headRefOid title body changedFiles author { login __typename } comments(first: 100, after: $comments) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } files(first: 100, after: $files) { nodes { path } pageInfo { hasNextPage endCursor } } commits(last: 1) { nodes { commit { ...head } } } }";
+const PULL: &str = "fragment pull on PullRequest { number headRefOid baseRefOid title body changedFiles author { login __typename } comments(first: 100, after: $comments) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } files(first: 100, after: $files) { nodes { path } pageInfo { hasNextPage endCursor } } commits(last: 1) { totalCount nodes { commit { ...head } } } }";
 const ONE: &str = "query($owner: String!, $name: String!, $number: Int!, $comments: String, $files: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { ...pull } } }";
 const LIST: &str = "query($owner: String!, $name: String!, $limit: Int!, $after: String, $comments: String, $files: String) { repository(owner: $owner, name: $name) { pullRequests(states: [MERGED], first: $limit, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { ...pull } pageInfo { hasNextPage endCursor } } } }";
 const BRANCH: &str = "query($owner: String!, $name: String!, $branch: String!) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $branch, first: 1, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number } } } }";
 const MINIMIZE: &str = "mutation($id: ID!) { minimizeComment(input: {subjectId: $id, classifier: OUTDATED}) { minimizedComment { isMinimized } } }";
-const COMMIT: &str = "query($owner: String!, $name: String!, $sha: GitObjectID!) { repository(owner: $owner, name: $name) { object(oid: $sha) { ... on Commit { oid messageHeadline messageBody changedFilesIfAvailable author { name user { login __typename } } associatedPullRequests(first: 10) { nodes { number headRefOid isCrossRepository repository { nameWithOwner } } } ...head } } } }";
+const COMMIT: &str = "query($owner: String!, $name: String!, $sha: GitObjectID!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } object(oid: $sha) { ... on Commit { oid messageHeadline messageBody changedFilesIfAvailable author { name user { login __typename } } associatedPullRequests(first: 10) { nodes { number headRefOid isCrossRepository repository { nameWithOwner } } } ...head } } } }";
 
 const PAGES: usize = 200;
 const LISTED_AT_ONCE: usize = 25;
 const FILES_AT_ONCE: usize = 100;
 const FILE_PAGES: usize = 30;
+const COMPARED_AT_MOST: usize = 300;
 
 pub fn repository_of(remote: &str) -> Option<(String, String)> {
     let trimmed = remote.trim().trim_end_matches('/').trim_end_matches(".git");
@@ -44,6 +45,13 @@ struct Repository {
 enum Place {
     Pull(Repository, u64),
     Commit(Repository, Sha),
+}
+
+#[derive(Debug)]
+struct Since {
+    files: Vec<Value>,
+    base: Value,
+    commits: Value,
 }
 
 #[derive(Debug)]
@@ -234,8 +242,45 @@ impl Github {
         if let Some(number) = heading {
             return self.pull(at, number);
         }
+        let since = match self.since_default(at, sha, &data)? {
+            Some(since) => since,
+            None => Since {
+                files: self.files_of(at, sha)?,
+                base: Value::Null,
+                commits: Value::Null,
+            },
+        };
+        let files = since.files;
+        let author = &object["author"];
+        let login = author["user"]["login"]
+            .as_str()
+            .or_else(|| author["name"].as_str())
+            .unwrap_or("ghost");
+        let (comments, checks) = head_of(object)?;
+        Ok(json!({
+            "headRefOid": object["oid"],
+            "title": object["messageHeadline"],
+            "body": object["messageBody"],
+            "changedFiles": match since.commits.as_u64() {
+                Some(_) => files.len() as u64,
+                None => object["changedFilesIfAvailable"]
+                    .as_u64()
+                    .unwrap_or(files.len() as u64),
+            },
+            "author": {
+                "login": login,
+                "is_bot": author["user"]["__typename"].as_str() == Some("Bot")
+            },
+            "comments": comments,
+            "files": files,
+            "base": since.base,
+            "commits": since.commits,
+            "statusCheckRollup": checks
+        }))
+    }
+
+    fn files_of(&self, at: &Repository, sha: &Sha) -> Result<Vec<Value>, SourceError> {
         let mut files = Vec::new();
-        let mut whole = false;
         for page in 1..=FILE_PAGES {
             let listed = self.transport.get(&format!(
                 "repos/{}/{}/commits/{sha}?per_page={FILES_AT_ONCE}&page={page}",
@@ -247,35 +292,49 @@ impl Github {
                 .flatten()
                 .map(|file| json!({ "path": file["filename"] }))
                 .collect();
-            whole = names.len() < FILES_AT_ONCE;
+            let last = names.len() < FILES_AT_ONCE;
             files.extend(names);
-            if whole {
-                break;
+            if last {
+                return Ok(files);
             }
         }
-        if !whole {
+        Err(SourceError(format!(
+            "the commit {sha} changes more files than GitHub lists; it cannot be judged from part of its files"
+        )))
+    }
+
+    fn since_default(
+        &self,
+        at: &Repository,
+        sha: &Sha,
+        data: &Value,
+    ) -> Result<Option<Since>, SourceError> {
+        let Some(default) = data["repository"]["defaultBranchRef"]["name"].as_str() else {
+            return Ok(None);
+        };
+        let compared = self.transport.get(&format!(
+            "repos/{}/{}/compare/{default}...{sha}?per_page=1&page=1",
+            at.owner, at.name
+        ))?;
+        let ahead = compared["ahead_by"].as_u64().unwrap_or_default();
+        if ahead < 2 {
+            return Ok(None);
+        }
+        let files: Vec<Value> = compared["files"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|file| json!({ "path": file["filename"] }))
+            .collect();
+        if files.len() >= COMPARED_AT_MOST {
             return Err(SourceError(format!(
-                "the commit {sha} changes more files than GitHub lists; it cannot be judged from part of its files"
+                "the {ahead} commits up to {sha} change {COMPARED_AT_MOST} files or more, which is as many as GitHub lists between two commits; open a pull request to have all of them judged"
             )));
         }
-        let author = &object["author"];
-        let login = author["user"]["login"]
-            .as_str()
-            .or_else(|| author["name"].as_str())
-            .unwrap_or("ghost");
-        let (comments, checks) = head_of(object)?;
-        Ok(json!({
-            "headRefOid": object["oid"],
-            "title": object["messageHeadline"],
-            "body": object["messageBody"],
-            "changedFiles": object["changedFilesIfAvailable"].as_u64().unwrap_or(files.len() as u64),
-            "author": {
-                "login": login,
-                "is_bot": author["user"]["__typename"].as_str() == Some("Bot")
-            },
-            "comments": comments,
-            "files": files,
-            "statusCheckRollup": checks
+        Ok(Some(Since {
+            files,
+            base: compared["merge_base_commit"]["sha"].clone(),
+            commits: json!(ahead),
         }))
     }
 }
@@ -354,6 +413,8 @@ fn shaped(node: &Value) -> Result<Value, SourceError> {
             "is_bot": node["author"]["__typename"].as_str() == Some("Bot")
         },
         "comments": comments,
+        "base": node["baseRefOid"],
+        "commits": node["commits"]["totalCount"],
         "onCommit": on_commit,
         "files": nodes(&node["files"]),
         "statusCheckRollup": checks

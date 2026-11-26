@@ -1,6 +1,6 @@
 use mergelint_adapter_github::{Endpoints, Github, repository_of};
 use mergelint_fakes::github::{
-    Commit, Pull, branch, check_run, comment, commit_files, listed, no_commit,
+    Commit, Pull, branch, check_run, comment, commit_files, compared, listed, no_commit,
 };
 use mergelint_fakes::{Heard, http};
 use mergelint_model::{Actor, Outcome, RecordKind, Verdict};
@@ -24,6 +24,10 @@ fn api(url: &str) -> Github {
 
 fn sent(heard: &Heard) -> Value {
     serde_json::from_str(&heard.body).unwrap()
+}
+
+fn alone() -> String {
+    compared(1, &"a".repeat(40), &["src/list.rs"])
 }
 
 fn verdict(word: &str) -> String {
@@ -169,6 +173,7 @@ fn a_commit_without_a_pull_request_is_read_from_its_message_files_and_comments()
     commit.changed_files = Some(2);
     let (url, heard) = http(vec![
         ("200 OK", commit.reply()),
+        ("200 OK", alone()),
         ("200 OK", commit_files(&["src/list.rs", "db/001.sql"])),
     ])
     .unwrap();
@@ -188,6 +193,11 @@ fn a_commit_without_a_pull_request_is_read_from_its_message_files_and_comments()
         json!({ "owner": "acme", "name": "widgets", "sha": head() })
     );
     assert!(heard[1].head.starts_with(&format!(
+        "get /repos/acme/widgets/compare/main...{}?per_page=1&page=1 http/1.1\r\n",
+        head()
+    )));
+    assert_eq!(change.span, None);
+    assert!(heard[2].head.starts_with(&format!(
         "get /repos/acme/widgets/commits/{}?per_page=100&page=1 http/1.1\r\n",
         head()
     )));
@@ -230,6 +240,7 @@ fn a_commit_whose_files_are_only_partly_listed_and_an_author_without_an_account(
     commit.changed_files = Some(1);
     let (url, heard) = http(vec![
         ("200 OK", commit.reply()),
+        ("200 OK", alone()),
         ("200 OK", commit_files(&["src/list.rs"])),
     ])
     .unwrap();
@@ -240,6 +251,7 @@ fn a_commit_whose_files_are_only_partly_listed_and_an_author_without_an_account(
     large.changed_files = Some(900);
     let (url, heard) = http(vec![
         ("200 OK", large.reply()),
+        ("200 OK", alone()),
         ("200 OK", commit_files(&["src/list.rs"])),
     ])
     .unwrap();
@@ -520,6 +532,7 @@ fn a_pull_request_in_another_repository_or_from_a_fork_does_not_stand_in_for_the
             json!(cross);
         let (url, heard) = http(vec![
             ("200 OK", reply.to_string()),
+            ("200 OK", alone()),
             ("200 OK", commit_files(&["src/list.rs"])),
         ])
         .unwrap();
@@ -527,7 +540,7 @@ fn a_pull_request_in_another_repository_or_from_a_fork_does_not_stand_in_for_the
         assert_eq!(change.title, "fix: stop the flicker", "{repository}");
         let heard = heard.join().unwrap();
         assert!(
-            heard[1]
+            heard[2]
                 .head
                 .starts_with("get /repos/acme/widgets/commits/")
         );
@@ -567,7 +580,7 @@ fn a_commit_with_more_files_than_can_be_listed_is_not_judged_from_part_of_them()
     let page: Vec<&str> = names.iter().map(String::as_str).collect();
     let mut commit = Commit::at(&head());
     commit.changed_files = None;
-    let mut replies = vec![("200 OK", commit.reply())];
+    let mut replies = vec![("200 OK", commit.reply()), ("200 OK", alone())];
     replies.extend((0..30).map(|_| ("200 OK", commit_files(&page))));
     let (url, heard) = http(replies).unwrap();
     assert_eq!(
@@ -577,7 +590,7 @@ fn a_commit_with_more_files_than_can_be_listed_is_not_judged_from_part_of_them()
             head()
         )
     );
-    assert_eq!(heard.join().unwrap().len(), 31);
+    assert_eq!(heard.join().unwrap().len(), 32);
 }
 
 #[test]
@@ -595,5 +608,87 @@ fn a_write_github_rejects_is_an_error_and_never_reported_as_written() {
     let written = api.write("7", "too long").unwrap_err().0;
     assert!(written.contains("422"), "{written}");
     assert!(api.amend("7", "41", "too long").is_err());
+    heard.join().unwrap();
+}
+
+#[test]
+fn a_commit_stands_for_everything_since_the_default_branch() {
+    let base = "a".repeat(40);
+    let mut commit = Commit::at(&head());
+    commit.default_branch = Some("trunk".to_owned());
+    let (url, heard) = http(vec![
+        ("200 OK", commit.reply()),
+        (
+            "200 OK",
+            compared(
+                3,
+                &base,
+                &["db/migrations/001.sql", "src/list.rs", "docs/a.md"],
+            ),
+        ),
+    ])
+    .unwrap();
+    let change = api(&url).change(&head()).unwrap();
+    assert_eq!(
+        change.paths,
+        ["db/migrations/001.sql", "src/list.rs", "docs/a.md"]
+    );
+    let span = change.span.unwrap();
+    assert_eq!((span.base.as_str(), span.commits), (base.as_str(), 3));
+    assert_eq!(change.title, "fix: stop the flicker");
+    let heard = heard.join().unwrap();
+    assert_eq!(heard.len(), 2);
+    assert!(heard[1].head.starts_with(&format!(
+        "get /repos/acme/widgets/compare/trunk...{}?per_page=1&page=1 http/1.1\r\n",
+        head()
+    )));
+}
+
+#[test]
+fn a_commit_already_in_the_default_branch_is_judged_alone() {
+    let (url, heard) = http(vec![
+        ("200 OK", Commit::at(&head()).reply()),
+        ("200 OK", compared(0, &head(), &[])),
+        ("200 OK", commit_files(&["src/list.rs"])),
+    ])
+    .unwrap();
+    let change = api(&url).change(&head()).unwrap();
+    assert_eq!(change.paths, ["src/list.rs"]);
+    assert_eq!(change.span, None);
+    heard.join().unwrap();
+}
+
+#[test]
+fn a_range_with_as_many_files_as_the_forge_will_list_is_not_judged_from_part_of_them() {
+    let names: Vec<String> = (0..300)
+        .map(|index| format!("src/file{index}.rs"))
+        .collect();
+    let listed: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (url, heard) = http(vec![
+        ("200 OK", Commit::at(&head()).reply()),
+        ("200 OK", compared(40, &"a".repeat(40), &listed)),
+    ])
+    .unwrap();
+    assert_eq!(
+        api(&url).change(&head()).unwrap_err().0,
+        format!(
+            "the 40 commits up to {} change 300 files or more, which is as many as GitHub lists between two commits; open a pull request to have all of them judged",
+            head()
+        )
+    );
+    heard.join().unwrap();
+}
+
+#[test]
+fn a_pull_request_says_how_many_commits_it_is_and_what_it_is_based_on() {
+    let mut pull = Pull::at(&head());
+    pull.base = "c".repeat(40);
+    pull.commits = 4;
+    let (url, heard) = http(vec![("200 OK", pull.reply())]).unwrap();
+    let span = api(&url).change("7").unwrap().span.unwrap();
+    assert_eq!(
+        (span.base.as_str(), span.commits),
+        ("c".repeat(40).as_str(), 4)
+    );
     heard.join().unwrap();
 }

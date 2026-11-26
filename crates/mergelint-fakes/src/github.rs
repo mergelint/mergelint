@@ -13,6 +13,8 @@ pub struct Pull {
     pub files: Vec<String>,
     pub changed_files: Option<u64>,
     pub checks: Vec<Value>,
+    pub base: String,
+    pub commits: u64,
 }
 
 impl Pull {
@@ -29,6 +31,8 @@ impl Pull {
             files: Vec::new(),
             changed_files: None,
             checks: Vec::new(),
+            base: "0".repeat(40),
+            commits: 1,
         }
     }
 
@@ -41,6 +45,7 @@ impl Pull {
         json!({
             "number": self.number,
             "headRefOid": self.head,
+            "baseRefOid": self.base,
             "title": self.title,
             "body": self.body,
             "changedFiles": self.changed_files.unwrap_or(self.files.len() as u64),
@@ -56,7 +61,10 @@ impl Pull {
                 "nodes": files,
                 "pageInfo": { "hasNextPage": false, "endCursor": "f1" }
             },
-            "commits": { "nodes": [{ "commit": head(&self.commit_comments, &self.checks) }] }
+            "commits": {
+                "totalCount": self.commits,
+                "nodes": [{ "commit": head(&self.commit_comments, &self.checks) }]
+            }
         })
     }
 
@@ -121,6 +129,7 @@ pub struct Commit {
     pub checks: Vec<Value>,
     pub changed_files: Option<u64>,
     pub pulls: Vec<(u64, String, String)>,
+    pub default_branch: Option<String>,
 }
 
 impl Commit {
@@ -135,6 +144,7 @@ impl Commit {
             checks: Vec::new(),
             changed_files: Some(1),
             pulls: Vec::new(),
+            default_branch: Some("main".to_owned()),
         }
     }
 
@@ -173,8 +183,28 @@ impl Commit {
                 json!({ "nodes": pulls }),
             );
         }
-        json!({ "data": { "repository": { "object": object } } }).to_string()
+        let default = self
+            .default_branch
+            .as_ref()
+            .map(|name| json!({ "name": name }));
+        json!({ "data": { "repository": { "defaultBranchRef": default, "object": object } } })
+            .to_string()
     }
+}
+
+pub fn compared(ahead: u64, base: &str, paths: &[&str]) -> String {
+    let files: Vec<Value> = paths
+        .iter()
+        .map(|path| json!({ "filename": path }))
+        .collect();
+    json!({
+        "status": if ahead == 0 { "behind" } else { "ahead" },
+        "ahead_by": ahead,
+        "total_commits": ahead,
+        "merge_base_commit": { "sha": base },
+        "files": files
+    })
+    .to_string()
 }
 
 pub fn no_commit() -> String {

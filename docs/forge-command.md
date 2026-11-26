@@ -47,7 +47,13 @@ it asks.
 | `ci` | every CI result the forge has for `head`; `outcome` is `passed`, `failed` or `pending` |
 | `comments` | every comment on the change, oldest first, with its full text |
 
-Every field is required. Use an empty list, not a missing one. An outcome that
+Every field above is required. Use an empty list, not a missing one.
+
+Two more are optional and go together: `"base"`, the full hash of the commit
+the change is based on, and `"commits"`, how many commits the change is. With
+them, what mergelint writes says that a change is the last of several commits.
+For a commit that is not a pull request, `paths` should hold what changed since
+the default branch, not only in that commit. An outcome that
 is not one of the three counts as failed.
 
 Two of these carry weight:
