@@ -73,6 +73,27 @@ one to run while working.
 The last line is `checks passed; nothing was recorded` or
 `checks failed: <names>; nothing was recorded`.
 
+### Checks that already passed are not run again
+
+A check that passed is remembered for the exact set of files it ran on: the
+tree git would write for the checkout as it is, uncommitted and untracked files
+included. Running `check` again on the same files, with the same command, skips
+it and says so:
+
+```text
+not run again, passed earlier on exactly these files: lint, test (--fresh runs them)
+checks passed; nothing was recorded
+```
+
+Committing those files does not change the tree, so `check <pull request>`
+after a passing `check` records the pass without running anything. A failure
+is never remembered. `--fresh` runs everything.
+
+What is remembered lives under the repository's `.git/mergelint/`, shared by
+its worktrees, never committed. It knows the files and the command and nothing
+else: after changing a tool, a dependency outside the repository or the
+environment, use `--fresh`.
+
 ## `mergelint check <pull request>`
 
 Run at the root of a checkout of the pull request's head, where

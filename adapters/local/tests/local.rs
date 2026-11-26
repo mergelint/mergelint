@@ -1,7 +1,7 @@
 #![cfg(unix)]
 
 use mergelint_adapter_local::Local;
-use mergelint_ports::{Checkout, Runner};
+use mergelint_ports::{Checkout, PassCache, Runner};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -87,4 +87,49 @@ fn a_command_that_waits_for_input_gets_none() {
         .run("read line; echo \"got:$line\"")
         .unwrap();
     assert_eq!(read.output, "got:\n");
+}
+
+#[test]
+fn the_tree_names_the_files_as_they_are_and_is_the_commits_tree_once_committed() {
+    let folder = repository("tree");
+    let local = Local::new(&folder);
+    let committed = local.tree().unwrap();
+    assert_eq!(
+        committed,
+        git(&folder, &["rev-parse", "HEAD^{tree}"]).trim()
+    );
+    fs::write(folder.join("tracked.txt"), "two\n").unwrap();
+    fs::write(folder.join("untracked.txt"), "new\n").unwrap();
+    let working = local.tree().unwrap();
+    assert_ne!(working, committed);
+    assert_eq!(local.tree().unwrap(), working);
+    assert_eq!(git(&folder, &["status", "--porcelain"]).lines().count(), 2);
+    git(&folder, &["add", "."]);
+    git(&folder, &["commit", "--quiet", "--message", "second"]);
+    assert_eq!(local.tree().unwrap(), working);
+    assert!(local.clean().unwrap());
+}
+
+#[test]
+fn a_remembered_pass_is_for_one_tree_one_check_and_one_command() {
+    let folder = repository("remembers");
+    let local = Local::new(&folder);
+    let tree = local.tree().unwrap();
+    assert!(!local.passed(&tree, "test", "cargo test"));
+    local.remember(&tree, "test", "cargo test");
+    assert!(Local::new(&folder).passed(&tree, "test", "cargo test"));
+    assert!(!local.passed(&tree, "test", "cargo test --all"));
+    assert!(!local.passed(&tree, "lint", "cargo test"));
+    assert!(!local.passed(&"0".repeat(40), "test", "cargo test"));
+    assert!(local.clean().unwrap());
+}
+
+#[test]
+fn a_name_that_is_not_plain_is_never_remembered() {
+    let folder = repository("unsafe-name");
+    let local = Local::new(&folder);
+    let tree = local.tree().unwrap();
+    local.remember(&tree, "../escape", "true");
+    assert!(!local.passed(&tree, "../escape", "true"));
+    assert!(!folder.join(".git/mergelint/passed/escape").exists());
 }

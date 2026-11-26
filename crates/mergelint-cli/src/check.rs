@@ -1,7 +1,7 @@
 use mergelint_adapter_github::Github;
 use mergelint_adapter_local::Local;
 use mergelint_config::Config;
-use mergelint_runtime::{Bench, Checked, Failed, check, rehearse};
+use mergelint_runtime::{Bench, Checked, Failed, Machine, Tried, check, rehearse};
 use std::fs;
 use std::path::Path;
 
@@ -13,32 +13,45 @@ fn config() -> Result<Config, String> {
     mergelint_config::parse(&text).map_err(|error| format!("{FILE}: {error}"))
 }
 
-pub fn try_out() -> Result<Vec<Failed>, String> {
-    let local = Local::new(Path::new("."));
-    rehearse(&local, &config()?).map_err(|error| error.to_string())
+fn machine(local: &Local) -> Machine<'_> {
+    Machine {
+        checkout: local,
+        runner: local,
+        cache: local,
+    }
 }
 
-pub fn record(reference: &str) -> Result<Checked, String> {
+pub fn try_out(fresh: bool) -> Result<Tried, String> {
+    let local = Local::new(Path::new("."));
+    rehearse(machine(&local), &config()?, fresh).map_err(|error| error.to_string())
+}
+
+pub fn record(reference: &str, fresh: bool) -> Result<Checked, String> {
     let config = config()?;
     let github = Github::new("gh", &config.prefix, &config.writers);
     let local = Local::new(Path::new("."));
     let bench = Bench {
         changes: &github,
         records: &github,
-        checkout: &local,
-        runner: &local,
+        machine: machine(&local),
     };
-    check(bench, reference, &config).map_err(|error| error.to_string())
+    check(bench, reference, &config, fresh).map_err(|error| error.to_string())
 }
 
-fn outputs(failed: &[Failed]) -> String {
+fn shown(tried: &Tried) -> String {
     let mut text = String::new();
-    for check in failed {
+    for check in &tried.failed {
         text.push_str(&format!("---- {}: {}\n", check.name, check.run));
         text.push_str(&check.output);
         if !check.output.ends_with('\n') {
             text.push('\n');
         }
+    }
+    if !tried.reused.is_empty() {
+        text.push_str(&format!(
+            "not run again, passed earlier on exactly these files: {} (--fresh runs them)\n",
+            tried.reused.join(", ")
+        ));
     }
     text
 }
@@ -48,24 +61,27 @@ fn names(failed: &[Failed]) -> String {
     names.join(", ")
 }
 
-pub fn render_tried(failed: &[Failed]) -> String {
-    let last = if failed.is_empty() {
+pub fn render_tried(tried: &Tried) -> String {
+    let last = if tried.failed.is_empty() {
         "checks passed; nothing was recorded\n".to_owned()
     } else {
-        format!("checks failed: {}; nothing was recorded\n", names(failed))
+        format!(
+            "checks failed: {}; nothing was recorded\n",
+            names(&tried.failed)
+        )
     };
-    outputs(failed) + &last
+    shown(tried) + &last
 }
 
 pub fn render_recorded(checked: &Checked) -> String {
-    let last = if checked.failed.is_empty() {
+    let last = if checked.tried.failed.is_empty() {
         format!("checks passed at {}; recorded\n", checked.head)
     } else {
         format!(
             "checks failed at {}: {}; recorded\n",
             checked.head,
-            names(&checked.failed)
+            names(&checked.tried.failed)
         )
     };
-    outputs(&checked.failed) + &last
+    shown(&checked.tried) + &last
 }

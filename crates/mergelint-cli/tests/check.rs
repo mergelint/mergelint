@@ -180,3 +180,37 @@ fn without_a_pull_request_the_checks_run_on_work_in_progress_and_nothing_is_reco
     assert_eq!(after.status.code(), Some(0));
     assert_eq!(checkout.commented(), None);
 }
+
+fn runs(checkout: &Checkout) -> usize {
+    fs::read_to_string(checkout.tools.with_file_name("ran"))
+        .map(|log| log.lines().count())
+        .unwrap_or(0)
+}
+
+#[test]
+fn a_check_that_passed_on_these_files_is_not_run_again_until_they_change() {
+    let checkout = checkout(
+        "check-reuses",
+        "[checks.slow]\nrun = \"echo ran >> ../ran\"\n",
+    );
+    assert_eq!(
+        text(checkout.run(&["check"]).stdout),
+        "checks passed; nothing was recorded\n"
+    );
+    assert_eq!(
+        text(checkout.run(&["check"]).stdout),
+        "not run again, passed earlier on exactly these files: slow (--fresh runs them)\nchecks passed; nothing was recorded\n"
+    );
+    assert_eq!(runs(&checkout), 1);
+    let recorded = checkout.check();
+    assert!(
+        text(recorded.stdout).ends_with(&format!("checks passed at {}; recorded\n", checkout.head))
+    );
+    assert_eq!(runs(&checkout), 1);
+    assert!(checkout.commented().unwrap().contains("result=pass"));
+    checkout.run(&["check", "--fresh"]);
+    assert_eq!(runs(&checkout), 2);
+    fs::write(checkout.folder.join("scratch.txt"), "wip\n").unwrap();
+    checkout.run(&["check"]);
+    assert_eq!(runs(&checkout), 3);
+}

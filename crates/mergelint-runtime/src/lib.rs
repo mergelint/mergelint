@@ -1,6 +1,6 @@
 mod check;
 
-pub use check::{Bench, CheckError, Checked, Failed, check, rehearse};
+pub use check::{Bench, CheckError, Checked, Failed, Machine, Tried, check, rehearse};
 
 use mergelint_config::Config;
 use mergelint_engine::{Registry, RegistryError, Report, evaluate};

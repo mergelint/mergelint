@@ -11,6 +11,7 @@ Commands:
   can-merge <pull request>  Judge a pull request by the rules in mergelint.toml
   check                     Run the checks in mergelint.toml; record nothing
   check <pull request>      Run them on the pull request's head and record the result
+                            --fresh runs checks that already passed on these files
   rules                     List the rules and presets the installed plugins define
   --version                 Print the version
 ";
@@ -38,22 +39,30 @@ fn main() -> ExitCode {
                 Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
             }
         }
-        ["check"] => match check::try_out() {
-            Ok(failed) if failed.is_empty() => say(&check::render_tried(&failed)),
-            Ok(failed) => {
-                say(&check::render_tried(&failed));
-                ExitCode::from(NO)
+        ["check", rest @ ..] => {
+            let fresh = rest.contains(&"--fresh");
+            let others: Vec<&str> = rest
+                .iter()
+                .copied()
+                .filter(|word| *word != "--fresh")
+                .collect();
+            match others.as_slice() {
+                [] => match check::try_out(fresh) {
+                    Ok(tried) => answer(&check::render_tried(&tried), tried.failed.is_empty()),
+                    Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
+                },
+                [reference] if !reference.starts_with('-') => {
+                    match check::record(reference, fresh) {
+                        Ok(checked) => answer(
+                            &check::render_recorded(&checked),
+                            checked.tried.failed.is_empty(),
+                        ),
+                        Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
+                    }
+                }
+                _ => fail(USAGE, USAGE_ERROR),
             }
-            Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
-        },
-        ["check", reference] if !reference.starts_with('-') => match check::record(reference) {
-            Ok(checked) if checked.failed.is_empty() => say(&check::render_recorded(&checked)),
-            Ok(checked) => {
-                say(&check::render_recorded(&checked));
-                ExitCode::from(NO)
-            }
-            Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
-        },
+        }
         _ => fail(USAGE, USAGE_ERROR),
     }
 }
@@ -69,6 +78,11 @@ fn rules() -> Result<String, String> {
         text.push_str(&format!("preset {preset}\n"));
     }
     Ok(text)
+}
+
+fn answer(text: &str, yes: bool) -> ExitCode {
+    let said = say(text);
+    if yes { said } else { ExitCode::from(NO) }
 }
 
 fn say(text: &str) -> ExitCode {

@@ -1,15 +1,23 @@
 use mergelint_config::Config;
 use mergelint_model::{Record, RecordKind, Sha};
-use mergelint_ports::{ChangeSource, Checkout, LocalError, RecordWriter, Runner, SourceError};
+use mergelint_ports::{
+    ChangeSource, Checkout, LocalError, PassCache, RecordWriter, Runner, SourceError,
+};
 use std::error::Error;
 use std::fmt;
+
+#[derive(Debug, Clone, Copy)]
+pub struct Machine<'a> {
+    pub checkout: &'a dyn Checkout,
+    pub runner: &'a dyn Runner,
+    pub cache: &'a dyn PassCache,
+}
 
 #[derive(Debug, Clone, Copy)]
 pub struct Bench<'a> {
     pub changes: &'a dyn ChangeSource,
     pub records: &'a dyn RecordWriter,
-    pub checkout: &'a dyn Checkout,
-    pub runner: &'a dyn Runner,
+    pub machine: Machine<'a>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,10 +27,16 @@ pub struct Failed {
     pub output: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Tried {
+    pub failed: Vec<Failed>,
+    pub reused: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Checked {
     pub head: Sha,
-    pub failed: Vec<Failed>,
+    pub tried: Tried,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,30 +70,47 @@ impl fmt::Display for CheckError {
 
 impl Error for CheckError {}
 
-pub fn rehearse(runner: &dyn Runner, config: &Config) -> Result<Vec<Failed>, CheckError> {
+pub fn rehearse(machine: Machine<'_>, config: &Config, fresh: bool) -> Result<Tried, CheckError> {
     if config.checks.is_empty() {
         return Err(CheckError::NoChecks);
     }
-    let mut failed = Vec::new();
+    let tree = machine.checkout.tree().ok();
+    let mut tried = Tried::default();
     for check in &config.checks {
-        let ran = runner.run(&check.run).map_err(CheckError::Local)?;
-        if !ran.passed {
-            failed.push(Failed {
+        let known = tree
+            .as_deref()
+            .filter(|tree| !fresh && machine.cache.passed(tree, &check.name, &check.run));
+        if known.is_some() {
+            tried.reused.push(check.name.clone());
+            continue;
+        }
+        let ran = machine.runner.run(&check.run).map_err(CheckError::Local)?;
+        if ran.passed {
+            if let Some(tree) = &tree {
+                machine.cache.remember(tree, &check.name, &check.run);
+            }
+        } else {
+            tried.failed.push(Failed {
                 name: check.name.clone(),
                 run: check.run.clone(),
                 output: ran.output,
             });
         }
     }
-    Ok(failed)
+    Ok(tried)
 }
 
-pub fn check(bench: Bench<'_>, reference: &str, config: &Config) -> Result<Checked, CheckError> {
+pub fn check(
+    bench: Bench<'_>,
+    reference: &str,
+    config: &Config,
+    fresh: bool,
+) -> Result<Checked, CheckError> {
     if config.checks.is_empty() {
         return Err(CheckError::NoChecks);
     }
-    let checkout = bench.checkout.head().map_err(CheckError::Local)?;
-    if !bench.checkout.clean().map_err(CheckError::Local)? {
+    let checkout = bench.machine.checkout.head().map_err(CheckError::Local)?;
+    if !bench.machine.checkout.clean().map_err(CheckError::Local)? {
         return Err(CheckError::Dirty(checkout));
     }
     let change = bench
@@ -92,13 +123,17 @@ pub fn check(bench: Bench<'_>, reference: &str, config: &Config) -> Result<Check
             checkout,
         });
     }
-    let failed = rehearse(bench.runner, config)?;
+    let tried = rehearse(bench.machine, config, fresh)?;
     let kind = RecordKind::Checks {
-        passed: failed.is_empty(),
+        passed: tried.failed.is_empty(),
     };
     let mut comment = Record::compose(&config.prefix, &kind, &checkout, None);
-    if !failed.is_empty() {
-        let names: Vec<&str> = failed.iter().map(|check| check.name.as_str()).collect();
+    if !tried.failed.is_empty() {
+        let names: Vec<&str> = tried
+            .failed
+            .iter()
+            .map(|check| check.name.as_str())
+            .collect();
         comment.push_str(&format!("\n\nFailed: {}", names.join(", ")));
     }
     bench
@@ -107,6 +142,6 @@ pub fn check(bench: Bench<'_>, reference: &str, config: &Config) -> Result<Check
         .map_err(CheckError::Source)?;
     Ok(Checked {
         head: checkout,
-        failed,
+        tried,
     })
 }

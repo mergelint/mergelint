@@ -50,6 +50,12 @@ impl Error for LocalError {}
 pub trait Checkout: fmt::Debug {
     fn head(&self) -> Result<Sha, LocalError>;
     fn clean(&self) -> Result<bool, LocalError>;
+    fn tree(&self) -> Result<String, LocalError>;
+}
+
+pub trait PassCache: fmt::Debug {
+    fn passed(&self, tree: &str, name: &str, command: &str) -> bool;
+    fn remember(&self, tree: &str, name: &str, command: &str);
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

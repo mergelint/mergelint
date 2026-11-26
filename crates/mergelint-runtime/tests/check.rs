@@ -1,8 +1,11 @@
 use mergelint_config::parse;
 use mergelint_model::{Actor, Change, Sha};
-use mergelint_ports::{ChangeSource, Checkout, LocalError, Ran, RecordWriter, Runner, SourceError};
-use mergelint_runtime::{Bench, CheckError, check, rehearse};
+use mergelint_ports::{
+    ChangeSource, Checkout, LocalError, PassCache, Ran, RecordWriter, Runner, SourceError,
+};
+use mergelint_runtime::{Bench, CheckError, Machine, check, rehearse};
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 
 fn sha(letter: &str) -> Sha {
     Sha::parse(&letter.repeat(40)).unwrap()
@@ -39,13 +42,15 @@ impl RecordWriter for Forge {
 }
 
 #[derive(Debug)]
-struct Machine {
+struct Desk {
     head: Sha,
     clean: bool,
+    tree: RefCell<Option<String>>,
     ran: RefCell<Vec<String>>,
+    remembered: RefCell<BTreeSet<(String, String, String)>>,
 }
 
-impl Checkout for Machine {
+impl Checkout for Desk {
     fn head(&self) -> Result<Sha, LocalError> {
         Ok(self.head.clone())
     }
@@ -53,15 +58,34 @@ impl Checkout for Machine {
     fn clean(&self) -> Result<bool, LocalError> {
         Ok(self.clean)
     }
+
+    fn tree(&self) -> Result<String, LocalError> {
+        self.tree
+            .borrow()
+            .clone()
+            .ok_or_else(|| LocalError("not a checkout".to_owned()))
+    }
 }
 
-impl Runner for Machine {
+impl Runner for Desk {
     fn run(&self, command: &str) -> Result<Ran, LocalError> {
         self.ran.borrow_mut().push(command.to_owned());
         Ok(Ran {
             passed: !command.contains("broken"),
             output: format!("output of {command}\n"),
         })
+    }
+}
+
+impl PassCache for Desk {
+    fn passed(&self, tree: &str, name: &str, command: &str) -> bool {
+        let key = (tree.to_owned(), name.to_owned(), command.to_owned());
+        self.remembered.borrow().contains(&key)
+    }
+
+    fn remember(&self, tree: &str, name: &str, command: &str) {
+        let key = (tree.to_owned(), name.to_owned(), command.to_owned());
+        self.remembered.borrow_mut().insert(key);
     }
 }
 
@@ -72,20 +96,29 @@ fn forge(head: &str) -> Forge {
     }
 }
 
-fn machine(head: &str, clean: bool) -> Machine {
-    Machine {
+fn desk(head: &str, clean: bool) -> Desk {
+    Desk {
         head: sha(head),
         clean,
+        tree: RefCell::new(Some("tree-one".to_owned())),
         ran: RefCell::new(Vec::new()),
+        remembered: RefCell::new(BTreeSet::new()),
     }
 }
 
-fn bench<'a>(forge: &'a Forge, machine: &'a Machine) -> Bench<'a> {
+fn machine(desk: &Desk) -> Machine<'_> {
+    Machine {
+        checkout: desk,
+        runner: desk,
+        cache: desk,
+    }
+}
+
+fn bench<'a>(forge: &'a Forge, desk: &'a Desk) -> Bench<'a> {
     Bench {
         changes: forge,
         records: forge,
-        checkout: machine,
-        runner: machine,
+        machine: machine(desk),
     }
 }
 
@@ -94,11 +127,11 @@ const FAILING: &str = "[checks.lint]\nrun = \"broken lint\"\n\n[checks.test]\nru
 
 #[test]
 fn every_declared_check_runs_and_a_pass_is_recorded_at_the_head() {
-    let (forge, machine) = (forge("b"), machine("b", true));
-    let checked = check(bench(&forge, &machine), "7", &parse(PASSING).unwrap()).unwrap();
-    assert!(checked.failed.is_empty());
+    let (forge, desk) = (forge("b"), desk("b", true));
+    let checked = check(bench(&forge, &desk), "7", &parse(PASSING).unwrap(), false).unwrap();
+    assert!(checked.tried.failed.is_empty());
     assert_eq!(checked.head, sha("b"));
-    assert_eq!(*machine.ran.borrow(), ["lint .", "test all"]);
+    assert_eq!(*desk.ran.borrow(), ["lint .", "test all"]);
     assert_eq!(
         *forge.written.borrow(),
         [format!(
@@ -110,10 +143,11 @@ fn every_declared_check_runs_and_a_pass_is_recorded_at_the_head() {
 
 #[test]
 fn a_failing_check_does_not_stop_the_others_and_a_fail_is_recorded_with_their_names() {
-    let (forge, machine) = (forge("b"), machine("b", true));
-    let checked = check(bench(&forge, &machine), "7", &parse(FAILING).unwrap()).unwrap();
-    assert_eq!(machine.ran.borrow().len(), 3);
+    let (forge, desk) = (forge("b"), desk("b", true));
+    let checked = check(bench(&forge, &desk), "7", &parse(FAILING).unwrap(), false).unwrap();
+    assert_eq!(desk.ran.borrow().len(), 3);
     let failed: Vec<(&str, &str)> = checked
+        .tried
         .failed
         .iter()
         .map(|check| (check.name.as_str(), check.output.as_str()))
@@ -136,42 +170,42 @@ fn a_failing_check_does_not_stop_the_others_and_a_fail_is_recorded_with_their_na
 
 #[test]
 fn the_configured_prefix_starts_the_record() {
-    let (forge, machine) = (forge("b"), machine("b", true));
+    let (forge, desk) = (forge("b"), desk("b", true));
     let config = parse(&format!("{PASSING}\n[records]\nprefix = \"acme\"\n")).unwrap();
-    check(bench(&forge, &machine), "7", &config).unwrap();
+    check(bench(&forge, &desk), "7", &config, false).unwrap();
     assert!(forge.written.borrow()[0].starts_with("7: acme-checks sha="));
 }
 
 #[test]
 fn nothing_runs_or_is_recorded_on_a_checkout_with_changes_outside_its_commit() {
-    let (forge, machine) = (forge("b"), machine("b", false));
+    let (forge, desk) = (forge("b"), desk("b", false));
     assert_eq!(
-        check(bench(&forge, &machine), "7", &parse(PASSING).unwrap()).unwrap_err(),
+        check(bench(&forge, &desk), "7", &parse(PASSING).unwrap(), false).unwrap_err(),
         CheckError::Dirty(sha("b"))
     );
-    assert!(machine.ran.borrow().is_empty());
+    assert!(desk.ran.borrow().is_empty());
     assert!(forge.written.borrow().is_empty());
 }
 
 #[test]
 fn nothing_runs_or_is_recorded_on_a_checkout_that_is_not_the_pull_requests_head() {
-    let (forge, machine) = (forge("b"), machine("a", true));
+    let (forge, desk) = (forge("b"), desk("a", true));
     assert_eq!(
-        check(bench(&forge, &machine), "7", &parse(PASSING).unwrap()).unwrap_err(),
+        check(bench(&forge, &desk), "7", &parse(PASSING).unwrap(), false).unwrap_err(),
         CheckError::NotAtHead {
             head: sha("b"),
             checkout: sha("a")
         }
     );
-    assert!(machine.ran.borrow().is_empty());
+    assert!(desk.ran.borrow().is_empty());
     assert!(forge.written.borrow().is_empty());
 }
 
 #[test]
 fn a_file_that_declares_no_checks_is_an_error_not_a_pass() {
-    let (forge, machine) = (forge("b"), machine("b", true));
+    let (forge, desk) = (forge("b"), desk("b", true));
     assert_eq!(
-        check(bench(&forge, &machine), "7", &parse("").unwrap()).unwrap_err(),
+        check(bench(&forge, &desk), "7", &parse("").unwrap(), false).unwrap_err(),
         CheckError::NoChecks
     );
     assert!(forge.written.borrow().is_empty());
@@ -179,18 +213,85 @@ fn a_file_that_declares_no_checks_is_an_error_not_a_pass() {
 
 #[test]
 fn a_rehearsal_runs_the_checks_on_whatever_is_there_and_records_nothing() {
-    let dirty = machine("a", false);
-    let failed = rehearse(&dirty, &parse(FAILING).unwrap()).unwrap();
-    let names: Vec<&str> = failed.iter().map(|check| check.name.as_str()).collect();
+    let dirty = desk("a", false);
+    let tried = rehearse(machine(&dirty), &parse(FAILING).unwrap(), false).unwrap();
+    let names: Vec<&str> = tried
+        .failed
+        .iter()
+        .map(|check| check.name.as_str())
+        .collect();
     assert_eq!(names, ["lint", "types"]);
     assert_eq!(dirty.ran.borrow().len(), 3);
-    assert!(
-        rehearse(&dirty, &parse(PASSING).unwrap())
-            .unwrap()
-            .is_empty()
-    );
     assert_eq!(
-        rehearse(&dirty, &parse("").unwrap()).unwrap_err(),
+        rehearse(machine(&dirty), &parse("").unwrap(), false).unwrap_err(),
         CheckError::NoChecks
     );
+}
+
+#[test]
+fn a_check_that_passed_on_exactly_these_files_is_not_run_again() {
+    let desk = desk("b", false);
+    let config = parse(PASSING).unwrap();
+    let first = rehearse(machine(&desk), &config, false).unwrap();
+    assert!(first.reused.is_empty());
+    let second = rehearse(machine(&desk), &config, false).unwrap();
+    assert_eq!(second.reused, ["lint", "test"]);
+    assert!(second.failed.is_empty());
+    assert_eq!(desk.ran.borrow().len(), 2);
+}
+
+#[test]
+fn a_pass_recorded_after_a_rehearsal_on_the_same_files_runs_nothing_and_still_records() {
+    let (forge, desk) = (forge("b"), desk("b", true));
+    let config = parse(PASSING).unwrap();
+    rehearse(machine(&desk), &config, false).unwrap();
+    let checked = check(bench(&forge, &desk), "7", &config, false).unwrap();
+    assert_eq!(checked.tried.reused, ["lint", "test"]);
+    assert_eq!(desk.ran.borrow().len(), 2);
+    assert_eq!(forge.written.borrow().len(), 1);
+}
+
+#[test]
+fn changed_files_a_changed_command_a_failure_or_asking_for_fresh_runs_the_check_again() {
+    let desk = desk("b", false);
+    let config = parse(PASSING).unwrap();
+    rehearse(machine(&desk), &config, false).unwrap();
+    *desk.tree.borrow_mut() = Some("tree-two".to_owned());
+    assert!(
+        rehearse(machine(&desk), &config, false)
+            .unwrap()
+            .reused
+            .is_empty()
+    );
+    let edited = parse(&PASSING.replace("lint .", "lint --strict .")).unwrap();
+    assert_eq!(
+        rehearse(machine(&desk), &edited, false).unwrap().reused,
+        ["test"]
+    );
+    assert!(
+        rehearse(machine(&desk), &config, true)
+            .unwrap()
+            .reused
+            .is_empty()
+    );
+    let failing = parse(FAILING).unwrap();
+    rehearse(machine(&desk), &failing, false).unwrap();
+    let again = rehearse(machine(&desk), &failing, false).unwrap();
+    assert_eq!(again.reused, ["test"]);
+    assert_eq!(again.failed.len(), 2);
+}
+
+#[test]
+fn outside_a_checkout_every_check_runs_every_time() {
+    let desk = desk("b", false);
+    *desk.tree.borrow_mut() = None;
+    let config = parse(PASSING).unwrap();
+    rehearse(machine(&desk), &config, false).unwrap();
+    assert!(
+        rehearse(machine(&desk), &config, false)
+            .unwrap()
+            .reused
+            .is_empty()
+    );
+    assert_eq!(desk.ran.borrow().len(), 4);
 }
