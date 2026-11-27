@@ -141,12 +141,13 @@ reverify = "since-last-verdict"
 ```
 
 - It applies when an earlier commit of the change carries a verdict that
-  verified, `PASS`, `PASS+NOTES` or `FAIL`, and the forge says that commit
-  lies behind the head: nothing was rebased away from under the verdict. Of
-  several such commits, the one whose verdict was written last is built on.
-  A commit whose newest verdict is `cannot-run` or `not-run` is passed over,
-  since that verified nothing, and so is a verdict whose own footing is not
-  on record or is ten verdicts deep already.
+  verified, `PASS`, `PASS+NOTES` or `FAIL`. A commit whose newest verdict is
+  `cannot-run` or `not-run` is passed over, since that verified nothing, and
+  so is a verdict whose own footing is not on record or is ten verdicts deep
+  already. Of the commits that are left, the one whose verdict was written
+  last is taken, and the forge is asked whether that commit lies behind the
+  head. When it does not, because it was rebased away from under the
+  verdict, nothing is built on: no older verdict is tried in its place.
 - `next` then asks the verifier to read that verdict and verify what changed
   since it, and how many commits that is. After a `FAIL` it asks as well
   whether what was found is put right. The depth asked is the depth of the
