@@ -265,6 +265,12 @@ impl fmt::Display for InvalidRecord {
 
 impl Error for InvalidRecord {}
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Scope {
+    pub since: Option<Sha>,
+    pub depth: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Record {
     pub kind: RecordKind,
@@ -272,7 +278,7 @@ pub struct Record {
     pub by: Actor,
     pub account: Actor,
     pub comment: Option<String>,
-    pub since: Option<Sha>,
+    pub scope: Scope,
 }
 
 impl Record {
@@ -287,7 +293,7 @@ impl Record {
         kind: &RecordKind,
         sha: &Sha,
         by: Option<&str>,
-        since: Option<&Sha>,
+        scope: &Scope,
     ) -> String {
         let (word, field) = match kind {
             RecordKind::Submitted => ("submit", String::new()),
@@ -297,10 +303,17 @@ impl Record {
             RecordKind::Verdict(verdict) => ("verdict", format!(" verdict={}", verdict.token())),
         };
         let by = by.map(|name| format!(" by={name}")).unwrap_or_default();
-        let since = since
+        let since = scope
+            .since
+            .as_ref()
             .map(|base| format!(" since={base}"))
             .unwrap_or_default();
-        format!("{prefix}-{word} sha={sha}{field}{by}{since}")
+        let depth = scope
+            .depth
+            .as_ref()
+            .map(|name| format!(" depth={name}"))
+            .unwrap_or_default();
+        format!("{prefix}-{word} sha={sha}{field}{by}{since}{depth}")
     }
 
     pub fn parse(line: &str, prefix: &str, writer: &Actor) -> Option<Result<Self, InvalidRecord>> {
@@ -355,14 +368,61 @@ impl Record {
             Some(base) => Some(Sha::parse(base).map_err(|invalid| format!("since is {invalid}"))?),
             None => None,
         };
+        let depth = match fields.get("depth") {
+            Some(name) if is_name(name) => Some((*name).to_owned()),
+            Some(name) => {
+                return Err(format!(
+                    "depth={name} is not lowercase words joined by hyphens"
+                ));
+            }
+            None => None,
+        };
         Ok(Self {
             kind,
             sha,
             by,
             account: writer.clone(),
             comment: None,
-            since,
+            scope: Scope { since, depth },
         })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Depth {
+    pub name: String,
+    pub only: Vec<String>,
+    pub ask: Option<String>,
+}
+
+pub const NO_VERDICT: &str = "none";
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Wanted {
+    pub depth: Option<String>,
+    pub ask: Option<String>,
+    covering: Vec<String>,
+}
+
+impl Wanted {
+    pub fn everything() -> Self {
+        Self::default()
+    }
+
+    pub fn at(depth: &Depth, covering: Vec<String>) -> Self {
+        Self {
+            depth: Some(depth.name.clone()),
+            ask: depth.ask.clone(),
+            covering,
+        }
+    }
+
+    pub fn needs_verdict(&self) -> bool {
+        self.depth.as_deref() != Some(NO_VERDICT)
+    }
+
+    pub fn covered_at(&self, recorded: Option<&str>) -> bool {
+        recorded.is_none_or(|name| self.covering.iter().any(|covering| covering == name))
     }
 }
 
@@ -640,7 +700,7 @@ mod tests {
                 by: Actor::Agent("verifier".to_owned()),
                 account: person("octo"),
                 comment: None,
-                since: None,
+                scope: Scope::default(),
             }))
         );
         let kinds = [
@@ -677,17 +737,32 @@ mod tests {
             RecordKind::Verdict(Verdict::NotRun),
         ];
         let base = Sha::parse(&"a".repeat(40)).unwrap();
+        let scopes = [
+            Scope::default(),
+            Scope {
+                since: Some(base.clone()),
+                depth: None,
+            },
+            Scope {
+                since: None,
+                depth: Some("light".to_owned()),
+            },
+            Scope {
+                since: Some(base.clone()),
+                depth: Some("full-and-slow".to_owned()),
+            },
+        ];
         for kind in kinds {
             for by in [None, Some("verifier")] {
-                for since in [None, Some(&base)] {
-                    let line = Record::compose("acme", &kind, &sha, by, since);
+                for scope in &scopes {
+                    let line = Record::compose("acme", &kind, &sha, by, scope);
                     let read = Record::parse(&line, "acme", &person("octo"))
                         .unwrap()
                         .unwrap();
                     let expected = by.map_or(person("octo"), |name| Actor::Agent(name.to_owned()));
                     assert_eq!(
-                        (read.kind, read.sha, read.by, read.since.as_ref()),
-                        (kind.clone(), sha.clone(), expected, since)
+                        (read.kind, read.sha, read.by, &read.scope),
+                        (kind.clone(), sha.clone(), expected, scope)
                     );
                 }
             }
@@ -698,7 +773,7 @@ mod tests {
                 &RecordKind::Checks { passed: true },
                 &sha,
                 None,
-                None
+                &Scope::default()
             ),
             format!("mergelint-checks sha={sha} result=pass")
         );
@@ -708,9 +783,11 @@ mod tests {
                 &RecordKind::Verdict(Verdict::Pass),
                 &sha,
                 Some("verifier"),
-                Some(&base)
+                &scopes[3]
             ),
-            format!("mergelint-verdict sha={sha} verdict=PASS by=verifier since={base}")
+            format!(
+                "mergelint-verdict sha={sha} verdict=PASS by=verifier since={base} depth=full-and-slow"
+            )
         );
     }
 
@@ -764,6 +841,10 @@ mod tests {
             (
                 format!("mergelint-checks sha={sha} result=pass since=abc1234"),
                 "since is not a full lowercase commit hash",
+            ),
+            (
+                format!("mergelint-verdict sha={sha} verdict=PASS depth=Light"),
+                "depth=Light is not lowercase words joined by hyphens",
             ),
             (
                 format!("mergelint-submit sha={sha}  by=worker"),

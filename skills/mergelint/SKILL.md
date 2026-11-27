@@ -123,7 +123,12 @@ user has said this repository works that way.
 ## If you are verifying someone else's change
 
 1. Check out the head of the change: the pull request's head, or the commit.
-   Change nothing.
+   Change nothing. Ask `mergelint next <change> --as verifier` what is asked
+   of you. When the line names a depth, as in "verify the head at the depth
+   `light` (...)", the words in brackets are what this repository asks at that
+   depth: do that and stop there. A deeper look than was asked for costs the
+   people waiting, and the repository has already decided what this kind of
+   change needs. When it names no depth, verify everything as below.
 2. Verify it yourself, all of it: every commit of the pull request, or for a
    commit everything since the default branch as the forge has it
    (`git fetch`, then `git diff origin/<default branch>...<commit>`), not only

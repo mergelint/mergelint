@@ -1,6 +1,6 @@
 use mergelint_engine::{Registry, Ruleset, evaluate};
 use mergelint_model::{
-    Actor, Answers, Change, Level, Likelihood, Options, Record, RecordKind, RuleId, Setting,
+    Actor, Answers, Change, Level, Likelihood, Options, Record, RecordKind, RuleId, Scope, Setting,
     Severity, Sha, Verdict,
 };
 
@@ -23,7 +23,7 @@ fn pass(by: Actor, at: &str) -> Record {
         by,
         account: shared(),
         comment: None,
-        since: None,
+        scope: Scope::default(),
     }
 }
 
@@ -34,7 +34,7 @@ fn submitted(by: Actor) -> Record {
         by,
         account: shared(),
         comment: None,
-        since: None,
+        scope: Scope::default(),
     }
 }
 
@@ -131,7 +131,7 @@ fn the_authors_checks_and_older_verdicts_are_not_verdicts_on_head() {
         by: agent("worker"),
         account: shared(),
         comment: None,
-        since: None,
+        scope: Scope::default(),
     };
     let records = vec![checks, pass(agent("worker"), "a")];
     assert!(found(&rule, &change("", records)).is_empty());
@@ -209,7 +209,7 @@ fn the_recommended_preset_needs_checks_and_a_verdict_from_someone_else_and_asks_
         by: agent("worker"),
         account: shared(),
         comment: None,
-        since: None,
+        scope: Scope::default(),
     };
     assert!(blocked(vec![checks(), pass(agent("worker"), "b")]));
     assert!(blocked(vec![pass(agent("verifier"), "b")]));

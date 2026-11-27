@@ -79,6 +79,48 @@ that commit once `can-merge` says yes. The hash does not change, so the records
 still cover it. Pushed straight to `main`, a commit can only be judged after
 the fact.
 
+## How deep a change is verified
+
+A repository says in `mergelint.toml` how deep each kind of change is to be
+verified. Without it every change is asked for everything, and nothing below
+applies.
+
+```toml
+[[verify]]
+name = "none"
+only = ["**/*.lock"]
+
+[[verify]]
+name = "light"
+only = ["docs/**", "**/*.md"]
+ask  = "Run the checks, read the diff, confirm each changed sentence is true of the code."
+
+[[verify]]
+name = "full"
+ask  = "Try what the change claims for real, and what it touches."
+```
+
+- The depths are listed lightest first. A change gets the first one whose
+  `only` takes every path it changes; a change of no paths at all is taken by
+  none of them. The last depth may leave `only` out and then takes whatever is
+  left. A change no depth takes is asked for everything.
+- `ask` is one line saying what a verifier does at that depth. `next` gives it
+  to the verifier, and the comment a verdict writes repeats it.
+- `verdict` works the depth out from the change and writes it into its record
+  as `depth=<name>`. The verifier does not choose it.
+- `mergelint/verdict-covers-head` accepts a passing verdict given at the depth
+  the change is asked for or at one listed after it, and one that names no
+  depth, which was asked for everything. A verdict given at a lighter depth
+  does not cover the change, and neither does one naming a depth the file no
+  longer has.
+- `none` asks for no verdict: the change can merge on its checks. A verdict
+  recorded all the same is read, and `FAIL` still stops the change. `none`
+  comes first and has no `ask`.
+
+A name is lowercase words joined by hyphens. A depth that could never apply,
+such as one listed after a depth with no `only`, is refused when the file is
+read.
+
 ## What a command leaves behind when it records
 
 `check <change>`, `verdict` and `submit` each write one comment, on the pull
@@ -338,9 +380,13 @@ do next, and who does it.
 ```text
 author: run `mergelint check 7` in a clean checkout of the head (no checks were recorded at head 4f0c...)
 verifier: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name>` (no verdict was recorded at head 4f0c...)
+verifier: verify the head at the depth `light` (Run the checks, read the diff.), then record it with `mergelint verdict 7 <verdict> --by <your name>` (no verdict was recorded at head 4f0c...)
 wait: the CI check "build" has not finished
 done: can merge
 ```
+
+When the repository names depths, the verifier's line says at which one this
+change is to be verified and what that depth asks.
 
 Every finding that stops the merge names who owes it and what they do. The
 order is fixed: what the author owes comes first, because it changes the head;
@@ -368,7 +414,9 @@ the head: a verdict is about the commit it names.
 Writes `mergelint-verdict sha=<head> verdict=<verdict>`, with `by=<name>` when
 given, as a comment on the pull request or the commit, and prints
 `recorded <verdict> at <sha>`. A name is letters, digits, hyphens, underscores
-and dots.
+and dots. When the repository names depths, the record also carries the depth
+this change is asked for, `depth=<name>`, and the comment says what that depth
+asks.
 
 `--notes <file>` puts the file's text in the same comment, under "What was
 verified": what was run and what was seen. A verdict and its evidence are then

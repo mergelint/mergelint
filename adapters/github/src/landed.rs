@@ -46,7 +46,7 @@ fn says_since(change: &Change) -> Option<Sha> {
     };
     newest(|kind| matches!(kind, RecordKind::Verdict(_)))
         .or_else(|| newest(|kind| matches!(kind, RecordKind::Checks { .. })))
-        .and_then(|record| record.since.clone())
+        .and_then(|record| record.scope.since.clone())
 }
 
 impl Github {

@@ -49,6 +49,7 @@ pub fn resolve(registry: &Registry, config: &Config) -> Result<Ruleset, JudgeErr
     levels.extend(config.levels.iter().cloned());
     registry
         .ruleset(&config.extends, &levels)
+        .map(|ruleset| ruleset.verified_at(config.verify.clone()))
         .map_err(JudgeError::Rules)
 }
 

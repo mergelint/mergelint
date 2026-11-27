@@ -1,6 +1,6 @@
 use mergelint_config::parse;
 use mergelint_engine::{Asked, Judgment, Plugin, Registry, RuleDefinition};
-use mergelint_model::{Actor, Change, Found, Likelihood, Options, Question, Sha};
+use mergelint_model::{Actor, Change, Found, Likelihood, Options, Question, Sha, Wanted};
 use mergelint_ports::{Merged, MergedSource, Oracle, OracleError, SourceError};
 use mergelint_runtime::{JudgeError, audit};
 use std::cell::Cell;
@@ -40,7 +40,7 @@ impl MergedSource for History {
     }
 }
 
-fn described(change: &Change, _: &Options) -> Vec<Found> {
+fn described(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
     if change.body.is_empty() {
         vec![Found::author("no description".to_owned(), "write one")]
     } else {

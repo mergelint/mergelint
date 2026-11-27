@@ -1,5 +1,6 @@
 use mergelint_model::{
-    DeclaredRule, Demand, Level, Options, Part, RuleId, Setting, Severity, is_name,
+    DeclaredRule, Demand, Depth, Level, NO_VERDICT, Options, Part, RuleId, Setting, Severity,
+    is_name,
 };
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -18,6 +19,7 @@ pub struct Config {
     pub writers: Vec<String>,
     pub forge: Option<String>,
     pub oracle: Option<OracleConfig>,
+    pub verify: Vec<Depth>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,6 +40,7 @@ impl Default for Config {
             writers: Vec::new(),
             forge: None,
             oracle: None,
+            verify: Vec::new(),
         }
     }
 }
@@ -59,6 +62,7 @@ pub enum ConfigError {
     InvalidForge,
     InvalidOracle,
     InvalidDeclaredRule { rule: String, problem: String },
+    InvalidDepth { name: String, problem: String },
 }
 
 impl fmt::Display for ConfigError {
@@ -78,6 +82,9 @@ impl fmt::Display for ConfigError {
             ),
             Self::InvalidDeclaredRule { rule, problem } => {
                 write!(formatter, "[rule.\"{rule}\"] {problem}")
+            }
+            Self::InvalidDepth { name, problem } => {
+                write!(formatter, "[[verify]] the depth \"{name}\" {problem}")
             }
             Self::InvalidForge => formatter.write_str("[forge] needs a command to run"),
             Self::InvalidOracle => {
@@ -159,6 +166,14 @@ struct RawRecords {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RawDepth {
+    name: String,
+    only: Option<Vec<String>>,
+    ask: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct File {
     #[serde(default)]
     extends: Vec<String>,
@@ -171,6 +186,63 @@ struct File {
     records: Option<RawRecords>,
     forge: Option<RawForge>,
     oracle: Option<RawOracle>,
+    #[serde(default)]
+    verify: Vec<RawDepth>,
+}
+
+fn depths(raw: Vec<RawDepth>) -> Result<Vec<Depth>, ConfigError> {
+    let last = raw.len().saturating_sub(1);
+    let mut depths: Vec<Depth> = Vec::new();
+    for (place, depth) in raw.into_iter().enumerate() {
+        let invalid = |problem: &str| ConfigError::InvalidDepth {
+            name: depth.name.clone(),
+            problem: problem.to_owned(),
+        };
+        if !is_name(&depth.name) {
+            return Err(invalid("is not named in lowercase words joined by hyphens"));
+        }
+        if depths.iter().any(|earlier| earlier.name == depth.name) {
+            return Err(invalid("is given twice"));
+        }
+        let only = match &depth.only {
+            Some(only) if only.is_empty() => {
+                return Err(invalid(
+                    "has an empty only; leave only out for the depth every other change gets",
+                ));
+            }
+            Some(only) if only.iter().any(|pattern| pattern.trim().is_empty()) => {
+                return Err(invalid("has an empty pattern in only"));
+            }
+            Some(only) => only.clone(),
+            None if place != last => {
+                return Err(invalid(
+                    "has no only, so it takes every change and the depths after it can never apply; put it last",
+                ));
+            }
+            None => Vec::new(),
+        };
+        if depth.name == NO_VERDICT && place != 0 {
+            return Err(invalid(
+                "asks for no verdict, which is the lightest there is; put it first",
+            ));
+        }
+        if depth.name == NO_VERDICT && depth.ask.is_some() {
+            return Err(invalid("asks for no verdict, so it has nothing to ask"));
+        }
+        if depth
+            .ask
+            .as_deref()
+            .is_some_and(|ask| ask.trim().is_empty() || ask.contains('\n'))
+        {
+            return Err(invalid("needs an ask of one line, or none"));
+        }
+        depths.push(Depth {
+            name: depth.name,
+            only,
+            ask: depth.ask.map(|ask| ask.trim().to_owned()),
+        });
+    }
+    Ok(depths)
 }
 
 pub fn parse(text: &str) -> Result<Config, ConfigError> {
@@ -258,6 +330,7 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
         writers,
         forge,
         oracle,
+        verify: depths(file.verify)?,
     })
 }
 
@@ -619,5 +692,85 @@ mod tests {
         ] {
             assert!(matches!(parse(syntax).unwrap_err(), ConfigError::Syntax(_)));
         }
+    }
+    #[test]
+    fn the_file_may_say_how_deep_each_kind_of_change_is_to_be_verified() {
+        let config = parse(concat!(
+            "[[verify]]\nname = \"none\"\nonly = [\"**/*.lock\"]\n\n",
+            "[[verify]]\nname = \"light\"\nonly = [\"docs/**\", \"**/*.md\"]\nask = \" Read the diff. \"\n\n",
+            "[[verify]]\nname = \"full\"\n",
+        ))
+        .unwrap();
+        assert_eq!(
+            config.verify,
+            [
+                Depth {
+                    name: "none".to_owned(),
+                    only: vec!["**/*.lock".to_owned()],
+                    ask: None
+                },
+                Depth {
+                    name: "light".to_owned(),
+                    only: vec!["docs/**".to_owned(), "**/*.md".to_owned()],
+                    ask: Some("Read the diff.".to_owned())
+                },
+                Depth {
+                    name: "full".to_owned(),
+                    only: Vec::new(),
+                    ask: None
+                },
+            ]
+        );
+        assert_eq!(parse("").unwrap().verify, []);
+    }
+
+    #[test]
+    fn a_depth_that_could_never_apply_or_does_not_hold_together_says_why() {
+        let light = "[[verify]]\nname = \"light\"\nonly = [\"docs/**\"]\n";
+        let cases = [
+            (
+                "[[verify]]\nname = \"Light\"\n".to_owned(),
+                "[[verify]] the depth \"Light\" is not named in lowercase words joined by hyphens",
+            ),
+            (
+                format!("{light}{light}"),
+                "[[verify]] the depth \"light\" is given twice",
+            ),
+            (
+                "[[verify]]\nname = \"light\"\nonly = []\n".to_owned(),
+                "[[verify]] the depth \"light\" has an empty only; leave only out for the depth every other change gets",
+            ),
+            (
+                "[[verify]]\nname = \"light\"\nonly = [\" \"]\n".to_owned(),
+                "[[verify]] the depth \"light\" has an empty pattern in only",
+            ),
+            (
+                format!("[[verify]]\nname = \"full\"\n{light}"),
+                "[[verify]] the depth \"full\" has no only, so it takes every change and the depths after it can never apply; put it last",
+            ),
+            (
+                format!("{light}[[verify]]\nname = \"none\"\nonly = [\"**/*.lock\"]\n"),
+                "[[verify]] the depth \"none\" asks for no verdict, which is the lightest there is; put it first",
+            ),
+            (
+                "[[verify]]\nname = \"none\"\nonly = [\"**/*.lock\"]\nask = \"Look.\"\n".to_owned(),
+                "[[verify]] the depth \"none\" asks for no verdict, so it has nothing to ask",
+            ),
+            (
+                "[[verify]]\nname = \"light\"\nask = \"\"\"\nOne.\nTwo.\"\"\"\n".to_owned(),
+                "[[verify]] the depth \"light\" needs an ask of one line, or none",
+            ),
+            (
+                "[[verify]]\nname = \"light\"\nask = \" \"\n".to_owned(),
+                "[[verify]] the depth \"light\" needs an ask of one line, or none",
+            ),
+        ];
+        for (text, problem) in cases {
+            assert_eq!(parse(&text).unwrap_err().to_string(), problem, "{text}");
+        }
+        assert!(matches!(
+            parse("[[verify]]\nname = \"light\"\nany = [\"x\"]\n").unwrap_err(),
+            ConfigError::Syntax(_)
+        ));
     }
 }

@@ -48,7 +48,7 @@ and nothing else.
 mergelint-submit sha=<sha> by=<name>
 mergelint-checks sha=<sha> result=<pass|fail> since=<sha>
 mergelint-verify-start sha=<sha> by=<name>
-mergelint-verdict sha=<sha> verdict=<verdict> by=<name> since=<sha>
+mergelint-verdict sha=<sha> verdict=<verdict> by=<name> since=<sha> depth=<name>
 ```
 
 - The first word is `<prefix>-<kind>`. The prefix is `mergelint` unless
@@ -68,6 +68,11 @@ mergelint-verdict sha=<sha> verdict=<verdict> by=<name> since=<sha>
   newest `checks` record when the commit has no verdict. It is optional and
   says nothing on a record of another kind, but wherever it is given it has to
   be a full hash for the line to hold together.
+- `depth=<name>` on a `verdict` record names the depth the change was to be
+  verified at when the verdict was given, one of the depths `[[verify]]` lists
+  in `mergelint.toml`. `verdict` writes it when a depth takes the change. A
+  verdict without it was asked for everything. It is lowercase words joined
+  by hyphens wherever it is given.
 - Keys a kind does not know, such as `evidence=<path or url>`, are allowed and
   ignored.
 

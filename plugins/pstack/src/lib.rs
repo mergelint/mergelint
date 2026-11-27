@@ -1,5 +1,5 @@
 use mergelint_engine::{Asked, Judgment, Plugin, PresetDefinition, RuleDefinition};
-use mergelint_model::{Change, Found, Options, RecordKind, Setting, SettingKind, Severity};
+use mergelint_model::{Change, Found, Options, RecordKind, Setting, SettingKind, Severity, Wanted};
 
 const HEADINGS: [&str; 6] = [
     "Why",
@@ -51,7 +51,7 @@ pub fn plugin() -> Plugin {
     }
 }
 
-fn author_not_verifier(change: &Change, _: &Options) -> Vec<Found> {
+fn author_not_verifier(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
     let authors_account = change
         .records
         .iter()
@@ -91,7 +91,7 @@ fn author_not_verifier(change: &Change, _: &Options) -> Vec<Found> {
     found
 }
 
-fn pr_body_format(change: &Change, options: &Options) -> Vec<Found> {
+fn pr_body_format(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
     let limit = match options.get("max_lines") {
         Some(Setting::Number(lines)) => *lines,
         _ => LINES,

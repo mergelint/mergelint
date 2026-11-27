@@ -1,6 +1,6 @@
 use crate::check::Tried;
 use mergelint_config::Config;
-use mergelint_model::{Sha, Span, Verdict};
+use mergelint_model::{NO_VERDICT, Sha, Span, Verdict, Wanted};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Card {
@@ -107,14 +107,37 @@ pub fn checks(
     }
 }
 
-pub fn verdict(
-    line: String,
-    head: &Sha,
-    verdict: Verdict,
-    by: Option<&str>,
-    notes: Option<&str>,
-    span: Option<&Span>,
-) -> Card {
+#[derive(Debug, Clone, Copy)]
+pub struct Said<'a> {
+    pub verdict: Verdict,
+    pub by: Option<&'a str>,
+    pub notes: Option<&'a str>,
+    pub wanted: &'a Wanted,
+}
+
+fn asked(wanted: &Wanted) -> String {
+    match (wanted.depth.as_deref(), &wanted.ask) {
+        (None, _) => String::new(),
+        (Some(NO_VERDICT), _) => {
+            "No verdict was asked for this change; this one was recorded all the same.\n\n"
+                .to_owned()
+        }
+        (Some(depth), Some(ask)) => {
+            format!("This change asks to be verified at the depth `{depth}`: {ask}\n\n")
+        }
+        (Some(depth), None) => {
+            format!("This change asks to be verified at the depth `{depth}`.\n\n")
+        }
+    }
+}
+
+pub fn verdict(line: String, head: &Sha, given: &Said<'_>, span: Option<&Span>) -> Card {
+    let Said {
+        verdict,
+        by,
+        notes,
+        wanted,
+    } = *given;
     let who = by.map_or_else(
         || "The account that wrote this comment".to_owned(),
         |name| format!("`{name}`"),
@@ -151,9 +174,10 @@ pub fn verdict(
     };
     Card {
         main: format!(
-            "{}### {mark} Verdict: {}\n\n{said}\n\n{}",
+            "{}### {mark} Verdict: {}\n\n{said}\n\n{}{}",
             hidden(&[line]),
             verdict.token(),
+            asked(wanted),
             notes
                 .map(str::trim)
                 .filter(|notes| !notes.is_empty())

@@ -1,0 +1,79 @@
+use mergelint_engine::wanted;
+use mergelint_model::Depth;
+
+fn depth(name: &str, only: &[&str]) -> Depth {
+    Depth {
+        name: name.to_owned(),
+        only: only.iter().map(|pattern| (*pattern).to_owned()).collect(),
+        ask: Some(format!("what {name} asks")),
+    }
+}
+
+fn paths(paths: &[&str]) -> Vec<String> {
+    paths.iter().map(|path| (*path).to_owned()).collect()
+}
+
+#[test]
+fn a_change_gets_the_first_depth_that_takes_every_path_it_changes() {
+    let depths = [
+        depth("none", &["**/*.lock"]),
+        depth("light", &["docs/**", "**/*.md", "**/*.lock"]),
+        depth("full", &[]),
+    ];
+    let cases: [(&[&str], Option<&str>); 8] = [
+        (&["Cargo.lock"], Some("none")),
+        (&["Cargo.lock", "web/yarn.lock"], Some("none")),
+        (&["docs/commands.md"], Some("light")),
+        (&["README.md", "Cargo.lock"], Some("light")),
+        (&["docs/commands.md", "src/lib.rs"], Some("full")),
+        (&["src/lib.rs"], Some("full")),
+        (&[], Some("full")),
+        (&["docs"], Some("light")),
+    ];
+    for (changed, expected) in cases {
+        let got = wanted(&depths, &paths(changed));
+        assert_eq!(got.depth.as_deref(), expected, "{changed:?}");
+        assert_eq!(
+            got.ask,
+            expected.map(|name| format!("what {name} asks")),
+            "{changed:?}"
+        );
+    }
+}
+
+#[test]
+fn a_change_no_depth_takes_is_asked_for_everything() {
+    let depths = [depth("light", &["docs/**"])];
+    for changed in [&["src/lib.rs"][..], &["docs/a.md", "src/lib.rs"], &[]] {
+        let got = wanted(&depths, &paths(changed));
+        assert_eq!((got.depth, got.ask), (None, None), "{changed:?}");
+    }
+    assert_eq!(wanted(&[], &paths(&["docs/a.md"])).depth, None);
+}
+
+#[test]
+fn a_depth_is_covered_by_itself_the_depths_after_it_and_a_verdict_that_names_none() {
+    let depths = [
+        depth("none", &["**/*.lock"]),
+        depth("light", &["docs/**"]),
+        depth("full", &[]),
+    ];
+    let light = wanted(&depths, &paths(&["docs/a.md"]));
+    let covers: Vec<bool> = [
+        Some("none"),
+        Some("light"),
+        Some("full"),
+        Some("gone"),
+        None,
+    ]
+    .into_iter()
+    .map(|recorded| light.covered_at(recorded))
+    .collect();
+    assert_eq!(covers, [false, true, true, false, true]);
+    assert!(light.needs_verdict());
+    assert!(!wanted(&depths, &paths(&["Cargo.lock"])).needs_verdict());
+    let everything = wanted(&depths[..2], &paths(&["src/lib.rs"]));
+    assert!(everything.needs_verdict());
+    assert!(!everything.covered_at(Some("light")));
+    assert!(everything.covered_at(None));
+}

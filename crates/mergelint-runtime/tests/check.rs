@@ -1,7 +1,8 @@
 use mergelint_config::parse;
 use mergelint_engine::{Judgment, Plugin, Registry, RuleDefinition, Ruleset};
 use mergelint_model::{
-    Actor, Change, Found, Level, Options, Record, RecordKind, RuleId, Severity, Sha, Span, Verdict,
+    Actor, Change, Found, Level, Options, Record, RecordKind, RuleId, Scope, Severity, Sha, Span,
+    Verdict, Wanted,
 };
 use mergelint_ports::{
     ChangeSource, Checkout, LocalError, PassCache, Ran, RecordWriter, Runner, SourceError,
@@ -15,7 +16,7 @@ fn sha(letter: &str) -> Sha {
     Sha::parse(&letter.repeat(40)).unwrap()
 }
 
-fn verified(change: &Change, _: &Options) -> Vec<Found> {
+fn verified(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
     let passed = change.records.iter().any(|record| {
         record.kind == RecordKind::Verdict(Verdict::Pass) && record.sha == change.head
     });
@@ -56,7 +57,7 @@ fn recorded(kind: RecordKind, at: &str, comment: &str) -> Record {
         by: Actor::Agent("someone".to_owned()),
         account: Actor::Person("octo".to_owned()),
         comment: Some(comment.to_owned()),
-        since: None,
+        scope: Scope::default(),
     }
 }
 
@@ -67,6 +68,7 @@ struct Forge {
     readable: Cell<usize>,
     stale: bool,
     span: Option<Span>,
+    paths: Vec<String>,
     written: RefCell<Vec<String>>,
     amended: RefCell<Vec<String>>,
     retired: RefCell<Vec<String>>,
@@ -89,7 +91,7 @@ impl ChangeSource for Forge {
             author: Actor::Agent("worker".to_owned()),
             title: String::new(),
             body: String::new(),
-            paths: Vec::new(),
+            paths: self.paths.clone(),
             ci: Vec::new(),
             span: self.span.clone(),
             records,
@@ -174,6 +176,7 @@ fn forge(head: &str) -> Forge {
         readable: Cell::new(usize::MAX),
         stale: false,
         span: None,
+        paths: Vec::new(),
         written: RefCell::new(Vec::new()),
         amended: RefCell::new(Vec::new()),
         retired: RefCell::new(Vec::new()),
@@ -823,7 +826,7 @@ fn a_record_is_written_even_when_the_rules_cannot_be_resolved() {
 
 #[test]
 fn a_reason_to_wait_is_put_on_one_line_and_cut_short() {
-    fn waits(change: &Change, _: &Options) -> Vec<Found> {
+    fn waits(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
         if change.records.len() > 1 {
             Vec::new()
         } else {
@@ -1011,6 +1014,54 @@ fn a_checks_or_verdict_record_names_the_commit_its_change_runs_since_whenever_th
             )),
             "{}",
             written[1]
+        );
+    }
+}
+
+#[test]
+fn a_verdict_records_the_depth_the_change_is_asked_for_and_says_what_that_means() {
+    const DEPTHS: &str = "[[verify]]\nname = \"none\"\nonly = [\"**/*.lock\"]\n\n[[verify]]\nname = \"light\"\nonly = [\"docs/**\"]\nask = \"Read the diff.\"\n\n[[verify]]\nname = \"full\"\n";
+    let head = "b".repeat(40);
+    for (config, path, depth, says) in [
+        (
+            DEPTHS,
+            "docs/commands.md",
+            " depth=light",
+            "This change asks to be verified at the depth `light`: Read the diff.\n\n",
+        ),
+        (
+            DEPTHS,
+            "src/lib.rs",
+            " depth=full",
+            "This change asks to be verified at the depth `full`.\n\n",
+        ),
+        (
+            DEPTHS,
+            "Cargo.lock",
+            " depth=none",
+            "No verdict was asked for this change; this one was recorded all the same.\n\n",
+        ),
+        ("", "docs/commands.md", "", ""),
+    ] {
+        let mut forge = forge("b");
+        forge.paths = vec![path.to_owned()];
+        let desk = desk("b", true);
+        verdict(
+            bench(&forge, &desk),
+            "7",
+            Verdict::Pass,
+            Some("verifier"),
+            None,
+            &parse(config).unwrap(),
+        )
+        .unwrap();
+        let written = forge.written.borrow();
+        assert!(
+            written[0].starts_with(&format!(
+                "7: <!--\nmergelint-verdict sha={head} verdict=PASS by=verifier{depth}\n-->\n### ✅ Verdict: PASS\n\n`verifier` verified commit `bbbbbbbbbbbb` and found that it holds.\n\n{says}<sub>"
+            )),
+            "{}",
+            written[0]
         );
     }
 }

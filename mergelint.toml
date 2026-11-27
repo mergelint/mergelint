@@ -2,3 +2,12 @@ extends = ["mergelint/recommended", "pstack/recommended"]
 
 [checks.all]
 run = "cargo xtask check"
+
+[[verify]]
+name = "light"
+only = ["docs/**", "**/*.md", "skills/**", "**/tests/**", "crates/mergelint-fakes/**"]
+ask = "Run the checks with `mergelint check --fresh --show`, read the diff, and confirm each changed sentence or test is true of the code. No stand-ins, no other repositories; about five minutes."
+
+[[verify]]
+name = "full"
+ask = "Run the checks with `mergelint check --fresh --show`, read the diff against what the commit messages claim, then try for real the five things most likely to be wrong. Stop at about twenty minutes and say what was not tried."

@@ -1,7 +1,7 @@
 use crate::card::{self, Card};
 use mergelint_config::Config;
-use mergelint_engine::{Next, Report, Ruleset, evaluate, next};
-use mergelint_model::{Change, Record, RecordKind, Severity, Sha, Verdict, is_agent_name};
+use mergelint_engine::{Next, Report, Ruleset, evaluate, next, wanted};
+use mergelint_model::{Change, Record, RecordKind, Scope, Severity, Sha, Verdict, is_agent_name};
 use mergelint_ports::{
     ChangeSource, Checkout, LocalError, Oracle, PassCache, RecordWriter, Runner, SourceError,
 };
@@ -144,7 +144,10 @@ pub fn check(
     let kind = RecordKind::Checks {
         passed: tried.failed.is_empty(),
     };
-    let since = before.span.as_ref().and_then(|span| span.base.as_ref());
+    let scope = Scope {
+        since: before.span.as_ref().and_then(|span| span.base.clone()),
+        depth: None,
+    };
     let mut lines = Vec::new();
     if author.is_some() {
         lines.push(Record::compose(
@@ -152,7 +155,7 @@ pub fn check(
             &RecordKind::Submitted,
             &checkout,
             author,
-            None,
+            &Scope::default(),
         ));
     }
     lines.push(Record::compose(
@@ -160,7 +163,7 @@ pub fn check(
         &kind,
         &checkout,
         None,
-        since,
+        &scope,
     ));
     let card = card::checks(
         &lines,
@@ -301,15 +304,25 @@ pub fn verdict(
     }
     let before = at_head(bench, reference)?;
     let head = before.head.clone();
-    let since = before.span.as_ref().and_then(|span| span.base.as_ref());
+    let wanted = wanted(&config.verify, &before.paths);
+    let scope = Scope {
+        since: before.span.as_ref().and_then(|span| span.base.clone()),
+        depth: wanted.depth.clone(),
+    };
     let line = Record::compose(
         &config.prefix,
         &RecordKind::Verdict(verdict),
         &head,
         by,
-        since,
+        &scope,
     );
-    let card = card::verdict(line, &head, verdict, by, notes, before.span.as_ref());
+    let given = card::Said {
+        verdict,
+        by,
+        notes,
+        wanted: &wanted,
+    };
+    let card = card::verdict(line, &head, &given, before.span.as_ref());
     let standing = settle(bench, reference, &card, &before)?;
     Ok(Recorded { head, standing })
 }
@@ -326,7 +339,13 @@ pub fn submit(
         .change(reference)
         .map_err(CheckError::Source)?;
     let head = before.head.clone();
-    let line = Record::compose(&config.prefix, &RecordKind::Submitted, &head, by, None);
+    let line = Record::compose(
+        &config.prefix,
+        &RecordKind::Submitted,
+        &head,
+        by,
+        &Scope::default(),
+    );
     let card = card::submitted(line, &head, by.unwrap_or_default());
     let standing = settle(bench, reference, &card, &before)?;
     Ok(Recorded { head, standing })

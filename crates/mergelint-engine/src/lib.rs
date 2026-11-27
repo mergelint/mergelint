@@ -4,14 +4,14 @@ mod next;
 pub use next::{Next, next};
 
 use mergelint_model::{
-    Answers, Change, DeclaredRule, Demand, Finding, Found, Level, Options, Part, Question, RuleId,
-    SettingKind, Severity, is_name,
+    Answers, Change, DeclaredRule, Demand, Depth, Finding, Found, Level, Options, Part, Question,
+    RuleId, SettingKind, Severity, Wanted, is_name,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt;
 
-pub type Check = fn(&Change, &Options) -> Vec<Found>;
+pub type Check = fn(&Change, &Options, &Wanted) -> Vec<Found>;
 pub type State = fn(&Change) -> String;
 
 #[derive(Debug, Clone, Copy)]
@@ -269,7 +269,10 @@ impl Registry {
             .filter(|(_, severity, _)| *severity != Severity::Off)
             .map(|(rule, severity, options)| (rule.clone(), severity, options))
             .collect();
-        Ok(Ruleset { rules })
+        Ok(Ruleset {
+            rules,
+            depths: Vec::new(),
+        })
     }
 
     fn known(&self, text: &str) -> Result<&Rule, RegistryError> {
@@ -299,12 +302,45 @@ fn has_heading(text: &str, heading: &str) -> bool {
     })
 }
 
+pub fn wanted(depths: &[Depth], paths: &[String]) -> Wanted {
+    let within = |depth: &Depth| {
+        depth.only.is_empty()
+            || (!paths.is_empty()
+                && paths.iter().all(|path| {
+                    depth
+                        .only
+                        .iter()
+                        .any(|pattern| glob::matches(pattern, path))
+                }))
+    };
+    match depths.iter().position(within) {
+        Some(found) => Wanted::at(
+            &depths[found],
+            depths[found..]
+                .iter()
+                .map(|depth| depth.name.clone())
+                .collect(),
+        ),
+        None => Wanted::everything(),
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Ruleset {
     rules: Vec<(Rule, Severity, Options)>,
+    depths: Vec<Depth>,
 }
 
 impl Ruleset {
+    pub fn verified_at(mut self, depths: Vec<Depth>) -> Self {
+        self.depths = depths;
+        self
+    }
+
+    pub fn wanted(&self, change: &Change) -> Wanted {
+        wanted(&self.depths, &change.paths)
+    }
+
     pub fn rules(&self) -> impl Iterator<Item = (&Rule, Severity)> {
         self.rules
             .iter()
@@ -341,13 +377,14 @@ impl Report {
 }
 
 pub fn evaluate(change: &Change, ruleset: &Ruleset, answers: &Answers) -> Report {
+    let wanted = ruleset.wanted(change);
     let mut findings = Vec::new();
     for (rule, severity, options) in &ruleset.rules {
         if !rule.applies(change) {
             continue;
         }
         let found = match &rule.judge {
-            Judge::Facts(check) => check(change, options)
+            Judge::Facts(check) => check(change, options, &wanted)
                 .into_iter()
                 .map(|found| (*severity, found))
                 .collect(),

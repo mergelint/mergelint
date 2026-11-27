@@ -32,6 +32,20 @@ when    = { paths = ["db/migrations/**"] }
 require = { heading = "Migration plan" }
 ```
 
+It also says how deep each kind of change is to be verified, so a change to the
+docs is not verified like a change to the code:
+
+```toml
+[[verify]]
+name = "light"
+only = ["docs/**", "**/*.md"]
+ask  = "Run the checks, read the diff, confirm each changed sentence is true of the code."
+
+[[verify]]
+name = "full"
+ask  = "Try what the change claims for real, and what it touches."
+```
+
 ## Status
 
 Early. `mergelint check <pull request>` runs the checks a repository declares

@@ -1,7 +1,7 @@
 use mergelint_engine::{Registry, evaluate};
 use mergelint_model::{
-    Actor, Answers, Change, CiCheck, Level, Options, Outcome, Record, RecordKind, RuleId, Severity,
-    Sha, Verdict,
+    Actor, Answers, Change, CiCheck, Depth, Level, Options, Outcome, Record, RecordKind, RuleId,
+    Scope, Severity, Sha, Verdict,
 };
 
 fn sha(letter: &str) -> Sha {
@@ -15,7 +15,7 @@ fn verdict(verdict: Verdict, at: &str) -> Record {
         by: Actor::Agent("verifier".to_owned()),
         account: Actor::Person("octo".to_owned()),
         comment: None,
-        since: None,
+        scope: Scope::default(),
     }
 }
 
@@ -26,7 +26,7 @@ fn checks(passed: bool, at: &str) -> Record {
         by: Actor::Agent("worker".to_owned()),
         account: Actor::Person("octo".to_owned()),
         comment: None,
-        since: None,
+        scope: Scope::default(),
     }
 }
 
@@ -116,7 +116,7 @@ fn records_that_are_not_verdicts_do_not_count() {
         by: Actor::Agent("worker".to_owned()),
         account: Actor::Person("octo".to_owned()),
         comment: None,
-        since: None,
+        scope: Scope::default(),
     };
     assert_eq!(messages(vec![checks]).len(), 1);
 }
@@ -292,5 +292,171 @@ fn the_recommended_preset_does_not_require_ci() {
         ruleset
             .rules()
             .all(|(rule, _)| rule.id.name() != "ci-passes")
+    );
+}
+
+fn depths() -> Vec<Depth> {
+    vec![
+        Depth {
+            name: "none".to_owned(),
+            only: vec!["**/*.lock".to_owned()],
+            ask: None,
+        },
+        Depth {
+            name: "light".to_owned(),
+            only: vec!["docs/**".to_owned(), "**/*.md".to_owned()],
+            ask: Some("Read the diff.".to_owned()),
+        },
+        Depth {
+            name: "full".to_owned(),
+            only: Vec::new(),
+            ask: None,
+        },
+    ]
+}
+
+fn verdict_at(verdict: Verdict, depth: Option<&str>) -> Record {
+    Record {
+        scope: Scope {
+            since: None,
+            depth: depth.map(str::to_owned),
+        },
+        ..self::verdict(verdict, "b")
+    }
+}
+
+fn asked(depths: Vec<Depth>, paths: &[&str], records: Vec<Record>) -> Vec<(String, String)> {
+    let registry = Registry::with([mergelint_plugin_mergelint::plugin()]).unwrap();
+    let only = Level {
+        rule: RuleId::parse("mergelint/verdict-covers-head").unwrap(),
+        severity: Severity::Error,
+        options: Options::new(),
+    };
+    let ruleset = registry.ruleset(&[], &[only]).unwrap().verified_at(depths);
+    let change = Change {
+        head: sha("b"),
+        author: Actor::Agent("worker".to_owned()),
+        title: String::new(),
+        body: String::new(),
+        paths: paths.iter().map(|path| (*path).to_owned()).collect(),
+        ci: Vec::new(),
+        span: None,
+        records,
+        rejected: Vec::new(),
+    };
+    evaluate(&change, &ruleset, &Answers::new())
+        .findings
+        .into_iter()
+        .map(|finding| (finding.message, finding.action))
+        .collect()
+}
+
+const DOCS: [&str; 2] = ["docs/commands.md", "README.md"];
+const CODE: [&str; 2] = ["docs/commands.md", "src/lib.rs"];
+const LOCK: [&str; 1] = ["Cargo.lock"];
+
+#[test]
+fn a_verifier_is_told_the_depth_the_change_is_asked_for_and_what_that_means() {
+    let head = "b".repeat(40);
+    assert_eq!(
+        asked(depths(), &DOCS, Vec::new()),
+        [(
+            format!("no verdict was recorded at head {head}"),
+            "verify the head at the depth `light` (Read the diff.), then record it with `mergelint verdict <change> <verdict> --by <your name>`".to_owned()
+        )]
+    );
+    assert_eq!(
+        asked(depths(), &CODE, vec![verdict_at(Verdict::NotRun, None)]),
+        [(
+            format!("the newest verdict at head {head} is not-run"),
+            "verify the head where it can be run at the depth `full`, then record it with `mergelint verdict <change> <verdict> --by <your name>`".to_owned()
+        )]
+    );
+    assert_eq!(
+        asked(Vec::new(), &CODE, Vec::new()),
+        [(
+            format!("no verdict was recorded at head {head}"),
+            "verify the head, then record it with `mergelint verdict <change> <verdict> --by <your name>`".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn a_verdict_covers_the_depth_it_was_given_at_and_the_lighter_ones() {
+    for (paths, recorded) in [
+        (&DOCS[..], Some("light")),
+        (&DOCS[..], Some("full")),
+        (&DOCS[..], None),
+        (&CODE[..], Some("full")),
+        (&CODE[..], None),
+        (&LOCK[..], Some("none")),
+        (&LOCK[..], Some("light")),
+    ] {
+        assert_eq!(
+            asked(depths(), paths, vec![verdict_at(Verdict::Pass, recorded)]),
+            [],
+            "{paths:?} at {recorded:?}"
+        );
+    }
+}
+
+#[test]
+fn a_verdict_given_at_a_lighter_depth_than_the_change_asks_for_does_not_cover_it() {
+    let head = "b".repeat(40);
+    for recorded in ["light", "none", "gone"] {
+        assert_eq!(
+            asked(
+                depths(),
+                &CODE,
+                vec![verdict_at(Verdict::Pass, Some(recorded))]
+            ),
+            [(
+                format!(
+                    "the newest verdict at head {head} was given at the depth `{recorded}`, which does not cover what this change asks for"
+                ),
+                "verify the head at the depth `full`, then record it with `mergelint verdict <change> <verdict> --by <your name>`".to_owned()
+            )]
+        );
+    }
+}
+
+#[test]
+fn a_change_at_the_depth_none_needs_no_verdict_and_is_still_stopped_by_a_failing_one() {
+    assert_eq!(asked(depths(), &LOCK, Vec::new()), []);
+    assert_eq!(
+        asked(depths(), &LOCK, vec![verdict_at(Verdict::NotRun, None)]),
+        []
+    );
+    assert_eq!(
+        asked(
+            depths(),
+            &LOCK,
+            vec![verdict_at(Verdict::Fail, Some("none"))]
+        )
+        .len(),
+        1
+    );
+}
+
+#[test]
+fn a_change_no_depth_takes_is_asked_for_everything() {
+    let narrow = vec![depths().remove(1)];
+    assert_eq!(asked(narrow.clone(), &CODE, Vec::new()).len(), 1);
+    assert_eq!(
+        asked(
+            narrow.clone(),
+            &CODE,
+            vec![verdict_at(Verdict::Pass, Some("light"))]
+        )
+        .len(),
+        1
+    );
+    assert_eq!(
+        asked(narrow.clone(), &CODE, vec![verdict_at(Verdict::Pass, None)]),
+        []
+    );
+    assert_eq!(
+        asked(narrow, &[], vec![verdict_at(Verdict::Pass, Some("light"))]).len(),
+        1
     );
 }

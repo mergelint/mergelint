@@ -1,6 +1,6 @@
 use mergelint_config::parse;
 use mergelint_engine::{Asked, Judgment, Plugin, Registry, RuleDefinition};
-use mergelint_model::{Actor, Change, Found, Likelihood, Options, Question, Severity, Sha};
+use mergelint_model::{Actor, Change, Found, Likelihood, Options, Question, Severity, Sha, Wanted};
 use mergelint_ports::{ChangeSource, Oracle, OracleError, SourceError};
 use mergelint_runtime::{JudgeError, Outside, judge};
 
@@ -40,7 +40,7 @@ impl Oracle for Says {
     }
 }
 
-fn unrecorded(change: &Change, _: &Options) -> Vec<Found> {
+fn unrecorded(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
     if change.records.is_empty() {
         vec![Found::author(
             format!("nothing was recorded at {}", change.head),

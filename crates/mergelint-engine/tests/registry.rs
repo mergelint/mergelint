@@ -3,7 +3,7 @@ use mergelint_engine::{
 };
 use mergelint_model::{
     Actor, Answers, Change, DeclaredRule, Demand, Found, Level, Likelihood, Options, Part, RuleId,
-    Setting, SettingKind, Severity, Sha,
+    Setting, SettingKind, Severity, Sha, Wanted,
 };
 
 fn change() -> Change {
@@ -20,14 +20,14 @@ fn change() -> Change {
     }
 }
 
-fn always(_: &Change, options: &Options) -> Vec<Found> {
+fn always(_: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
     match options.get("word") {
         Some(Setting::Text(word)) => vec![Found::author(word.clone(), "say it")],
         _ => vec![Found::author("always".to_owned(), "do it")],
     }
 }
 
-fn never(_: &Change, _: &Options) -> Vec<Found> {
+fn never(_: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
     Vec::new()
 }
 

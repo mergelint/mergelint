@@ -309,3 +309,57 @@ fn a_repository_can_name_its_own_command_as_the_forge() {
         )
     );
 }
+
+const DEPTHS: &str = "extends = [\"mergelint/recommended\"]\n\n[[verify]]\nname = \"light\"\nonly = [\"db/**\"]\nask = \"Read the migration and run it once.\"\n\n[[verify]]\nname = \"full\"\n";
+
+#[test]
+fn a_verifier_is_told_how_deep_this_change_is_to_be_verified() {
+    let head = "b".repeat(40);
+    let told = asked(
+        "next-depth",
+        Some(DEPTHS),
+        &[checks()],
+        &["next", "7", "--as", "verifier"],
+    );
+    assert_eq!(
+        text(told.stdout),
+        format!(
+            "do: verify the head at the depth `light` (Read the migration and run it once.), then record it with `mergelint verdict 7 <verdict> --by <your name>` (no verdict was recorded at head {head})\n"
+        )
+    );
+    let at_that_depth = format!("{} depth=light", verdict("PASS"));
+    let covered = judged(
+        "can-merge-depth",
+        Some(DEPTHS),
+        &[checks(), ("hubot", at_that_depth)],
+    );
+    assert_eq!(text(covered.stdout), "can merge\n");
+    assert_eq!(covered.status.code(), Some(0));
+}
+
+#[test]
+fn a_change_at_the_depth_none_can_merge_on_its_checks_alone() {
+    let config = "extends = [\"mergelint/recommended\"]\n\n[[verify]]\nname = \"none\"\nonly = [\"db/**\"]\n";
+    let unchecked = judged("can-merge-none-unchecked", Some(config), &[]);
+    assert_eq!(unchecked.status.code(), Some(1));
+    let checked = judged("can-merge-none", Some(config), &[checks()]);
+    assert_eq!(text(checked.stdout), "can merge\n");
+    assert_eq!(checked.status.code(), Some(0));
+    let failed = judged(
+        "can-merge-none-failed",
+        Some(config),
+        &[checks(), ("hubot", verdict("FAIL"))],
+    );
+    assert_eq!(failed.status.code(), Some(1));
+}
+
+#[test]
+fn a_depth_that_could_never_apply_is_refused_before_anything_is_judged() {
+    let config = "extends = []\n\n[[verify]]\nname = \"full\"\n\n[[verify]]\nname = \"light\"\nonly = [\"docs/**\"]\n";
+    let output = judged("depth-unreachable", Some(config), &[]);
+    assert_eq!(output.status.code(), Some(3));
+    assert_eq!(
+        text(output.stderr),
+        "mergelint: mergelint.toml: [[verify]] the depth \"full\" has no only, so it takes every change and the depths after it can never apply; put it last\n"
+    );
+}

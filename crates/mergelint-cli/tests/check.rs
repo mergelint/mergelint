@@ -399,6 +399,28 @@ fn a_verdict_can_be_recorded_on_a_commit_by_its_full_hash() {
 }
 
 #[test]
+fn a_verdict_is_recorded_with_the_depth_the_repository_asks_of_the_change() {
+    let config =
+        "extends = []\n\n[[verify]]\nname = \"light\"\nonly = [\"*.toml\"]\nask = \"Read it.\"\n";
+    let checkout = commit_checkout("verdict-depth", config, Vec::new());
+    let output = checkout.run(&["verdict", "HEAD", "PASS", "--by", "verifier"]);
+    assert_eq!(output.status.code(), Some(0));
+    let commented = checkout.commented().unwrap();
+    assert!(
+        commented.starts_with(&format!(
+            "<!--\nmergelint-verdict sha={head} verdict=PASS by=verifier since={parent} depth=light\n-->\n",
+            head = checkout.head,
+            parent = "9".repeat(40)
+        )),
+        "{commented}"
+    );
+    assert!(
+        commented.contains("This change asks to be verified at the depth `light`: Read it.\n"),
+        "{commented}"
+    );
+}
+
+#[test]
 fn a_commit_is_judged_from_the_records_in_its_own_comments() {
     let config = "extends = [\"mergelint/recommended\", \"pstack/recommended\"]\n";
     let bare = commit_checkout("judge-commit-bare", config, Vec::new());
