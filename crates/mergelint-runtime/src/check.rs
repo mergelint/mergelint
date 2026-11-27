@@ -55,6 +55,7 @@ pub struct Checked {
 pub struct Recorded {
     pub head: Sha,
     pub standing: Result<String, String>,
+    pub after: Option<Sha>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -432,7 +433,11 @@ pub fn verdict(
     };
     let card = card::verdict(line, &head, &given, before.span.as_ref());
     let standing = settle(bench, reference, &card, &before)?;
-    Ok(Recorded { head, standing })
+    Ok(Recorded {
+        head,
+        standing,
+        after: scope.after,
+    })
 }
 
 pub fn submit(
@@ -456,7 +461,11 @@ pub fn submit(
     );
     let card = card::submitted(line, &head, by.unwrap_or_default());
     let standing = settle(bench, reference, &card, &before)?;
-    Ok(Recorded { head, standing })
+    Ok(Recorded {
+        head,
+        standing,
+        after: None,
+    })
 }
 
 pub fn verify_start(

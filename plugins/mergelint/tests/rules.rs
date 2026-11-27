@@ -626,6 +626,46 @@ fn a_verdict_about_what_changed_since_an_earlier_one_covers_the_change_together_
 }
 
 #[test]
+fn a_verdict_that_stands_on_nothing_sound_is_told_which_way_it_fails() {
+    let head = "b".repeat(40);
+    let on_nothing = vec![built(Verdict::Pass, "b", Some("full"), Some("a"))];
+    assert_eq!(
+        judged(true, &CODE, None, on_nothing)[0].0,
+        format!(
+            "the newest verdict at head {head} builds on a verdict at {} that is not on record, or that did not verify",
+            "a".repeat(40)
+        )
+    );
+    let round_and_round = vec![
+        built(Verdict::Pass, "a", Some("full"), Some("b")),
+        built(Verdict::Pass, "b", Some("full"), Some("a")),
+    ];
+    assert_eq!(
+        judged(true, &CODE, None, round_and_round)[0].0,
+        format!(
+            "the newest verdict at head {head} builds on more than 10 verdicts, one on another"
+        )
+    );
+}
+
+#[test]
+fn a_verifier_is_told_when_what_changed_since_asks_for_no_verification_of_its_own() {
+    let delta = Delta {
+        after: sha("a"),
+        paths: LOCK.iter().map(|path| (*path).to_owned()).collect(),
+        commits: 1,
+    };
+    let earlier = vec![built(Verdict::Pass, "a", Some("full"), None)];
+    assert_eq!(
+        judged(true, &CODE, Some(&delta), earlier)[0].1,
+        format!(
+            "read the verdict at {} and verify what changed since it, 1 commit in files that ask for no verification of their own, then record it with `mergelint verdict <change> <verdict> --by <your name>`",
+            "a".repeat(40)
+        )
+    );
+}
+
+#[test]
 fn a_verdict_about_what_changed_since_another_counts_only_where_the_repository_says_so() {
     let records = vec![
         built(Verdict::Fail, "a", Some("full"), None),

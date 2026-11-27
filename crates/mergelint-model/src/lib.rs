@@ -441,6 +441,12 @@ pub const NO_VERDICT: &str = "none";
 
 pub const BUILT_ON_AT_MOST: usize = 10;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unfounded<'a> {
+    Missing(&'a Sha),
+    TooDeep,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Delta {
     pub after: Sha,
@@ -567,15 +573,15 @@ impl Change {
             .find(|record| record.sha == *at && matches!(record.kind, RecordKind::Verdict(_)))
     }
 
-    pub fn built_on<'a>(&'a self, verdict: &'a Record) -> Result<Vec<&'a Record>, &'a Sha> {
+    pub fn built_on<'a>(&'a self, verdict: &'a Record) -> Result<Vec<&'a Record>, Unfounded<'a>> {
         let mut under: Vec<&Record> = Vec::new();
         let mut earlier = verdict.scope.after.as_ref();
         while let Some(at) = earlier {
-            let found = self
-                .verdict_at(at)
-                .filter(|record| record.verified() && under.len() < BUILT_ON_AT_MOST);
-            let Some(found) = found else {
-                return Err(at);
+            if under.len() == BUILT_ON_AT_MOST {
+                return Err(Unfounded::TooDeep);
+            }
+            let Some(found) = self.verdict_at(at).filter(|record| record.verified()) else {
+                return Err(Unfounded::Missing(at));
             };
             under.push(found);
             earlier = found.scope.after.as_ref();

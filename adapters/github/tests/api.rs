@@ -1,7 +1,7 @@
 use mergelint_adapter_github::{Endpoints, Github, repository_of};
 use mergelint_fakes::github::{
     Commit, Pull, branch, branches, check_run, comment, commit_files, commit_files_moved, compared,
-    compared_moved, no_commit, pull_files, rest_of_head,
+    compared_moved, compared_through, no_commit, own, pull_files, rest_of_head,
 };
 use mergelint_fakes::{Heard, http};
 use mergelint_model::{Actor, Outcome, RecordKind, Sha, Span, Verdict};
@@ -727,6 +727,99 @@ fn a_commit_stands_for_everything_since_the_default_branch() {
         "get /repos/acme/widgets/compare/trunk...{}?per_page=1&page=1 http/1.1\r\n",
         head()
     )));
+}
+
+#[test]
+fn where_verdicts_build_on_earlier_ones_a_commit_brings_the_records_on_the_commits_it_grew_from() {
+    let (first, second) = ("c".repeat(40), "d".repeat(40));
+    let mut commit = Commit::at(&head());
+    commit.comments = vec![comment("octo", "OWNER", &checks(), "30")];
+    let quiet = Commit::at(&first);
+    let mut failed = Commit::at(&second);
+    failed.comments = vec![
+        comment(
+            "hubot",
+            "MEMBER",
+            &format!("mergelint-verdict sha={second} verdict=FAIL by=verifier"),
+            "10",
+        ),
+        comment("hubot", "MEMBER", &verdict("PASS"), "11"),
+        comment("octo", "OWNER", "Thanks.", "12"),
+    ];
+    let through = compared_through(
+        &"a".repeat(40),
+        &[&first, &second, &head()],
+        &["src/list.rs"],
+    );
+    let (url, heard) = http(vec![
+        ("200 OK", commit.reply()),
+        ("200 OK", through.clone()),
+        ("200 OK", own(&[&quiet, &failed])),
+    ])
+    .unwrap();
+    let change = api(&url)
+        .building_on_verdicts(true)
+        .change(&head())
+        .unwrap();
+    let records: Vec<(&RecordKind, &str, bool)> = change
+        .records
+        .iter()
+        .map(|record| (&record.kind, record.sha.as_str(), record.comment.is_some()))
+        .collect();
+    assert_eq!(
+        records,
+        [
+            (&RecordKind::Verdict(Verdict::Fail), second.as_str(), false),
+            (&RecordKind::Checks { passed: true }, head().as_str(), true),
+        ]
+    );
+    assert_eq!(change.span.unwrap().commits, 3);
+    let heard = heard.join().unwrap();
+    assert_eq!(heard.len(), 3);
+    assert!(heard[1].head.starts_with(&format!(
+        "get /repos/acme/widgets/compare/main...{}?per_page=100&page=1 http/1.1\r\n",
+        head()
+    )));
+    let asked = sent(&heard[2])["query"].as_str().unwrap().to_owned();
+    assert!(
+        asked.contains(&format!(
+            "c0: object(oid: \"{first}\") {{ ...before }} c1: object(oid: \"{second}\") {{ ...before }}"
+        )),
+        "{asked}"
+    );
+
+    let mut longer: Value = serde_json::from_str(&through).unwrap();
+    longer["ahead_by"] = json!(101);
+    let (url, heard) = http(vec![
+        ("200 OK", commit.reply()),
+        ("200 OK", longer.to_string()),
+    ])
+    .unwrap();
+    let change = api(&url)
+        .building_on_verdicts(true)
+        .change(&head())
+        .unwrap();
+    assert_eq!(change.records.len(), 1);
+    assert_eq!(heard.join().unwrap().len(), 2);
+
+    let (url, heard) = http(vec![
+        ("200 OK", commit.reply()),
+        ("200 OK", through),
+        ("200 OK", own(&[&quiet, &quiet])),
+    ])
+    .unwrap();
+    let unreadable = api(&url)
+        .building_on_verdicts(true)
+        .change(&head())
+        .unwrap_err();
+    assert_eq!(
+        unreadable.0,
+        format!(
+            "GitHub's answer about {second}, a commit {} grew from, is not in a shape mergelint knows; the change cannot be judged from part of its records",
+            head()
+        )
+    );
+    assert_eq!(heard.join().unwrap().len(), 3);
 }
 
 #[test]

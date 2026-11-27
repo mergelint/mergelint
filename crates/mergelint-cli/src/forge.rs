@@ -54,7 +54,11 @@ fn github(config: &Config) -> Result<Github, String> {
         .as_ref()
         .map_or("github.com", |(host, _)| host.as_str());
     built
-        .map(|github| github.on(host))
+        .map(|github| {
+            github
+                .on(host)
+                .building_on_verdicts(config.builds_on_verdicts)
+        })
         .map_err(|error| error.to_string())
 }
 

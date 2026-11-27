@@ -323,6 +323,13 @@ pub fn compared(ahead: u64, base: &str, paths: &[&str]) -> String {
     .to_string()
 }
 
+pub fn compared_through(base: &str, commits: &[&str], paths: &[&str]) -> String {
+    let mut compared: Value =
+        serde_json::from_str(&compared(commits.len() as u64, base, paths)).unwrap_or_default();
+    compared["commits"] = commits.iter().map(|sha| json!({ "sha": sha })).collect();
+    compared.to_string()
+}
+
 pub fn no_commit() -> String {
     json!({ "data": { "repository": { "object": null } } }).to_string()
 }

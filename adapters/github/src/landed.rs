@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 const LINE: &str = "query($owner: String!, $name: String!, $from: String!) { repository(owner: $owner, name: $name) { object(expression: $from) { ... on Commit { history(first: 100) { nodes { oid parents(first: 1) { nodes { oid } } } } } } } }";
 const LANDED: &str = "fragment landed on Commit { oid associatedPullRequests(first: 5) { nodes { merged baseRefName mergeCommit { oid } repository { nameWithOwner } ...pull } } }";
 const TIP: &str = "HEAD";
-const LOOKED_AT_ONCE: usize = 10;
+pub(crate) const LOOKED_AT_ONCE: usize = 10;
 
 #[derive(Debug)]
 enum Seen {
@@ -29,7 +29,7 @@ fn unshaped(what: &str) -> SourceError {
     ))
 }
 
-fn each(shas: &[Sha], fragment: &str) -> String {
+pub(crate) fn each(shas: &[Sha], fragment: &str) -> String {
     shas.iter()
         .enumerate()
         .map(|(index, sha)| format!(" c{index}: object(oid: \"{sha}\") {{ ...{fragment} }}"))
@@ -198,6 +198,7 @@ impl Github {
                 files,
                 base: first_parent.clone(),
                 commits: 1,
+                before: Vec::new(),
             })
         });
         let Some(base) = alone.as_ref().ok().and_then(says_since) else {
@@ -206,7 +207,7 @@ impl Github {
         if first_parent.as_str() == Some(base.as_str()) {
             return Ok((alone, None));
         }
-        let compared = match self.compared(at, base.as_str(), sha) {
+        let compared = match self.compared(at, base.as_str(), sha, 1) {
             Ok(compared) => compared,
             Err(error) if error.0.contains("(HTTP 404)") => return Ok((alone, None)),
             Err(error) => return Err(error),

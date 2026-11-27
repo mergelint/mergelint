@@ -1,6 +1,8 @@
 #![cfg(unix)]
 
-use mergelint_fakes::github::{Commit, Pull, comment, commit_files, compared};
+use mergelint_fakes::github::{
+    Commit, Pull, comment, commit_files, compared, compared_through, own,
+};
 use mergelint_fakes::{fresh_folder, github_cli};
 use serde_json::Value;
 use std::fs;
@@ -790,4 +792,63 @@ fn a_checkout_is_looked_at_whole_from_a_folder_inside_it() {
             inside.head
         )
     );
+}
+
+#[test]
+fn a_verdict_says_whether_it_is_about_the_whole_change_or_what_changed_since_an_earlier_one() {
+    let building = "extends = []\n\n[records]\nreverify = \"since-last-verdict\"\n\n[[verify]]\nname = \"light\"\nonly = [\"docs/**\"]\n\n[[verify]]\nname = \"full\"\n";
+    let earlier = "a".repeat(40);
+    for (name, extra, about, written) in [
+        (
+            "verdict-builds",
+            &[][..],
+            format!(", about what changed since {earlier}"),
+            format!(" depth=light after={earlier}\n"),
+        ),
+        (
+            "verdict-whole",
+            &["--whole"],
+            ", about the whole change".to_owned(),
+            " depth=light\n".to_owned(),
+        ),
+    ] {
+        let checkout = commit_checkout(name, building, Vec::new());
+        let mut failed = Commit::at(&earlier);
+        failed.comments = vec![comment(
+            "hubot",
+            "MEMBER",
+            &format!("mergelint-verdict sha={earlier} verdict=FAIL by=verifier depth=full"),
+            "01",
+        )];
+        fs::write(checkout.root.join("own.json"), own(&[&failed])).unwrap();
+        fs::write(
+            checkout.root.join("compare.json"),
+            compared_through(
+                &"9".repeat(40),
+                &[&earlier, &checkout.head],
+                &["docs/commands.md"],
+            ),
+        )
+        .unwrap();
+        let mut arguments = vec!["verdict", &checkout.head, "PASS", "--by", "verifier"];
+        arguments.extend(extra);
+        let output = checkout.run(&arguments);
+        assert_eq!(text(output.stderr), "", "{name}");
+        let said = text(output.stdout);
+        assert!(
+            said.ends_with(&format!(
+                "recorded PASS at {} by verifier{about}\n",
+                checkout.head
+            )),
+            "{name}: {said}"
+        );
+        let posted = checkout.commented().unwrap();
+        assert!(
+            posted.contains(&format!(
+                "verdict=PASS by=verifier since={}{written}",
+                "9".repeat(40)
+            )),
+            "{name}: {posted}"
+        );
+    }
 }

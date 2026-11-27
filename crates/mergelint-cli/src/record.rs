@@ -46,8 +46,13 @@ pub fn verdict(
     let recorded = record_verdict(bench, reference, verdict, by, how, &config)
         .map_err(|error| error.to_string())?;
     let by = by.map(|name| format!(" by {name}")).unwrap_or_default();
+    let about = match (&recorded.after, config.builds_on_verdicts) {
+        (Some(after), _) => format!(", about what changed since {after}"),
+        (None, true) => ", about the whole change".to_owned(),
+        (None, false) => String::new(),
+    };
     Ok(format!(
-        "{}recorded {token} at {}{by}\n",
+        "{}recorded {token} at {}{by}{about}\n",
         now(&recorded.standing),
         recorded.head
     ))

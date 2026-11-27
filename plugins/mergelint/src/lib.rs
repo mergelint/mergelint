@@ -1,6 +1,7 @@
 use mergelint_engine::{Judgment, Plugin, PresetDefinition, RuleDefinition};
 use mergelint_model::{
-    Change, Found, Options, Outcome, Record, RecordKind, Severity, Verdict, Wanted,
+    BUILT_ON_AT_MOST, Change, Found, NO_VERDICT, Options, Outcome, Record, RecordKind, Severity,
+    Unfounded, Verdict, Wanted,
 };
 
 pub fn plugin() -> Plugin {
@@ -115,7 +116,11 @@ fn asked_of_the_verifier(change: &Change, wanted: &Wanted, place: &str) -> Strin
                 1 => "1 commit".to_owned(),
                 more => format!("{more} commits"),
             },
-            at_depth(since.depth.as_ref(), since.ask.as_ref())
+            match since.depth.as_deref() {
+                Some(NO_VERDICT) =>
+                    " in files that ask for no verification of their own".to_owned(),
+                _ => at_depth(since.depth.as_ref(), since.ask.as_ref()),
+            }
         ),
         None => format!(
             "verify the head{place}{}",
@@ -141,8 +146,11 @@ fn uncovered(change: &Change, wanted: &Wanted, newest: &Record) -> Option<String
         ));
     }
     match change.built_on(newest) {
-        Err(at) => Some(format!(
+        Err(Unfounded::Missing(at)) => Some(format!(
             "the newest verdict at head {head} builds on a verdict at {at} that is not on record, or that did not verify"
+        )),
+        Err(Unfounded::TooDeep) => Some(format!(
+            "the newest verdict at head {head} builds on more than {BUILT_ON_AT_MOST} verdicts, one on another"
         )),
         Ok(under) => {
             let covered = std::iter::once(newest)

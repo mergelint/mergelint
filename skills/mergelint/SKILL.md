@@ -144,7 +144,9 @@ user has said this repository works that way.
    (`git diff <commit>..<head>`), whether what it found is put right, and
    what its notes say was not tried. Do not verify again what it tried and
    found to hold. If you verify the whole change all the same, record it
-   with `--whole`.
+   with `--whole`. `verdict` prints which it recorded: "about what changed
+   since `<commit>`" or "about the whole change". If that is not what you
+   verified, say so in a new verdict.
 3. Verify it yourself, all of it: every commit of the pull request, or for a
    commit everything since the default branch as the forge has it
    (`git fetch`, then `git diff origin/<default branch>...<commit>`), not only

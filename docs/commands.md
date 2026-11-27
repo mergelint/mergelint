@@ -55,7 +55,9 @@ branch, naming the last one names all three, as a pull request would. So:
   last one.
 - Its records live in comments on that commit, written and trusted by the same
   rules as on a pull request. A record on an earlier commit is about that
-  commit, and a new commit needs its own.
+  commit, and a new commit needs its own. Where the repository lets a verdict
+  build on an earlier one, the records on the commits it grew from are read
+  too; see "Verifying again after a verdict".
 - The record `check` or `verdict` writes names the commit the change runs
   since as `since=`. When the change is more than one commit, the comment says
   so in words too: how many, and since which one.
@@ -146,25 +148,33 @@ reverify = "since-last-verdict"
   whether what was found is put right. The depth asked is the depth of the
   paths that changed since, so a fix to the docs after a full verification is
   verified as a change to the docs.
-- `verdict` writes `after=<that commit>` and the depth of what changed since.
-  `--whole` records a verdict about the whole change all the same. When the
-  forge does not answer what changed since that commit, `verdict` records
-  nothing rather than a verdict about the whole change.
+- `verdict` writes `after=<that commit>` and the depth of what changed since,
+  and says which it recorded: `recorded <verdict> at <sha>, about what changed
+  since <commit>` or `…, about the whole change`. `--whole` records a verdict
+  about the whole change all the same. When the forge does not answer what
+  changed since that commit, `verdict` records nothing rather than a verdict
+  about the whole change.
+- On a pull request the earlier verdict is in the same thread. For a commit
+  without one, the records on the commits it grew from since the default
+  branch are read, each from the comments on its own commit and only when it
+  is about that commit. That is done for a change of up to a hundred commits;
+  a longer one builds on nothing.
 - `mergelint/verdict-covers-head` accepts a passing verdict that builds on
   earlier ones when every one of them is on record and verified, back to one
   that was about the whole change, and at least one of them was given at a
   depth that covers what the change asks for. Through at most ten.
 - `pstack/author-not-verifier` looks at the verdicts the head's verdict builds
   on as well. When one of them is the author's, someone else verifies the
-  whole change and records it with `--whole`.
+  whole change and records it with `--whole`. `next` does not look ahead for
+  this: the rule says so once the verdict that builds on it is recorded.
 - Without the setting a verdict that says `after=` does not cover the change.
 
 What is built on is the earlier verifier's word, notes included. Whoever
 verifies what changed since reads what was not tried then, and tries it or
 says it is still not tried. mergelint cannot tell how much an earlier
 verification looked at; it tells only that one is on record, where, and that
-the head grew from there. Through a `[forge] command` nothing is built on:
-such a forge is not asked what changed since a commit.
+the head grew from there. Through a `[forge] command`, `next` and `verdict`
+build on nothing: such a forge is not asked what changed since a commit.
 
 ## What a command leaves behind when it records
 

@@ -4,6 +4,7 @@ mod transport;
 
 pub use transport::Endpoints;
 
+use landed::{LOOKED_AT_ONCE, each};
 use mergelint_model::{Change, Delta, Sha};
 use mergelint_ports::{ChangeSource, Lander, Merged, MergedSource, RecordWriter, SourceError};
 use pull::read;
@@ -16,6 +17,7 @@ const PULL: &str = "fragment pull on PullRequest { number headRefOid title body 
 const ONE: &str = "query($owner: String!, $name: String!, $number: Int!, $comments: String, $files: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { ...pull } } }";
 const MINIMIZE: &str = "mutation($id: ID!) { minimizeComment(input: {subjectId: $id, classifier: OUTDATED}) { minimizedComment { isMinimized } } }";
 const BRANCH: &str = "query($owner: String!, $name: String!, $branch: String!, $after: String) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $branch, first: 100, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number isCrossRepository headRefName } pageInfo { hasNextPage endCursor } } } }";
+const BEFORE: &str = "fragment before on Commit { oid comments(first: 100) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } }";
 const OWN: &str = "fragment own on Commit { oid messageHeadline messageBody changedFilesIfAvailable author { name user { login __typename } } parents(first: 1) { nodes { oid } } ...head }";
 const COMMIT: &str = "query($owner: String!, $name: String!, $sha: GitObjectID!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } object(oid: $sha) { ... on Commit { associatedPullRequests(first: 10) { nodes { number headRefOid baseRefName isCrossRepository repository { nameWithOwner } } } ...own } } } }";
 
@@ -25,6 +27,7 @@ const FILES_AT_ONCE: usize = 100;
 const FILE_PAGES: usize = 30;
 const COMPARED_AT_MOST: usize = 300;
 const BRANCH_PAGES: usize = 10;
+const BEFORE_AT_MOST: usize = 100;
 
 pub fn repository_of(remote: &str) -> Option<(String, String)> {
     let trimmed = remote.trim().trim_end_matches('/').trim_end_matches(".git");
@@ -61,6 +64,7 @@ struct Since {
     files: Vec<Value>,
     base: Value,
     commits: u64,
+    before: Vec<Sha>,
 }
 
 #[derive(Debug)]
@@ -70,6 +74,7 @@ pub struct Github {
     host: String,
     prefix: String,
     writers: Vec<String>,
+    builds_on_verdicts: bool,
 }
 
 fn named(repository: Option<&str>) -> Result<Option<Repository>, SourceError> {
@@ -102,6 +107,7 @@ impl Github {
             host: PUBLIC_HOST.to_owned(),
             prefix: prefix.to_owned(),
             writers: writers.to_vec(),
+            builds_on_verdicts: false,
         })
     }
 
@@ -118,7 +124,13 @@ impl Github {
             host: PUBLIC_HOST.to_owned(),
             prefix: prefix.to_owned(),
             writers: writers.to_vec(),
+            builds_on_verdicts: false,
         })
+    }
+
+    pub fn building_on_verdicts(mut self, builds: bool) -> Self {
+        self.builds_on_verdicts = builds;
+        self
     }
 
     pub fn on(mut self, host: &str) -> Self {
@@ -299,13 +311,53 @@ impl Github {
                 files: self.files_of(at, sha)?,
                 base: object["parents"]["nodes"][0]["oid"].clone(),
                 commits: 1,
+                before: Vec::new(),
             },
         };
-        Ok(commit_sheet(
-            object,
-            self.head(at, sha.as_str(), object)?,
-            since,
-        ))
+        let mut head = self.head(at, sha.as_str(), object)?;
+        if self.builds_on_verdicts && since.before.len() as u64 + 1 == since.commits {
+            let mut comments = self.said_before(at, sha, &since.before)?;
+            comments.append(&mut head.comments);
+            head.comments = comments;
+        }
+        Ok(commit_sheet(object, head, since))
+    }
+
+    fn said_before(
+        &self,
+        at: &Repository,
+        head: &Sha,
+        before: &[Sha],
+    ) -> Result<Vec<Value>, SourceError> {
+        let mut said = Vec::new();
+        for shas in before.chunks(LOOKED_AT_ONCE) {
+            let data = self.query(
+                &format!(
+                    "query($owner: String!, $name: String!) {{ repository(owner: $owner, name: $name) {{{} }} }} {BEFORE}",
+                    each(shas, "before")
+                ),
+                json!({ "owner": at.owner, "name": at.name }),
+            )?;
+            for (index, sha) in shas.iter().enumerate() {
+                let commit = &data["repository"][format!("c{index}")];
+                if commit["oid"].as_str() != Some(sha.as_str()) {
+                    return Err(SourceError(format!(
+                        "GitHub's answer about {sha}, a commit {head} grew from, is not in a shape mergelint knows; the change cannot be judged from part of its records"
+                    )));
+                }
+                let about_it = format!("sha={sha}");
+                for mut comment in self.head(at, sha.as_str(), commit)?.comments {
+                    if comment["body"]
+                        .as_str()
+                        .is_some_and(|body| body.contains(&about_it))
+                    {
+                        comment["id"] = Value::Null;
+                        said.push(comment);
+                    }
+                }
+            }
+        }
+        Ok(said)
     }
 
     fn head(&self, at: &Repository, sha: &str, commit: &Value) -> Result<Head, SourceError> {
@@ -444,7 +496,12 @@ impl Github {
         let Some(default) = data["repository"]["defaultBranchRef"]["name"].as_str() else {
             return Ok(None);
         };
-        let compared = match self.compared(at, default, sha) {
+        let listed = if self.builds_on_verdicts {
+            BEFORE_AT_MOST
+        } else {
+            1
+        };
+        let compared = match self.compared(at, default, sha, listed) {
             Ok(compared) => compared,
             Err(error) if error.0.contains("No common ancestor") => return Ok(None),
             Err(error) => return Err(error),
@@ -455,9 +512,15 @@ impl Github {
         between(&compared, default, sha).map(Some)
     }
 
-    fn compared(&self, at: &Repository, base: &str, sha: &Sha) -> Result<Value, SourceError> {
+    fn compared(
+        &self,
+        at: &Repository,
+        base: &str,
+        sha: &Sha,
+        listed: usize,
+    ) -> Result<Value, SourceError> {
         self.transport.get(&format!(
-            "repos/{}/{}/compare/{}...{sha}?per_page=1&page=1",
+            "repos/{}/{}/compare/{}...{sha}?per_page={listed}&page=1",
             at.owner,
             at.name,
             encoded(base)
@@ -490,10 +553,19 @@ fn between(compared: &Value, base: &str, sha: &Sha) -> Result<Since, SourceError
             "the {ahead} commits up to {sha} change {COMPARED_AT_MOST} files or more, which is as many as GitHub lists between two commits; open a pull request to have all of them judged"
         )));
     }
+    let before = compared["commits"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|commit| commit["sha"].as_str())
+        .filter_map(|listed| Sha::parse(listed).ok())
+        .filter(|listed| listed != sha)
+        .collect();
     Ok(Since {
         files,
         base: compared["merge_base_commit"]["sha"].clone(),
         commits: ahead,
+        before,
     })
 }
 
@@ -678,7 +750,7 @@ impl ChangeSource for Github {
         earlier: &Sha,
     ) -> Result<Option<Delta>, SourceError> {
         let (Place::Pull(at, _) | Place::Commit(at, _)) = self.place(reference)?;
-        let compared = match self.compared(&at, earlier.as_str(), &change.head) {
+        let compared = match self.compared(&at, earlier.as_str(), &change.head, 1) {
             Ok(compared) => compared,
             Err(error) if error.0.contains("(HTTP 404)") => return Ok(None),
             Err(error) => return Err(error),

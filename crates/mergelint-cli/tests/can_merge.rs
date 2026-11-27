@@ -1,6 +1,8 @@
 #![cfg(unix)]
 
-use mergelint_fakes::github::{Pull, check_run, comment, pull_files};
+use mergelint_fakes::github::{
+    Commit, Pull, check_run, comment, compared_through, own, pull_files,
+};
 use mergelint_fakes::github_cli;
 use std::fs;
 use std::path::PathBuf;
@@ -668,5 +670,58 @@ fn after_a_verdict_a_verifier_is_asked_for_what_changed_since_and_that_verdict_t
         format!(
             "error  mergelint/verdict-covers-head  the newest verdict at head {head} is about what changed since {earlier}, and this repository asks for the whole change to be verified\ncannot merge\n"
         )
+    );
+}
+
+#[test]
+fn a_commit_without_a_pull_request_builds_on_a_verdict_at_a_commit_it_grew_from() {
+    let (head, earlier) = ("b".repeat(40), "a".repeat(40));
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("build-commit");
+    let tools = folder.join("tools");
+    github_cli(&tools, &folder).unwrap();
+    fs::write(folder.join("mergelint.toml"), BUILDING).unwrap();
+    let mut failed = Commit::at(&earlier);
+    failed.comments = vec![comment("hubot", "MEMBER", &failed_earlier().1, "01")];
+    fs::write(folder.join("own.json"), own(&[&failed])).unwrap();
+    fs::write(
+        folder.join("compare.json"),
+        compared_through(&"9".repeat(40), &[&earlier, &head], &["docs/commands.md"]),
+    )
+    .unwrap();
+    let run = |at_head: &[String], arguments: &[&str]| {
+        let mut commit = Commit::at(&head);
+        commit.comments = at_head
+            .iter()
+            .enumerate()
+            .map(|(index, body)| comment("hubot", "MEMBER", body, &format!("1{index}")))
+            .collect();
+        fs::write(folder.join("graphql.json"), commit.reply()).unwrap();
+        Command::new(env!("CARGO_BIN_EXE_mergelint"))
+            .args(arguments)
+            .current_dir(&folder)
+            .env("PATH", &tools)
+            .env("GITHUB_REPOSITORY", "acme/widgets")
+            .env_remove("GITHUB_TOKEN")
+            .env_remove("GH_TOKEN")
+            .output()
+            .unwrap()
+    };
+    let told = run(&[checks().1], &["next", &head, "--as", "verifier"]);
+    assert_eq!(text(told.stderr), "");
+    assert_eq!(
+        text(told.stdout),
+        format!(
+            "do: read the FAIL at {earlier}, verify that what it found is put right and what changed since it, 2 commits at the depth `light` (Read the diff.), then record it with `mergelint verdict {head} <verdict> --by <your name>` (no verdict was recorded at head {head})\n"
+        )
+    );
+    let on_top = format!("{} depth=light after={earlier}", verdict("PASS"));
+    let covered = run(&[checks().1, on_top], &["can-merge", &head]);
+    assert_eq!(text(covered.stdout), "can merge\n");
+    let asked = fs::read_to_string(folder.join("asked")).unwrap();
+    assert!(
+        asked.contains(&format!(
+            "repos/acme/widgets/compare/main...{head}?per_page=100&page=1"
+        )),
+        "{asked}"
     );
 }
