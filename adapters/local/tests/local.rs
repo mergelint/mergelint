@@ -223,28 +223,92 @@ fn an_edit_made_in_the_same_moment_and_of_the_same_size_still_changes_the_tree()
 
 #[test]
 fn an_overlooked_file_changed_without_a_trace_in_its_size_or_time_is_still_seen() {
-    for mark in ["--assume-unchanged", "--skip-worktree"] {
-        let folder = repository(&format!("traceless{mark}"));
+    let epoch = std::time::SystemTime::UNIX_EPOCH;
+    let long_ago = epoch + std::time::Duration::from_secs(1_000_000);
+    for (mark, written, trusts) in [
+        ("--assume-unchanged", long_ago, "true"),
+        ("--skip-worktree", long_ago, "true"),
+        ("--assume-unchanged", epoch, "false"),
+        ("--skip-worktree", epoch, "false"),
+    ] {
+        let folder = repository(&format!("traceless{mark}{trusts}"));
         let local = Local::new(&folder);
         let file = folder.join("tracked.txt");
-        let long_ago =
-            std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
-        let at = |time| {
+        let dated = || {
             fs::File::options()
                 .write(true)
                 .open(&file)
                 .unwrap()
-                .set_modified(time)
+                .set_modified(written)
                 .unwrap();
         };
-        at(long_ago);
+        git(&folder, &["config", "core.trustctime", trusts]);
+        dated();
         git(&folder, &["update-index", "--refresh"]);
         git(&folder, &["update-index", mark, "tracked.txt"]);
+        let committed = local.tree().unwrap();
         assert!(local.clean().unwrap(), "{mark}: unchanged");
         fs::write(&file, "two\n").unwrap();
-        at(long_ago);
+        dated();
         assert!(!local.clean().unwrap(), "{mark}: same size, same time");
+        assert_ne!(local.tree().unwrap(), committed, "{mark}: the tree");
     }
+}
+
+#[test]
+fn a_file_a_sparse_checkout_leaves_out_counts_as_soon_as_it_is_there() {
+    for kind in [
+        &["sparse-checkout", "set", "--cone", "in"][..],
+        &["sparse-checkout", "set", "--no-cone", "/*", "!/out/"],
+    ] {
+        let folder = repository(&format!("sparse{}", kind[2]));
+        fs::create_dir_all(folder.join("in")).unwrap();
+        fs::create_dir_all(folder.join("out")).unwrap();
+        fs::write(folder.join("in/kept.txt"), "kept\n").unwrap();
+        fs::write(folder.join("out/left.txt"), "left\n").unwrap();
+        git(&folder, &["add", "."]);
+        git(&folder, &["commit", "--quiet", "--message", "folders"]);
+        git(&folder, kind);
+        assert!(!folder.join("out").exists(), "{kind:?}");
+        let local = Local::new(&folder);
+        let committed = git(&folder, &["rev-parse", "HEAD^{tree}"]);
+        let committed = committed.trim();
+        assert!(local.clean().unwrap(), "{kind:?}: left out");
+        assert_eq!(local.tree().unwrap(), committed, "{kind:?}: left out");
+        fs::create_dir_all(folder.join("out")).unwrap();
+        fs::write(folder.join("out/left.txt"), "here\n").unwrap();
+        assert!(!local.clean().unwrap(), "{kind:?}: there and changed");
+        assert_ne!(
+            local.tree().unwrap(),
+            committed,
+            "{kind:?}: there and changed"
+        );
+        fs::remove_file(folder.join("out/left.txt")).unwrap();
+        fs::write(folder.join("out/new.txt"), "new\n").unwrap();
+        assert!(!local.clean().unwrap(), "{kind:?}: a new file");
+        assert_ne!(local.tree().unwrap(), committed, "{kind:?}: a new file");
+        fs::remove_dir_all(folder.join("out")).unwrap();
+        git(&folder, &["sparse-checkout", "reapply"]);
+        assert!(local.clean().unwrap(), "{kind:?}: left out again");
+        assert_eq!(local.tree().unwrap(), committed, "{kind:?}: left out again");
+    }
+}
+
+#[test]
+fn a_repository_set_to_assume_every_file_unchanged_is_looked_at_all_the_same() {
+    let folder = repository("assumes-all");
+    git(&folder, &["config", "core.ignoreStat", "true"]);
+    fs::write(folder.join("later.txt"), "one\n").unwrap();
+    git(&folder, &["add", "."]);
+    git(&folder, &["commit", "--quiet", "--message", "later"]);
+    assert!(git(&folder, &["ls-files", "-v"]).contains("h later.txt"));
+    let local = Local::new(&folder);
+    let committed = local.tree().unwrap();
+    assert!(local.clean().unwrap());
+    fs::write(folder.join("later.txt"), "two\n").unwrap();
+    assert_eq!(git(&folder, &["status", "--porcelain"]), "");
+    assert!(!local.clean().unwrap());
+    assert_ne!(local.tree().unwrap(), committed);
 }
 
 #[test]

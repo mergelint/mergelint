@@ -303,8 +303,8 @@ judged: a rule limited to some paths could be skipped without anyone knowing.
 
 Run at the root of a checkout, where `mergelint.toml` is. Runs every
 `[checks.<name>]` command on the checkout as it is, uncommitted work included,
-and records nothing. It needs no change on a forge and no GitHub CLI. This is the
-one to run while working.
+and records nothing. It needs no change on a forge and no GitHub CLI; it needs
+git 2.34 or newer. This is the one to run while working.
 
 The last line is `checks passed; nothing was recorded` or
 `checks failed: <names>; nothing was recorded`.
@@ -330,8 +330,9 @@ for the first and, when that passed, takes its pass; when it failed, runs the
 check itself. `--fresh` waits for nobody.
 
 The files are the ones that are there: a file git was told to overlook with
-`assume-unchanged` or `skip-worktree` is named as it is, so a pass made while
-such a file was changed is not a pass for the commit.
+`assume-unchanged` or `skip-worktree` is named as it is, and so is a file put
+where a sparse checkout leaves one out. A pass made while such a file was
+changed, or was there at all, is not a pass for the commit.
 
 What is remembered lives under the repository's `.git/mergelint/`, shared by
 its worktrees, never committed. It knows the files and the command and nothing
@@ -346,11 +347,13 @@ Run at the root of a checkout of the change's head, where
 1. Refuses, running nothing, when the checkout has changes that are not
    committed, or when its commit is not the change's head. Files git does not
    track yet count, whatever git is set to show. So does any change to a file
-   git was told to overlook with `assume-unchanged` or `skip-worktree`: its
-   content, its mode, what a link points at, or its being gone. One thing is
-   not a change: a `skip-worktree` file that is not in the checkout at all, as
-   in a sparse checkout. A record names a commit; the checks must have
-   run on exactly that commit.
+   git was told to overlook with `assume-unchanged` or `skip-worktree`, or
+   assumes unchanged because `core.ignoreStat` is set: its content, its mode,
+   what a link points at, or its being gone. Such a file is compared by what
+   it holds, never by its size and time. One thing is not a change: a
+   `skip-worktree` file that is not in the checkout at all, as in a sparse
+   checkout; once a file is put there, it counts. A record names a commit;
+   the checks must have run on exactly that commit.
 2. Runs every `[checks.<name>]` command with `sh`, in order, without input.
    One failing does not stop the rest.
 3. Writes one comment on the pull request or the commit. It holds the record,

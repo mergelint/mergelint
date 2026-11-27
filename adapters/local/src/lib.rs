@@ -1,10 +1,10 @@
 use mergelint_model::Sha;
 use mergelint_ports::{Checkout, LocalError, PassCache, Ran, Runner, Turn};
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, SystemTime};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Local {
@@ -19,6 +19,11 @@ impl Local {
     }
 
     fn git(&self, arguments: &[&str], index: Option<&Path>) -> Result<String, LocalError> {
+        self.git_said(arguments, index)
+            .map(|said| String::from_utf8_lossy(&said).trim().to_owned())
+    }
+
+    fn git_said(&self, arguments: &[&str], index: Option<&Path>) -> Result<Vec<u8>, LocalError> {
         let asked = arguments.join(" ");
         let mut command = Command::new("git");
         command.args(arguments).current_dir(&self.folder);
@@ -29,7 +34,7 @@ impl Local {
             .output()
             .map_err(|error| LocalError(format!("git did not start: {error}")))?;
         if output.status.success() {
-            Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+            Ok(output.stdout)
         } else {
             Err(LocalError(format!(
                 "git {asked} failed in {}: {}",
@@ -39,7 +44,7 @@ impl Local {
         }
     }
 
-    fn index_copied_to(&self, copy: &Path, trusted: Trusted) -> std::io::Result<()> {
+    fn index_copied_to(&self, copy: &Path) -> std::io::Result<()> {
         let index = self.folder.join(
             self.git(&["rev-parse", "--git-path", "index"], None)
                 .map_err(|error| std::io::Error::other(error.0))?,
@@ -48,28 +53,27 @@ impl Local {
             return Ok(());
         }
         fs::copy(&index, copy)?;
-        let written = match trusted {
-            Trusted::AsGitDoes => fs::metadata(&index)?.modified()?,
-            Trusted::Nothing => SystemTime::UNIX_EPOCH + Duration::from_secs(1),
-        };
         File::options()
             .write(true)
             .open(copy)?
-            .set_modified(written)
+            .set_modified(fs::metadata(&index)?.modified()?)
     }
 
     fn overlooked(&self) -> Result<Overlooked, LocalError> {
         let top = self.git(&["rev-parse", "--show-toplevel"], None)?;
-        let listed = self.git(&["-C", &top, "ls-files", "-v", "-z"], None)?;
-        let files = listed
-            .split('\0')
-            .filter_map(|entry| entry.split_once(' '))
-            .filter(|(tag, _)| {
-                tag.eq_ignore_ascii_case("s") || tag.chars().all(|letter| letter.is_lowercase())
+        let listed = self.git_said(&["-C", &top, "ls-files", "-v", "-z"], None)?;
+        let there = listed
+            .split(|byte| *byte == 0)
+            .filter_map(|entry| Some((*entry.first()?, entry.get(2..)?)))
+            .filter(|(mark, path)| {
+                let left_out = mark.eq_ignore_ascii_case(&b's');
+                let named = Path::new(&top).join(String::from_utf8_lossy(path).as_ref());
+                (left_out || mark.is_ascii_lowercase())
+                    && !(left_out && fs::symlink_metadata(named).is_err())
             })
-            .map(|(tag, path)| (tag.eq_ignore_ascii_case("s"), path.to_owned()))
+            .map(|(_, path)| path.to_vec())
             .collect();
-        Ok(Overlooked { top, files })
+        Ok(Overlooked { top, there })
     }
 
     fn scratch(&self, name: &str) -> Result<PathBuf, LocalError> {
@@ -80,82 +84,75 @@ impl Local {
         Ok(kept.join(format!("{name}-{}", std::process::id())))
     }
 
-    fn index_with_nothing_overlooked(
+    fn index_that_overlooks_nothing(
         &self,
+        name: &str,
         overlooked: &Overlooked,
     ) -> Result<PathBuf, LocalError> {
-        let index = self.scratch("index-unmarked")?;
-        self.index_copied_to(&index, Trusted::Nothing)
-            .map_err(|error| {
-                LocalError(format!("{} could not be written: {error}", index.display()))
-            })?;
-        for unmark in ["--no-assume-unchanged", "--no-skip-worktree"] {
-            let mut update = Command::new("git")
-                .args([
-                    "-C",
-                    &overlooked.top,
-                    "update-index",
-                    unmark,
-                    "-z",
-                    "--stdin",
-                ])
-                .env("GIT_INDEX_FILE", &index)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-                .map_err(|error| LocalError(format!("git did not start: {error}")))?;
-            if let Some(mut paths) = update.stdin.take() {
-                for (_, path) in &overlooked.files {
-                    let _ = paths.write_all(path.as_bytes());
-                    let _ = paths.write_all(b"\0");
+        let index = self.scratch(name)?;
+        self.index_copied_to(&index).map_err(|error| {
+            LocalError(format!("{} could not be written: {error}", index.display()))
+        })?;
+        if overlooked.there.is_empty() {
+            return Ok(index);
+        }
+        let forgotten = self.forgotten_in(&index, overlooked);
+        if forgotten.is_err() {
+            let _ = fs::remove_file(&index);
+        }
+        forgotten.map(|()| index)
+    }
+
+    fn forgotten_in(&self, index: &Path, overlooked: &Overlooked) -> Result<(), LocalError> {
+        let top = &overlooked.top;
+        let entries = self.git_said(&["-C", top, "ls-files", "--stage", "-z"], Some(index))?;
+        let mut entered = Command::new("git")
+            .args(["-C", top])
+            .args(NOTHING_ASSUMED)
+            .args(["update-index", "-z", "--index-info"])
+            .env("GIT_INDEX_FILE", index)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|error| LocalError(format!("git did not start: {error}")))?;
+        if let Some(mut again) = entered.stdin.take() {
+            for entry in entries.split(|byte| *byte == 0) {
+                let path = entry
+                    .iter()
+                    .position(|byte| *byte == b'\t')
+                    .and_then(|tab| entry.get(tab + 1..));
+                if path.is_some_and(|path| overlooked.there.contains(path)) {
+                    let _ = again.write_all(entry);
+                    let _ = again.write_all(b"\0");
                 }
             }
-            let updated = update
-                .wait()
-                .map_err(|error| LocalError(format!("git did not finish: {error}")))?;
-            if !updated.success() {
-                let _ = fs::remove_file(&index);
-                return Err(LocalError(format!(
-                    "git could not look at the files marked to be overlooked in {}",
-                    overlooked.top
-                )));
-            }
         }
-        Ok(index)
+        let entered = entered
+            .wait()
+            .map_err(|error| LocalError(format!("git did not finish: {error}")))?;
+        if entered.success() {
+            Ok(())
+        } else {
+            Err(LocalError(format!(
+                "git could not look at the files marked to be overlooked in {top}"
+            )))
+        }
     }
 
     fn changed_out_of_sight(&self) -> Result<bool, LocalError> {
         let overlooked = self.overlooked()?;
-        if overlooked.files.is_empty() {
+        if overlooked.there.is_empty() {
             return Ok(false);
         }
-        let index = self.index_with_nothing_overlooked(&overlooked)?;
-        let seen = Command::new("git")
-            .args(["-C", &overlooked.top, "status", "--porcelain", "-z"])
-            .args(["--untracked-files=no", "--ignore-submodules=none"])
-            .env("GIT_INDEX_FILE", &index)
-            .stdin(Stdio::null())
-            .output();
+        let index = self.index_that_overlooks_nothing("index-unmarked", &overlooked)?;
+        let mut asked = vec!["-C", &overlooked.top, "--no-optional-locks"];
+        asked.extend(NOTHING_ASSUMED);
+        asked.extend(["status", "--porcelain", "-z"]);
+        asked.extend(["--untracked-files=no", "--ignore-submodules=none"]);
+        let seen = self.git_said(&asked, Some(&index));
         let _ = fs::remove_file(&index);
-        let seen = seen.map_err(|error| LocalError(format!("git did not start: {error}")))?;
-        if !seen.status.success() {
-            return Err(LocalError(format!(
-                "git status failed in {}: {}",
-                overlooked.top,
-                String::from_utf8_lossy(&seen.stderr).trim()
-            )));
-        }
-        Ok(String::from_utf8_lossy(&seen.stdout)
-            .split('\0')
-            .any(|entry| {
-                let (how, path) = entry.split_at(entry.len().min(3));
-                let not_checked_out = overlooked
-                    .files
-                    .iter()
-                    .any(|(may_be_absent, file)| *may_be_absent && file == path);
-                !entry.is_empty() && !(how == " D " && not_checked_out)
-            }))
+        Ok(!seen?.is_empty())
     }
 
     pub fn origin(&self) -> Option<String> {
@@ -208,18 +205,12 @@ impl Checkout for Local {
 
     fn tree(&self) -> Result<String, LocalError> {
         let overlooked = self.overlooked()?;
-        let index = if overlooked.files.is_empty() {
-            let index = self.scratch("index")?;
-            self.index_copied_to(&index, Trusted::AsGitDoes)
-                .map_err(|error| {
-                    LocalError(format!("{} could not be written: {error}", index.display()))
-                })?;
-            index
-        } else {
-            self.index_with_nothing_overlooked(&overlooked)?
-        };
+        let index = self.index_that_overlooks_nothing("index", &overlooked)?;
+        let mut asked = vec!["-C", &overlooked.top];
+        asked.extend(NOTHING_ASSUMED);
+        asked.extend(["add", "--all", "--sparse"]);
         let tree = self
-            .git(&["-C", &overlooked.top, "add", "--all"], Some(&index))
+            .git(&asked, Some(&index))
             .and_then(|_| self.git(&["write-tree"], Some(&index)));
         let _ = fs::remove_file(&index);
         tree
@@ -242,16 +233,12 @@ impl Runner for Local {
     }
 }
 
+const NOTHING_ASSUMED: [&str; 2] = ["-c", "core.ignoreStat=false"];
+
 #[derive(Debug)]
 struct Overlooked {
     top: String,
-    files: Vec<(bool, String)>,
-}
-
-#[derive(Debug, Clone, Copy)]
-enum Trusted {
-    AsGitDoes,
-    Nothing,
+    there: HashSet<Vec<u8>>,
 }
 
 #[derive(Debug)]

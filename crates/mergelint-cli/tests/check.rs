@@ -725,24 +725,44 @@ fn with_a_tracked_word(name: &str, config: &str) -> Checkout {
 
 #[test]
 fn a_pass_made_while_an_overlooked_file_was_changed_is_not_taken_for_a_pass_without_it() {
-    let checkout = with_a_tracked_word(
-        "check-overlooked-pass",
-        "[checks.word]\nrun = \"grep -q good word.txt\"\n",
-    );
-    git(
-        &checkout.folder,
-        &["update-index", "--skip-worktree", "word.txt"],
-    );
-    fs::write(checkout.folder.join("word.txt"), "good\n").unwrap();
-    let passed = checkout.run(&["check"]);
-    assert_eq!(passed.status.code(), Some(0), "{}", text(passed.stdout));
-    fs::write(checkout.folder.join("word.txt"), "bad\n").unwrap();
-    let again = checkout.run(&["check"]);
-    assert_eq!(
-        text(again.stdout),
-        "---- word: grep -q good word.txt\n\nchecks failed: word; nothing was recorded\n"
-    );
-    assert_eq!(again.status.code(), Some(1));
+    for (name, overlook, left_there) in [
+        (
+            "check-overlooked-marked",
+            &["update-index", "--skip-worktree", "word.txt"][..],
+            true,
+        ),
+        (
+            "check-overlooked-sparse",
+            &["sparse-checkout", "set", "--no-cone", "/*", "!/word.txt"],
+            false,
+        ),
+    ] {
+        let checkout =
+            with_a_tracked_word(name, "[checks.word]\nrun = \"grep -qs good word.txt\"\n");
+        let word = checkout.folder.join("word.txt");
+        git(&checkout.folder, overlook);
+        assert_eq!(word.exists(), left_there, "{name}");
+        fs::write(&word, "good\n").unwrap();
+        let passed = checkout.run(&["check"]);
+        assert_eq!(
+            passed.status.code(),
+            Some(0),
+            "{name}: {}",
+            text(passed.stdout)
+        );
+        if left_there {
+            fs::write(&word, "bad\n").unwrap();
+        } else {
+            fs::remove_file(&word).unwrap();
+        }
+        let again = checkout.run(&["check"]);
+        assert_eq!(
+            text(again.stdout),
+            "---- word: grep -qs good word.txt\n\nchecks failed: word; nothing was recorded\n",
+            "{name}"
+        );
+        assert_eq!(again.status.code(), Some(1), "{name}");
+    }
 }
 
 #[test]
