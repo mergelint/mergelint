@@ -67,7 +67,16 @@ impl Checkout for Local {
     }
 
     fn clean(&self) -> Result<bool, LocalError> {
-        Ok(self.git(&["status", "--porcelain"], None)?.is_empty())
+        let changed = self.git(
+            &[
+                "status",
+                "--porcelain",
+                "--untracked-files=all",
+                "--ignore-submodules=none",
+            ],
+            None,
+        )?;
+        Ok(changed.is_empty())
     }
 
     fn tree(&self) -> Result<String, LocalError> {

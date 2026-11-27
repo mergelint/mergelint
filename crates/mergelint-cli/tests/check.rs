@@ -631,3 +631,24 @@ fn a_file_whose_rules_cannot_be_resolved_does_not_stop_a_check_from_being_record
     assert!(text(output.stderr).contains("the rules in mergelint.toml could not be resolved"),);
     assert!(checkout.commented().unwrap().contains("result=pass"));
 }
+
+#[test]
+fn a_file_git_was_told_not_to_show_still_makes_the_checkout_unfit_to_record_from() {
+    let checkout = checkout("check-hidden-file", "[checks.files]\nrun = \"ls\"\n");
+    git(
+        &checkout.folder,
+        &["config", "status.showUntrackedFiles", "no"],
+    );
+    fs::write(checkout.folder.join("left-behind.py"), "print(1)\n").unwrap();
+    assert_eq!(git(&checkout.folder, &["status", "--porcelain"]), "");
+    let output = checkout.check();
+    assert_eq!(output.status.code(), Some(3));
+    assert_eq!(
+        text(output.stderr),
+        format!(
+            "mergelint: this checkout has changes that are not in {}; commit or stash them, because a record names a commit and must be about exactly its files\n",
+            checkout.head
+        )
+    );
+    assert!(checkout.commented().is_none());
+}
