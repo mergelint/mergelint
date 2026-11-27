@@ -45,7 +45,12 @@ commits were pushed to a branch, naming the last one names all three. When that
 is 300 files or more, mergelint refuses and asks for a pull request.
 
 A pull request opened from a fork is named by its number or URL, never by its
-branch.
+branch. A branch name has to match exactly, letter case included.
+
+The commands read and write on the repository the `origin` remote points at,
+or the one `GITHUB_REPOSITORY` names as `owner/name`, with the token in
+`GITHUB_TOKEN` or `GH_TOKEN` and otherwise through the GitHub CLI's login. A
+record you write goes there.
 
 Never pass an empty name. In a checkout that is on no branch,
 `git branch --show-current` prints nothing; use `HEAD` there.
@@ -122,7 +127,9 @@ user has said this repository works that way.
 2. Verify it yourself, all of it: every commit of the pull request, or for a
    commit everything since the default branch as the forge has it
    (`git fetch`, then `git diff origin/<default branch>...<commit>`), not only
-   the last commit. Run it,
+   the last commit. When you may not fetch in this checkout, ask the forge
+   what lies between the two; on GitHub that is
+   `gh api repos/<owner>/<name>/compare/<default branch>...<full hash>`. Run it,
    try the behaviour the description claims, read the diff against what it says
    it does. Reading the author's summary is not
    verifying. Run the checks with `mergelint check --fresh --show`: a pass
@@ -131,6 +138,10 @@ user has said this repository works that way.
 3. Write what you ran and what you saw to a file outside the checkout, then
    record your verdict at the root of the checkout:
    `mergelint verdict <change> <verdict> --by <your name> --notes <that file>`
+
+   Like `check <change>`, it refuses unless the checkout is clean and at the
+   head of the change, so leave nothing behind in it. Keep the notes under
+   60,000 characters.
 
    Always give `--by`. A verdict that names nobody, from an account the
    author also uses, counts as the author's own. The notes go into the same

@@ -29,7 +29,8 @@ Every command that takes a `<change>` accepts either of:
   branch. A branch means the pull request opened most recently from a branch
   of exactly that name in the repository itself, open or not. A pull request
   opened from a fork is never found by its branch: anyone can open one under
-  any name.
+  any name. The newest thousand pull requests opened under a name are looked
+  through; when the repository's own is not among them, name it by its number.
 - **A commit**: its full hash, its URL, or `HEAD` for the commit checked out
   here. An abbreviated hash is not accepted. The commit has to be pushed:
   mergelint reads and writes on the forge.
