@@ -1,6 +1,8 @@
 #![cfg(unix)]
 
-use mergelint_fakes::github::{Commit, Pull, comment, commit_files, compared, landed, line, own};
+use mergelint_fakes::github::{
+    Commit, Pull, comment, commit_files, compared, compared_through, landed, line, own,
+};
 use mergelint_fakes::github_cli;
 use serde_json::Value;
 use std::fs;
@@ -180,4 +182,99 @@ fn audit_judges_a_change_of_several_commits_without_a_pull_request_as_one() {
         )),
         "{asked}"
     );
+}
+
+#[test]
+fn audit_follows_a_verdict_that_builds_on_one_at_an_earlier_commit_of_the_change() {
+    let depths =
+        "[[verify]]\nname = \"light\"\nonly = [\"docs/**\"]\n\n[[verify]]\nname = \"full\"\n";
+    let building = format!(
+        "extends = [\"mergelint/recommended\"]\n\n[records]\nreverify = \"since-last-verdict\"\n\n{depths}"
+    );
+    let whole_only = format!("extends = [\"mergelint/recommended\"]\n\n{depths}");
+    for (name, config, judged, listed) in [
+        ("audit-builds", building, "would pass", 100),
+        (
+            "audit-builds-off",
+            whole_only,
+            "stopped by mergelint/verdict-covers-head",
+            1,
+        ),
+    ] {
+        let (folder, tools) = folder(name, &config);
+        let (h, m, base) = (sha('a'), sha('b'), sha('d'));
+        fs::write(
+            folder.join("line.json"),
+            line(&[(&h, Some(&m)), (&m, Some(&base)), (&base, None)]),
+        )
+        .unwrap();
+        fs::write(
+            folder.join("landed.json"),
+            landed(
+                HERE,
+                &[
+                    (&h, None),
+                    (&m, None),
+                    (
+                        &base,
+                        Some(pull(5, "feat: add search", "## Why\nAsked for.", 1, 1)),
+                    ),
+                ],
+            ),
+        )
+        .unwrap();
+        let mut head = Commit::at(&h);
+        head.headline = "fix: say which list".to_owned();
+        head.parent = Some(m.clone());
+        head.comments = vec![
+            comment(
+                "hubot",
+                "MEMBER",
+                &format!("mergelint-checks sha={h} result=pass since={base}"),
+                "11",
+            ),
+            comment(
+                "hubot",
+                "MEMBER",
+                &format!(
+                    "mergelint-verdict sha={h} verdict=PASS by=verifier since={base} depth=full after={m}"
+                ),
+                "12",
+            ),
+        ];
+        let mut earlier = Commit::at(&m);
+        earlier.parent = Some(base.clone());
+        earlier.comments = vec![comment(
+            "hubot",
+            "MEMBER",
+            &format!("mergelint-verdict sha={m} verdict=FAIL by=verifier since={base} depth=full"),
+            "01",
+        )];
+        fs::write(folder.join("own.json"), own(&[&head, &earlier])).unwrap();
+        fs::write(folder.join("before.json"), own(&[&earlier])).unwrap();
+        fs::write(folder.join("rest.json"), commit_files(&["src/list.rs"])).unwrap();
+        fs::write(
+            folder.join("compare.json"),
+            compared_through(&base, &[&m, &h], &["src/list.rs"]),
+        )
+        .unwrap();
+        let output = audit(&folder, &tools, "3");
+        assert_eq!(String::from_utf8(output.stderr).unwrap(), "", "{name}");
+        let said = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(
+            said.lines().next(),
+            Some(
+                format!("aaaaaaaaaaaa  {judged}  fix: say which list (no pull request, 2 commits)")
+                    .as_str()
+            ),
+            "{name}: {said}"
+        );
+        let asked = fs::read_to_string(folder.join("asked")).unwrap();
+        assert!(
+            asked.contains(&format!(
+                "repos/acme/widgets/compare/{base}...{h}?per_page={listed}&page=1\n"
+            )),
+            "{name}: {asked}"
+        );
+    }
 }

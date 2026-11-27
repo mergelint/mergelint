@@ -820,7 +820,7 @@ fn a_verdict_says_whether_it_is_about_the_whole_change_or_what_changed_since_an_
             &format!("mergelint-verdict sha={earlier} verdict=FAIL by=verifier depth=full"),
             "01",
         )];
-        fs::write(checkout.root.join("own.json"), own(&[&failed])).unwrap();
+        fs::write(checkout.root.join("before.json"), own(&[&failed])).unwrap();
         fs::write(
             checkout.root.join("compare.json"),
             compared_through(

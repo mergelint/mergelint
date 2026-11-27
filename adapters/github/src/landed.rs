@@ -207,7 +207,7 @@ impl Github {
         if first_parent.as_str() == Some(base.as_str()) {
             return Ok((alone, None));
         }
-        let compared = match self.compared(at, base.as_str(), sha, 1) {
+        let compared = match self.compared(at, base.as_str(), sha, self.listed_between()) {
             Ok(compared) => compared,
             Err(error) if error.0.contains("(HTTP 404)") => return Ok((alone, None)),
             Err(error) => return Err(error),
@@ -215,7 +215,15 @@ impl Github {
         if compared["status"].as_str() != Some("ahead") {
             return Ok((alone, None));
         }
-        let ranged = between(&compared, base.as_str(), sha).and_then(sheet);
+        let ranged = between(&compared, base.as_str(), sha).and_then(|since| {
+            let head = self.with_what_was_said_before(at, sha, head.clone()?, &since.before)?;
+            read(
+                &commit_sheet(commit, head, since),
+                sha.as_str(),
+                &self.prefix,
+                &self.writers,
+            )
+        });
         Ok((ranged, Some(base)))
     }
 

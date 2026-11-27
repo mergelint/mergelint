@@ -314,13 +314,32 @@ impl Github {
                 before: Vec::new(),
             },
         };
-        let mut head = self.head(at, sha.as_str(), object)?;
+        let head = self.head(at, sha.as_str(), object)?;
+        let head = self.with_what_was_said_before(at, sha, head, &since.before)?;
+        Ok(commit_sheet(object, head, since))
+    }
+
+    fn listed_between(&self) -> usize {
         if self.builds_on_verdicts {
-            let mut comments = self.said_before(at, sha, &since.before)?;
+            BEFORE_AT_MOST
+        } else {
+            1
+        }
+    }
+
+    fn with_what_was_said_before(
+        &self,
+        at: &Repository,
+        sha: &Sha,
+        mut head: Head,
+        before: &[Sha],
+    ) -> Result<Head, SourceError> {
+        if self.builds_on_verdicts {
+            let mut comments = self.said_before(at, sha, before)?;
             comments.append(&mut head.comments);
             head.comments = as_written(comments);
         }
-        Ok(commit_sheet(object, head, since))
+        Ok(head)
     }
 
     fn said_before(
@@ -491,12 +510,7 @@ impl Github {
         let Some(default) = data["repository"]["defaultBranchRef"]["name"].as_str() else {
             return Ok(None);
         };
-        let listed = if self.builds_on_verdicts {
-            BEFORE_AT_MOST
-        } else {
-            1
-        };
-        let compared = match self.compared(at, default, sha, listed) {
+        let compared = match self.compared(at, default, sha, self.listed_between()) {
             Ok(compared) => compared,
             Err(error) if error.0.contains("No common ancestor") => return Ok(None),
             Err(error) => return Err(error),

@@ -300,7 +300,10 @@ whatever lies on the way is in it once and in the order it landed:
   it, judged as `can-merge` judged it before it landed. The walk goes on at
   the commit named. Without a verdict at the commit its newest `checks` record
   says it. A `since=` naming a commit that does not lie behind the one
-  recorded is not believed.
+  recorded is not believed. Where the repository lets a verdict build on an
+  earlier one, the records on those commits are read with it, as `can-merge`
+  reads them, so a verdict that builds on one at an earlier commit of the
+  change is followed there too.
 - Any other commit is a change of its own, judged alone from the files it
   changes itself. One pushed with no records is listed, and stopped by the
   rules that ask for records.

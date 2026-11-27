@@ -682,7 +682,7 @@ fn a_commit_without_a_pull_request_builds_on_a_verdict_at_a_commit_it_grew_from(
     fs::write(folder.join("mergelint.toml"), BUILDING).unwrap();
     let mut failed = Commit::at(&earlier);
     failed.comments = vec![comment("hubot", "MEMBER", &failed_earlier().1, "01")];
-    fs::write(folder.join("own.json"), own(&[&failed])).unwrap();
+    fs::write(folder.join("before.json"), own(&[&failed])).unwrap();
     fs::write(
         folder.join("compare.json"),
         compared_through(&"9".repeat(40), &[&earlier, &head], &["docs/commands.md"]),
