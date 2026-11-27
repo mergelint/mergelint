@@ -14,6 +14,7 @@ const PULL: &str = "fragment pull on PullRequest { number headRefOid title body 
 const ONE: &str = "query($owner: String!, $name: String!, $number: Int!, $comments: String, $files: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { ...pull } } }";
 const LIST: &str = "query($owner: String!, $name: String!, $limit: Int!, $after: String, $comments: String, $files: String) { repository(owner: $owner, name: $name) { pullRequests(states: [MERGED], first: $limit, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { ...pull } pageInfo { hasNextPage endCursor } } } }";
 const MINIMIZE: &str = "mutation($id: ID!) { minimizeComment(input: {subjectId: $id, classifier: OUTDATED}) { minimizedComment { isMinimized } } }";
+const BRANCH: &str = "query($owner: String!, $name: String!, $branch: String!, $after: String) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $branch, first: 100, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number isCrossRepository headRefName } pageInfo { hasNextPage endCursor } } } }";
 const COMMIT: &str = "query($owner: String!, $name: String!, $sha: GitObjectID!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } object(oid: $sha) { ... on Commit { oid messageHeadline messageBody changedFilesIfAvailable author { name user { login __typename } } associatedPullRequests(first: 10) { nodes { number headRefOid baseRefName isCrossRepository repository { nameWithOwner } } } ...head } } } }";
 
 const PAGES: usize = 200;
@@ -21,7 +22,7 @@ const LISTED_AT_ONCE: usize = 25;
 const FILES_AT_ONCE: usize = 100;
 const FILE_PAGES: usize = 30;
 const COMPARED_AT_MOST: usize = 300;
-const BRANCHES_AT_ONCE: usize = 30;
+const BRANCH_PAGES: usize = 10;
 
 pub fn repository_of(remote: &str) -> Option<(String, String)> {
     let trimmed = remote.trim().trim_end_matches('/').trim_end_matches(".git");
@@ -139,34 +140,41 @@ impl Github {
         if let Some(place) = linked(reference) {
             return Ok(place);
         }
+        if !branch_like(reference) {
+            return Err(SourceError(format!(
+                "\"{reference}\" names no change: it is not a pull request number, a full commit hash or a URL, and it cannot be the name of a branch"
+            )));
+        }
         let here = self.here()?;
-        let opened = self.transport.get(&format!(
-            "repos/{}/{}/pulls?head={}:{}&state=all&sort=created&direction=desc&per_page={BRANCHES_AT_ONCE}",
-            here.owner,
-            here.name,
-            encoded(&here.owner),
-            encoded(reference)
-        ))?;
-        let same = |pull: &&Value| {
-            let home = |side: &str| {
-                pull[side]["repo"]["full_name"]
-                    .as_str()
-                    .map(str::to_lowercase)
-            };
-            home("head").is_some() && home("head") == home("base")
-        };
-        let own = opened
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(same)
-            .and_then(|pull| pull["number"].as_u64());
-        match own {
-            Some(number) => Ok(Place::Pull(here, number)),
-            None => {
+        let mut after = Value::Null;
+        for _ in 0..BRANCH_PAGES {
+            let data = self.query(
+                BRANCH,
+                json!({
+                    "owner": here.owner,
+                    "name": here.name,
+                    "branch": reference,
+                    "after": after
+                }),
+            )?;
+            let pulls = &data["repository"]["pullRequests"];
+            let opened = pulls["nodes"]
+                .as_array()
+                .ok_or_else(|| SourceError("GitHub gave no pull requests".to_owned()))?;
+            let own = opened
+                .iter()
+                .find(|pull| {
+                    pull["isCrossRepository"].as_bool() == Some(false)
+                        && pull["headRefName"].as_str() == Some(reference)
+                })
+                .and_then(|pull| pull["number"].as_u64());
+            if let Some(number) = own {
+                return Ok(Place::Pull(here, number));
+            }
+            if pulls["pageInfo"]["hasNextPage"].as_bool() != Some(true) {
                 let hashlike =
                     reference.len() >= 7 && reference.bytes().all(|byte| byte.is_ascii_hexdigit());
-                Err(SourceError(format!(
+                return Err(SourceError(format!(
                     "{reference} is not a pull request number, a full commit hash or a URL, and no pull request in {}/{} was opened from a branch of that name in the repository itself{}",
                     here.owner,
                     here.name,
@@ -175,9 +183,14 @@ impl Github {
                     } else {
                         ""
                     }
-                )))
+                )));
             }
+            after = pulls["pageInfo"]["endCursor"].clone();
         }
+        Err(SourceError(format!(
+            "more than {} pull requests were opened under the branch name {reference}, none of the newest from the repository itself; name the pull request by its number",
+            BRANCH_PAGES * 100
+        )))
     }
 
     fn pull(&self, at: &Repository, number: u64) -> Result<Value, SourceError> {
@@ -368,6 +381,16 @@ impl Github {
             commits: json!(ahead),
         }))
     }
+}
+
+fn branch_like(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('-')
+        && !name.bytes().any(|byte| {
+            byte.is_ascii_whitespace()
+                || byte.is_ascii_control()
+                || matches!(byte, b':' | b'?' | b'*' | b'[' | b'\\' | b'^' | b'~')
+        })
 }
 
 fn encoded(name: &str) -> String {

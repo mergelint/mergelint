@@ -27,12 +27,15 @@ Every command that takes a `<change>` accepts either of:
 
 - **A pull request**: its number (`7` or `#7`), its URL, or the name of its
   branch. A branch means the pull request opened most recently from a branch
-  of that name in the repository itself, open or not. A pull request opened
-  from a fork is never found by its branch: anyone can open one under any
-  name.
+  of exactly that name in the repository itself, open or not. A pull request
+  opened from a fork is never found by its branch: anyone can open one under
+  any name.
 - **A commit**: its full hash, its URL, or `HEAD` for the commit checked out
   here. An abbreviated hash is not accepted. The commit has to be pushed:
   mergelint reads and writes on the forge.
+
+An empty argument, or a name that cannot be a branch, is refused before the
+forge is asked anything. It is never read as "whichever change is newest".
 
 A commit needs no pull request. It stands for everything between the
 repository's default branch and itself: when three commits were pushed to a

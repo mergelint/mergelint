@@ -70,20 +70,17 @@ impl Http {
             .map_err(|error| SourceError(format!("GitHub's answer could not be read: {error}")))?;
         let parsed: Option<Value> = serde_json::from_str(&text).ok();
         if status.is_success() {
-            return match parsed {
-                Some(reply) => Ok(reply),
-                None if text.trim().is_empty() => Ok(Value::Null),
-                None => Err(SourceError("GitHub's answer is not JSON".to_owned())),
-            };
+            return parsed
+                .ok_or_else(|| SourceError("GitHub's answer is empty or not JSON".to_owned()));
         }
         let reason = parsed
             .as_ref()
             .and_then(|reply| reply["message"].as_str())
             .unwrap_or("no reason given");
-        let hint = if matches!(status.as_u16(), 401 | 403) {
-            "; the token is read from GITHUB_TOKEN or GH_TOKEN"
-        } else {
-            ""
+        let hint = match status.as_u16() {
+            401 | 403 => "; the token is read from GITHUB_TOKEN or GH_TOKEN",
+            404 => "; a repository the token cannot see answers this way too",
+            _ => "",
         };
         Err(SourceError(format!(
             "GitHub did not accept the request: {reason} (HTTP {}){hint}",
@@ -197,13 +194,8 @@ impl Cli {
             Some(reply) if output.status.success() || query && !reply["errors"].is_null() => {
                 Ok(reply)
             }
-            None if output.status.success()
-                && output.stdout.iter().all(u8::is_ascii_whitespace) =>
-            {
-                Ok(Value::Null)
-            }
             None if output.status.success() => Err(SourceError(
-                "the GitHub CLI printed something that is not JSON".to_owned(),
+                "the GitHub CLI printed nothing, or something that is not JSON".to_owned(),
             )),
             _ => Err(SourceError(format!(
                 "GitHub did not accept the request: {}",

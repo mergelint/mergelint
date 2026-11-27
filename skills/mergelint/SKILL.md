@@ -47,6 +47,9 @@ is 300 files or more, mergelint refuses and asks for a pull request.
 A pull request opened from a fork is named by its number or URL, never by its
 branch.
 
+Never pass an empty name. In a checkout that is on no branch,
+`git branch --show-current` prints nothing; use `HEAD` there.
+
 ## Reading the answer
 
 Every command ends with one line that is the answer, and an exit code:

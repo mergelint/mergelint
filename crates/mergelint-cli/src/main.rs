@@ -47,6 +47,12 @@ const COULD_NOT_RUN: u8 = 3;
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    if words.iter().any(|word| word.trim().is_empty()) {
+        return fail(
+            "mergelint: an argument is empty; name the change, or use HEAD for the commit checked out here\n",
+            USAGE_ERROR,
+        );
+    }
     match words.as_slice() {
         ["--version"] => say(&format!("mergelint {}\n", env!("CARGO_PKG_VERSION"))),
         ["rules"] => match rules() {

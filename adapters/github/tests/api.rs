@@ -125,7 +125,7 @@ fn records_on_the_head_commit_count_with_those_on_the_pull_request_in_the_order_
 #[test]
 fn a_branch_is_looked_up_and_a_link_names_its_own_repository() {
     let (url, heard) = http(vec![
-        ("200 OK", branch(Some(7))),
+        ("200 OK", branch("fix/flicker", Some(7))),
         ("200 OK", Pull::at(&head()).reply()),
         ("200 OK", Pull::at(&head()).reply()),
     ])
@@ -135,13 +135,13 @@ fn a_branch_is_looked_up_and_a_link_names_its_own_repository() {
     api.change("https://github.com/other/place/pull/9#issuecomment-7196692348")
         .unwrap();
     let heard = heard.join().unwrap();
-    assert!(
-        heard[0].head.starts_with(
-            "get /repos/acme/widgets/pulls?head=acme:fix/flicker&state=all&sort=created&direction=desc&per_page=30 http/1.1\r\n"
-        ),
-        "{}",
-        heard[0].head
+    assert_eq!(
+        sent(&heard[0])["variables"],
+        json!({ "owner": "acme", "name": "widgets", "branch": "fix/flicker", "after": null })
     );
+    let lookup = sent(&heard[0])["query"].as_str().unwrap().to_owned();
+    assert!(!lookup.contains("OPEN"), "{lookup}");
+    assert!(lookup.contains("direction: DESC"), "{lookup}");
     assert_eq!(sent(&heard[1])["variables"]["number"], 7);
     assert_eq!(
         sent(&heard[2])["variables"],
@@ -152,7 +152,11 @@ fn a_branch_is_looked_up_and_a_link_names_its_own_repository() {
 #[test]
 fn a_reference_that_names_nothing_is_an_error_that_says_what_it_could_have_been() {
     let missing = json!({ "data": { "repository": { "pullRequest": null } } }).to_string();
-    let (url, heard) = http(vec![("200 OK", branch(None)), ("200 OK", missing)]).unwrap();
+    let (url, heard) = http(vec![
+        ("200 OK", branch("fix/flicker", None)),
+        ("200 OK", missing),
+    ])
+    .unwrap();
     let api = api(&url);
     assert_eq!(
         api.change("fix/flicker").unwrap_err().0,
@@ -560,8 +564,8 @@ fn forty_zeros_are_a_commit_hash_and_a_short_or_shouted_hash_gets_a_hint() {
     let zeros = "0".repeat(40);
     let (url, heard) = http(vec![
         ("200 OK", no_commit()),
-        ("200 OK", branch(None)),
-        ("200 OK", branch(None)),
+        ("200 OK", branch("73c545e", None)),
+        ("200 OK", branch(&"B".repeat(40), None)),
     ])
     .unwrap();
     let api = api(&url);
@@ -703,10 +707,14 @@ fn a_branch_names_the_repositorys_own_pull_request_never_one_opened_from_a_fork(
     let (url, heard) = http(vec![
         (
             "200 OK",
-            branches(&[(30, true), (29, true), (7, false), (3, false)]),
+            branches(
+                "patch-1",
+                &[(30, true), (29, true), (7, false), (3, false)],
+                None,
+            ),
         ),
         ("200 OK", Pull::at(&head()).reply()),
-        ("200 OK", branches(&[(30, true)])),
+        ("200 OK", branches("patch-1", &[(30, true)], None)),
     ])
     .unwrap();
     let api = api(&url);
@@ -747,17 +755,18 @@ fn a_pull_request_stacked_on_another_branch_does_not_stand_in_for_the_commit() {
 fn a_default_branch_or_a_branch_with_marks_in_its_name_is_asked_for_safely() {
     let mut commit = Commit::at(&head());
     commit.default_branch = Some("fix/#141405 100%".to_owned());
+    let marked = "fix/#12&100%";
     let (url, heard) = http(vec![
         ("200 OK", commit.reply()),
         ("200 OK", alone()),
         ("200 OK", commit_files(&["src/list.rs"])),
-        ("200 OK", branch(Some(7))),
+        ("200 OK", branch(marked, Some(7))),
         ("200 OK", Pull::at(&head()).reply()),
     ])
     .unwrap();
     let api = api(&url);
     api.change(&head()).unwrap();
-    api.change("fix/#12 & more").unwrap();
+    api.change(marked).unwrap();
     let heard = heard.join().unwrap();
     assert!(
         heard[1].head.starts_with(&format!(
@@ -767,13 +776,7 @@ fn a_default_branch_or_a_branch_with_marks_in_its_name_is_asked_for_safely() {
         "{}",
         heard[1].head
     );
-    assert!(
-        heard[3].head.starts_with(
-            "get /repos/acme/widgets/pulls?head=acme:fix/%2312%20%26%20more&state=all"
-        ),
-        "{}",
-        heard[3].head
-    );
+    assert_eq!(sent(&heard[3])["variables"]["branch"], marked);
 }
 
 #[test]
@@ -806,7 +809,7 @@ fn a_comparison_that_fails_or_is_not_in_a_known_shape_is_an_error_not_a_narrower
         .unwrap();
         let error = api(&url).change(&head()).unwrap_err().0;
         assert!(
-            error == "GitHub did not accept the request: Not Found (HTTP 404)"
+            error.starts_with("GitHub did not accept the request: Not Found (HTTP 404)")
                 || error.contains("is not in a shape mergelint knows"),
             "{error}"
         );
@@ -837,18 +840,97 @@ fn the_token_is_mentioned_only_when_github_refuses_it() {
 }
 
 #[test]
-fn a_repositorys_own_pull_request_is_found_behind_any_number_of_forks_under_the_same_name() {
+fn a_repositorys_own_pull_request_is_found_behind_a_page_of_forks_under_the_same_name() {
+    let forks: Vec<(u64, bool)> = (0..100).map(|index| (9000 - index, true)).collect();
     let (url, heard) = http(vec![
-        ("200 OK", branches(&[(7188, false)])),
+        ("200 OK", branches("trunk", &forks, Some("c1"))),
+        (
+            "200 OK",
+            branches("trunk", &[(7190, true), (7188, false)], None),
+        ),
         ("200 OK", Pull::at(&head()).reply()),
     ])
     .unwrap();
     api(&url).change("trunk").unwrap();
     let heard = heard.join().unwrap();
+    assert_eq!(sent(&heard[1])["variables"]["after"], "c1");
+    assert_eq!(sent(&heard[2])["variables"]["number"], 7188);
+}
+
+#[test]
+fn a_name_that_cannot_be_a_branch_is_refused_before_anything_is_asked() {
+    let api = api("http://127.0.0.1:9");
+    for name in [
+        "",
+        " ",
+        ":",
+        "::",
+        "acme:main",
+        "two words",
+        "-x",
+        "a?b",
+        "tab\there",
+    ] {
+        let error = api.change(name).unwrap_err().0;
+        assert_eq!(
+            error,
+            format!(
+                "\"{name}\" names no change: it is not a pull request number, a full commit hash or a URL, and it cannot be the name of a branch"
+            )
+        );
+        assert!(api.write(name, "a record").is_err(), "{name}");
+    }
+}
+
+#[test]
+fn a_pull_request_from_another_branch_is_never_taken_for_the_one_asked_for() {
+    let (url, heard) = http(vec![(
+        "200 OK",
+        branches("main", &[(15, false), (14, false)], None),
+    )])
+    .unwrap();
+    let error = api(&url).change("release").unwrap_err().0;
     assert!(
-        heard[0].head.contains("pulls?head=acme:trunk&"),
-        "{}",
-        heard[0].head
+        error.starts_with("release is not a pull request number"),
+        "{error}"
     );
-    assert_eq!(sent(&heard[1])["variables"]["number"], 7188);
+    heard.join().unwrap();
+}
+
+#[test]
+fn a_branch_name_used_by_more_pull_requests_than_are_read_asks_for_a_number() {
+    let forks: Vec<(u64, bool)> = (0..100).map(|index| (9000 - index, true)).collect();
+    let replies = (0..10)
+        .map(|_| ("200 OK", branches("patch-1", &forks, Some("next"))))
+        .collect();
+    let (url, heard) = http(replies).unwrap();
+    assert_eq!(
+        api(&url).change("patch-1").unwrap_err().0,
+        "more than 1000 pull requests were opened under the branch name patch-1, none of the newest from the repository itself; name the pull request by its number"
+    );
+    assert_eq!(heard.join().unwrap().len(), 10);
+}
+
+#[test]
+fn an_answer_with_nothing_in_it_is_an_error_not_an_absence() {
+    let (url, heard) = http(vec![
+        ("200 OK", String::new()),
+        ("201 Created", String::new()),
+        (
+            "404 Not Found",
+            json!({ "message": "Not Found" }).to_string(),
+        ),
+    ])
+    .unwrap();
+    let api = api(&url);
+    assert_eq!(
+        api.change("7").unwrap_err().0,
+        "GitHub's answer is empty or not JSON"
+    );
+    assert!(api.write("7", "a record").is_err());
+    assert_eq!(
+        api.change("7").unwrap_err().0,
+        "GitHub did not accept the request: Not Found (HTTP 404); a repository the token cannot see answers this way too"
+    );
+    heard.join().unwrap();
 }

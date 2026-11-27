@@ -107,28 +107,23 @@ pub fn listed(nodes: Vec<Value>, more: Option<&str>) -> String {
     .to_string()
 }
 
-pub fn branch(number: Option<u64>) -> String {
+pub fn branch(name: &str, number: Option<u64>) -> String {
     let own: Vec<(u64, bool)> = number.into_iter().map(|number| (number, false)).collect();
-    branches(&own)
+    branches(name, &own, None)
 }
 
-pub fn branches(pulls: &[(u64, bool)]) -> String {
-    let listed: Vec<Value> = pulls
+pub fn branches(name: &str, pulls: &[(u64, bool)], more: Option<&str>) -> String {
+    let nodes: Vec<Value> = pulls
         .iter()
         .map(|(number, from_a_fork)| {
-            let head = if *from_a_fork {
-                "stranger/widgets"
-            } else {
-                "Acme/Widgets"
-            };
-            json!({
-                "number": number,
-                "head": { "repo": { "full_name": head } },
-                "base": { "repo": { "full_name": "acme/widgets" } }
-            })
+            json!({ "number": number, "isCrossRepository": from_a_fork, "headRefName": name })
         })
         .collect();
-    Value::Array(listed).to_string()
+    json!({ "data": { "repository": { "pullRequests": {
+        "nodes": nodes,
+        "pageInfo": { "hasNextPage": more.is_some(), "endCursor": more }
+    } } } })
+    .to_string()
 }
 
 #[derive(Debug, Clone, PartialEq)]

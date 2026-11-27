@@ -67,3 +67,22 @@ fn an_unknown_command_prints_the_usage_and_exits_2() {
         );
     }
 }
+
+#[test]
+fn an_empty_argument_is_refused_and_never_taken_for_some_change() {
+    for arguments in [
+        &["can-merge", ""][..],
+        &["next", " "][..],
+        &["submit", "", "--by", "worker"][..],
+        &["verdict", "", "PASS"][..],
+        &["check", ""][..],
+    ] {
+        let output = mergelint(arguments);
+        assert_eq!(output.status.code(), Some(2), "{arguments:?}");
+        assert!(output.stdout.is_empty());
+        assert_eq!(
+            String::from_utf8(output.stderr).unwrap(),
+            "mergelint: an argument is empty; name the change, or use HEAD for the commit checked out here\n"
+        );
+    }
+}
