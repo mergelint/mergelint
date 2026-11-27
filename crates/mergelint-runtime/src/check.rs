@@ -1,7 +1,9 @@
 use crate::card::{self, Card};
 use mergelint_config::Config;
 use mergelint_engine::{Next, Report, Ruleset, evaluate, next, wanted};
-use mergelint_model::{Change, Record, RecordKind, Scope, Severity, Sha, Verdict, is_agent_name};
+use mergelint_model::{
+    Actor, Change, Record, RecordKind, Scope, Severity, Sha, Verdict, Wanted, is_agent_name,
+};
 use mergelint_ports::{
     ChangeSource, Checkout, LocalError, Oracle, PassCache, RecordWriter, Runner, SourceError,
 };
@@ -52,6 +54,21 @@ pub struct Checked {
 pub struct Recorded {
     pub head: Sha,
     pub standing: Result<String, String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Hold {
+    Yours,
+    Theirs(Actor),
+    Unconfirmed(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Started {
+    pub head: Sha,
+    pub hold: Hold,
+    pub wanted: Wanted,
+    pub standing: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -200,6 +217,10 @@ fn standing(report: &Report, reference: &str) -> String {
     match next(report) {
         Next::Done => format!("it can merge.{noted}"),
         Next::Wait { because } => format!("it cannot merge yet: {}.{noted}", plain(&because)),
+        Next::Do {
+            held_by: Some(holder),
+            ..
+        } => format!("it cannot merge yet. `{holder}` has started verifying the head.{noted}"),
         Next::Do { who, action, .. } => format!(
             "it cannot merge yet. Next, the {who}: {}.{noted}",
             action.replace("<change>", reference)
@@ -233,23 +254,41 @@ fn settle(
     card: &Card,
     before: &Change,
 ) -> Result<Result<String, String>, CheckError> {
+    seen_again(bench, reference, card, before).map(|(standing, _)| standing)
+}
+
+fn seen_again(
+    bench: Bench<'_>,
+    reference: &str,
+    card: &Card,
+    before: &Change,
+) -> Result<(Result<String, String>, Option<Change>), CheckError> {
     let written = bench
         .records
         .write(reference, &card.text(None))
         .map_err(CheckError::Source)?;
+    let seen = |change: &Change| change.records.len() + change.rejected.len();
+    let after = match bench.changes.change(reference) {
+        Ok(after) if seen(&after) > seen(before) => after,
+        Ok(_) => {
+            return Ok((
+                Err("the forge does not show the new record yet".to_owned()),
+                None,
+            ));
+        }
+        Err(error) => {
+            return Ok((
+                Err(format!("the change could not be read again: {error}")),
+                None,
+            ));
+        }
+    };
     let Some(rules) = bench.rules else {
-        return Ok(Err(
-            "the rules in mergelint.toml could not be resolved".to_owned()
+        return Ok((
+            Err("the rules in mergelint.toml could not be resolved".to_owned()),
+            Some(after),
         ));
     };
-    let after = match bench.changes.change(reference) {
-        Ok(after) => after,
-        Err(error) => return Ok(Err(format!("the change could not be read again: {error}"))),
-    };
-    let seen = |change: &Change| change.records.len() + change.rejected.len();
-    if seen(&after) <= seen(before) {
-        return Ok(Err("the forge does not show the new record yet".to_owned()));
-    }
     let answers = crate::asked(bench.oracle, rules, &after);
     let standing = standing(&evaluate(&after, rules, &answers), reference);
     if let Some(written) = written {
@@ -261,7 +300,7 @@ fn settle(
     if !outdated.is_empty() {
         let _ = bench.records.retire(&outdated);
     }
-    Ok(Ok(standing))
+    Ok((Ok(standing), Some(after)))
 }
 
 fn at_head(bench: Bench<'_>, reference: &str) -> Result<Change, CheckError> {
@@ -349,4 +388,51 @@ pub fn submit(
     let card = card::submitted(line, &head, by.unwrap_or_default());
     let standing = settle(bench, reference, &card, &before)?;
     Ok(Recorded { head, standing })
+}
+
+pub fn verify_start(
+    bench: Bench<'_>,
+    reference: &str,
+    by: &str,
+    take_over: bool,
+    config: &Config,
+) -> Result<Started, CheckError> {
+    named(Some(by))?;
+    let me = Actor::Agent(by.to_owned());
+    let before = bench
+        .changes
+        .change(reference)
+        .map_err(CheckError::Source)?;
+    let head = before.head.clone();
+    let wanted = wanted(&config.verify, &before.paths);
+    let started = |hold: Hold, standing: Option<String>| Started {
+        head: head.clone(),
+        hold,
+        wanted: wanted.clone(),
+        standing,
+    };
+    let from = match before.verifying() {
+        Some(holder) if *holder == me => return Ok(started(Hold::Yours, None)),
+        Some(holder) if !take_over => return Ok(started(Hold::Theirs(holder.clone()), None)),
+        holder => holder.map(Actor::to_string),
+    };
+    let line = Record::compose(
+        &config.prefix,
+        &RecordKind::VerifyStarted { from: from.clone() },
+        &head,
+        Some(by),
+        &Scope::default(),
+    );
+    let card = card::started(line, &head, by, from.as_deref(), &wanted);
+    let (standing, after) = seen_again(bench, reference, &card, &before)?;
+    let hold = match (&after, &standing) {
+        (Some(after), _) => match after.verifying() {
+            Some(holder) if *holder == me => Hold::Yours,
+            Some(holder) => Hold::Theirs(holder.clone()),
+            None => Hold::Unconfirmed("a verdict was recorded at the head meanwhile".to_owned()),
+        },
+        (None, Err(why)) => Hold::Unconfirmed(why.clone()),
+        (None, Ok(_)) => Hold::Unconfirmed("the change could not be read again".to_owned()),
+    };
+    Ok(started(hold, standing.ok()))
 }

@@ -430,6 +430,7 @@ pub fn evaluate(change: &Change, ruleset: &Ruleset, answers: &Answers) -> Report
                 message: found.message,
                 owed_by: found.owed_by,
                 action: found.action,
+                held_by: found.held_by,
             });
         }
     }

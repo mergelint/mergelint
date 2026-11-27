@@ -116,14 +116,17 @@ fn verdict_covers_head(change: &Change, _: &Options, wanted: &Wanted) -> Vec<Fou
         )],
         _ if !wanted.needs_verdict() => Vec::new(),
         Some((verdict, depth)) if verdict.passes() && wanted.covered_at(depth) => Vec::new(),
-        Some((verdict, depth)) if verdict.passes() => vec![Found::verifier(
-            format!(
-                "the newest verdict at head {} was given at the depth `{}`, which does not cover what this change asks for",
-                change.head,
-                depth.unwrap_or_default()
-            ),
-            &asked_of_the_verifier(wanted, ""),
-        )],
+        Some((verdict, depth)) if verdict.passes() => vec![
+            Found::verifier(
+                format!(
+                    "the newest verdict at head {} was given at the depth `{}`, which does not cover what this change asks for",
+                    change.head,
+                    depth.unwrap_or_default()
+                ),
+                &asked_of_the_verifier(wanted, ""),
+            )
+            .held_by(change.verifying()),
+        ],
         Some((verdict, _)) => vec![Found::verifier(
             format!(
                 "the newest verdict at head {} is {}",
@@ -131,11 +134,13 @@ fn verdict_covers_head(change: &Change, _: &Options, wanted: &Wanted) -> Vec<Fou
                 verdict.token()
             ),
             &asked_of_the_verifier(wanted, " where it can be run"),
-        )],
+        )
+        .held_by(change.verifying())],
         None => vec![Found::verifier(
             format!("no verdict was recorded at head {}", change.head),
             &asked_of_the_verifier(wanted, ""),
-        )],
+        )
+        .held_by(change.verifying())],
     }
 }
 

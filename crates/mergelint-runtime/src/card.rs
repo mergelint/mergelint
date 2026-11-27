@@ -118,10 +118,7 @@ pub struct Said<'a> {
 fn asked(wanted: &Wanted) -> String {
     match (wanted.depth.as_deref(), &wanted.ask) {
         (None, _) => String::new(),
-        (Some(NO_VERDICT), _) => {
-            "No verdict was asked for this change; this one was recorded all the same.\n\n"
-                .to_owned()
-        }
+        (Some(NO_VERDICT), _) => "No verdict is asked for this change.\n\n".to_owned(),
         (Some(depth), Some(ask)) => {
             format!("This change asks to be verified at the depth `{depth}`: {ask}\n\n")
         }
@@ -195,5 +192,24 @@ pub fn submitted(line: String, head: &Sha, by: &str) -> Card {
             hidden(&[line])
         ),
         footer: footer("submit", head, ""),
+    }
+}
+
+pub fn started(line: String, head: &Sha, by: &str, from: Option<&str>, wanted: &Wanted) -> Card {
+    let over = from
+        .map(|holder| format!(", taking it over from `{holder}`"))
+        .unwrap_or_default();
+    Card {
+        main: format!(
+            "{}### 🔎 Verifying: `{by}`\n\n`{by}` has started verifying commit `{}`{over}. Another verifier waits for the verdict, or takes it over once `{by}` has stopped.\n\n{}",
+            hidden(&[line]),
+            short(head),
+            asked(wanted)
+        ),
+        footer: footer(
+            "verify-start",
+            head,
+            " It holds until a verdict is recorded at that commit.",
+        ),
     }
 }

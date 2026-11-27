@@ -3,7 +3,9 @@ use crate::forge::Forge;
 use crate::oracle;
 use mergelint_adapter_local::Local;
 use mergelint_model::Verdict;
-use mergelint_runtime::{Bench, submit as submit_change, verdict as record_verdict};
+use mergelint_runtime::{
+    Bench, Hold, Started, submit as submit_change, verdict as record_verdict, verify_start,
+};
 use std::path::Path;
 
 pub fn verdict(
@@ -66,4 +68,50 @@ pub fn submit(reference: &str, by: &str) -> Result<String, String> {
         now(&recorded.standing),
         recorded.head
     ))
+}
+
+pub fn start(reference: &str, by: &str, take_over: bool) -> Result<Started, String> {
+    let config = config()?;
+    let forge = Forge::of(&config)?;
+    let reference = &crate::forge::resolved(reference)?;
+    let local = Local::new(Path::new("."));
+    let rules = rules(&config);
+    let jev = oracle::of(&config)?;
+    let bench = Bench {
+        changes: forge.changes(),
+        records: forge.records(),
+        machine: machine(&local),
+        rules: rules.as_ref().ok(),
+        oracle: oracle::port(&jev),
+    };
+    verify_start(bench, reference, by, take_over, &config).map_err(|error| error.to_string())
+}
+
+pub fn render_started(started: &Started, reference: &str, by: &str) -> Result<String, String> {
+    let asked = match (started.wanted.depth.as_deref(), &started.wanted.ask) {
+        (Some(depth), _) if !started.wanted.needs_verdict() => {
+            format!("depth: {depth}; no verdict is asked for this change\n")
+        }
+        (Some(depth), Some(ask)) => format!("depth: {depth} ({ask})\n"),
+        (Some(depth), None) => format!("depth: {depth}\n"),
+        (None, _) => String::new(),
+    };
+    let now = started
+        .standing
+        .as_ref()
+        .map(|standing| format!("now: {standing}\n"))
+        .unwrap_or_default();
+    match &started.hold {
+        Hold::Yours => Ok(format!(
+            "{now}{asked}started: {by} is verifying {}; record the verdict with `mergelint verdict {reference} <verdict> --by {by}`\n",
+            started.head
+        )),
+        Hold::Theirs(holder) => Ok(format!(
+            "wait: {}\n",
+            crate::can_merge::held(&holder.to_string(), reference)
+        )),
+        Hold::Unconfirmed(why) => Err(format!(
+            "the start is written, but whether it holds could not be read back: {why}; ask `mergelint next {reference} --as verifier --by {by}`"
+        )),
+    }
 }

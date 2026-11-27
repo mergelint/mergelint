@@ -55,6 +55,10 @@ fn an_unknown_command_prints_the_usage_and_exits_2() {
         &["audit", "--limit", "many"][..],
         &["audit", "7"][..],
         &["next", "7", "--as", "reviewer"][..],
+        &["verify-start", "7"][..],
+        &["verify-start", "--by", "verifier-a"][..],
+        &["verify-start", "7", "--by", "verifier-a", "--force"][..],
+        &["next", "7", "--by"][..],
         &["check", "7", "8"][..],
     ] {
         let output = mergelint(arguments);

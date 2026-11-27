@@ -7,7 +7,9 @@ use mergelint_model::{
 use mergelint_ports::{
     ChangeSource, Checkout, LocalError, PassCache, Ran, RecordWriter, Runner, SourceError,
 };
-use mergelint_runtime::{Bench, CheckError, Machine, check, rehearse, submit, verdict};
+use mergelint_runtime::{
+    Bench, CheckError, Hold, Machine, Started, check, rehearse, submit, verdict, verify_start,
+};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
@@ -23,10 +25,13 @@ fn verified(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
     if passed {
         Vec::new()
     } else {
-        vec![Found::verifier(
-            "nobody verified the head".to_owned(),
-            "record a verdict with `mergelint verdict <change> PASS`",
-        )]
+        vec![
+            Found::verifier(
+                "nobody verified the head".to_owned(),
+                "record a verdict with `mergelint verdict <change> PASS`",
+            )
+            .held_by(change.verifying()),
+        ]
     }
 }
 
@@ -69,6 +74,8 @@ struct Forge {
     stale: bool,
     span: Option<Span>,
     paths: Vec<String>,
+    shows_what_was_written: bool,
+    shown_first: Vec<Record>,
     written: RefCell<Vec<String>>,
     amended: RefCell<Vec<String>>,
     retired: RefCell<Vec<String>>,
@@ -81,9 +88,27 @@ impl ChangeSource for Forge {
         }
         self.readable.set(self.readable.get() - 1);
         let mut records = self.recorded.clone();
+        if !self.stale && !self.written.borrow().is_empty() {
+            records.extend(self.shown_first.iter().cloned());
+        }
         if !self.stale {
-            for _ in self.written.borrow().iter() {
-                records.push(recorded(RecordKind::VerifyStarted, "b", "just-written"));
+            for comment in self.written.borrow().iter() {
+                if self.shows_what_was_written {
+                    records.extend(
+                        comment
+                            .lines()
+                            .filter_map(|line| {
+                                Record::parse(line, "mergelint", &Actor::Person("octo".to_owned()))
+                            })
+                            .flatten(),
+                    );
+                } else {
+                    records.push(recorded(
+                        RecordKind::Checks { passed: true },
+                        "b",
+                        "just-written",
+                    ));
+                }
             }
         }
         Ok(Change {
@@ -177,6 +202,8 @@ fn forge(head: &str) -> Forge {
         stale: false,
         span: None,
         paths: Vec::new(),
+        shows_what_was_written: false,
+        shown_first: Vec::new(),
         written: RefCell::new(Vec::new()),
         amended: RefCell::new(Vec::new()),
         retired: RefCell::new(Vec::new()),
@@ -1039,7 +1066,7 @@ fn a_verdict_records_the_depth_the_change_is_asked_for_and_says_what_that_means(
             DEPTHS,
             "Cargo.lock",
             " depth=none",
-            "No verdict was asked for this change; this one was recorded all the same.\n\n",
+            "No verdict is asked for this change.\n\n",
         ),
         ("", "docs/commands.md", "", ""),
     ] {
@@ -1064,4 +1091,101 @@ fn a_verdict_records_the_depth_the_change_is_asked_for_and_says_what_that_means(
             written[0]
         );
     }
+}
+
+fn started_by(name: &str) -> Record {
+    Record {
+        by: Actor::Agent(name.to_owned()),
+        ..recorded(RecordKind::VerifyStarted { from: None }, "b", "earlier")
+    }
+}
+
+fn start(forge: &Forge, by: &str, take_over: bool) -> Started {
+    let desk = desk("b", true);
+    verify_start(bench(forge, &desk), "7", by, take_over, &parse("").unwrap()).unwrap()
+}
+
+#[test]
+fn starting_to_verify_is_recorded_and_holds_when_nobody_else_has_started() {
+    let mut forge = forge("b");
+    forge.shows_what_was_written = true;
+    let started = start(&forge, "verifier-a", false);
+    assert_eq!(started.hold, Hold::Yours);
+    assert_eq!(
+        started.standing.as_deref(),
+        Some("it cannot merge yet. `verifier-a` has started verifying the head.")
+    );
+    let written = forge.written.borrow();
+    assert!(
+        written[0].starts_with(&format!(
+            "7: <!--\nmergelint-verify-start sha={} by=verifier-a\n-->\n### 🔎 Verifying: `verifier-a`\n\n`verifier-a` has started verifying commit `bbbbbbbbbbbb`. Another verifier waits for the verdict, or takes it over once `verifier-a` has stopped.\n\n",
+            "b".repeat(40)
+        )),
+        "{}",
+        written[0]
+    );
+    assert_eq!(written.len(), 1);
+}
+
+#[test]
+fn a_head_someone_else_is_verifying_is_left_to_them_unless_it_is_taken_over() {
+    let mut forge = forge("b");
+    forge.shows_what_was_written = true;
+    forge.recorded = vec![started_by("verifier-b")];
+    assert_eq!(
+        start(&forge, "verifier-a", false).hold,
+        Hold::Theirs(Actor::Agent("verifier-b".to_owned()))
+    );
+    assert_eq!(start(&forge, "verifier-b", false).hold, Hold::Yours);
+    assert_eq!(start(&forge, "verifier-b", true).hold, Hold::Yours);
+    assert!(forge.written.borrow().is_empty());
+    assert_eq!(start(&forge, "verifier-a", true).hold, Hold::Yours);
+    let written = forge.written.borrow();
+    assert!(
+        written[0].starts_with(&format!(
+            "7: <!--\nmergelint-verify-start sha={} from=verifier-b by=verifier-a\n-->\n",
+            "b".repeat(40)
+        )),
+        "{}",
+        written[0]
+    );
+    assert!(
+        written[0].contains("commit `bbbbbbbbbbbb`, taking it over from `verifier-b`."),
+        "{}",
+        written[0]
+    );
+}
+
+#[test]
+fn of_two_who_start_at_once_the_one_the_forge_shows_first_holds() {
+    let mut forge = forge("b");
+    forge.shows_what_was_written = true;
+    forge.shown_first = vec![started_by("verifier-b")];
+    assert_eq!(
+        start(&forge, "verifier-a", false).hold,
+        Hold::Theirs(Actor::Agent("verifier-b".to_owned()))
+    );
+    assert_eq!(forge.written.borrow().len(), 1);
+}
+
+#[test]
+fn a_start_that_cannot_be_read_back_is_not_taken_for_holding() {
+    let mut forge = forge("b");
+    forge.stale = true;
+    assert_eq!(
+        start(&forge, "verifier-a", false).hold,
+        Hold::Unconfirmed("the forge does not show the new record yet".to_owned())
+    );
+    let desk = desk("b", true);
+    assert_eq!(
+        verify_start(
+            bench(&forge, &desk),
+            "7",
+            "not a name",
+            false,
+            &parse("").unwrap()
+        )
+        .unwrap_err(),
+        CheckError::InvalidName("not a name".to_owned())
+    );
 }

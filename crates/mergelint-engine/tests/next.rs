@@ -8,6 +8,7 @@ fn finding(severity: Severity, owed_by: Role, word: &str) -> Finding {
         message: format!("{word} is missing"),
         owed_by,
         action: format!("add {word}"),
+        held_by: None,
     }
 }
 
@@ -20,6 +21,7 @@ fn act(who: Role, word: &str) -> Next {
         who,
         action: format!("add {word}"),
         because: format!("{word} is missing"),
+        held_by: None,
     }
 }
 

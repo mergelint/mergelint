@@ -399,3 +399,77 @@ fn a_file_moved_out_of_where_the_deeper_depth_applies_does_not_make_the_change_l
     );
     assert_eq!(output.status.code(), Some(1));
 }
+
+fn started(by: &str) -> (&'static str, String) {
+    (
+        "octo",
+        format!("mergelint-verify-start sha={} by={by}", "b".repeat(40)),
+    )
+}
+
+#[test]
+fn a_verifier_waits_while_another_one_has_started_on_the_same_head() {
+    let head = "b".repeat(40);
+    let held = [checks(), started("verifier-b")];
+    let config = "extends = [\"mergelint/recommended\"]\n";
+    let says = |name: &str, arguments: &[&str]| {
+        let output = asked(name, Some(config), &held, arguments);
+        (text(output.stdout), output.status.code())
+    };
+    assert_eq!(
+        says("held-next-other", &["next", "7", "--as", "verifier"]),
+        (
+            "wait: `verifier-b` started verifying this head; take it over with `mergelint verify-start 7 --by <your name> --take-over` only if they have stopped\n".to_owned(),
+            Some(0)
+        )
+    );
+    assert_eq!(
+        says(
+            "held-next-other-named",
+            &["next", "7", "--as", "verifier", "--by", "verifier-a"]
+        )
+        .0,
+        "wait: `verifier-b` started verifying this head; take it over with `mergelint verify-start 7 --by <your name> --take-over` only if they have stopped\n"
+    );
+    assert_eq!(
+        says(
+            "held-next-holder",
+            &["next", "7", "--by", "verifier-b", "--as", "verifier"]
+        )
+        .0,
+        format!(
+            "do: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name>` (no verdict was recorded at head {head})\n"
+        )
+    );
+    assert_eq!(
+        says("held-next-anyone", &["next", "7"]).0,
+        format!(
+            "verifier: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name>` (no verdict was recorded at head {head}; `verifier-b` has started)\n"
+        )
+    );
+    assert_eq!(
+        says("held-start-other", &["verify-start", "7", "--by", "verifier-a"]),
+        (
+            "wait: `verifier-b` started verifying this head; take it over with `mergelint verify-start 7 --by <your name> --take-over` only if they have stopped\n".to_owned(),
+            Some(1)
+        )
+    );
+    assert_eq!(
+        says(
+            "held-start-holder",
+            &["verify-start", "7", "--by", "verifier-b"]
+        ),
+        (
+            format!(
+                "started: verifier-b is verifying {head}; record the verdict with `mergelint verdict 7 <verdict> --by verifier-b`\n"
+            ),
+            Some(0)
+        )
+    );
+    assert_eq!(
+        says("held-can-merge", &["can-merge", "7"]).0,
+        format!(
+            "error  mergelint/verdict-covers-head  no verdict was recorded at head {head}\ncannot merge\n"
+        )
+    );
+}

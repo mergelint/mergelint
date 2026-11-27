@@ -122,15 +122,20 @@ user has said this repository works that way.
 
 ## If you are verifying someone else's change
 
-1. Check out the head of the change: the pull request's head, or the commit.
-   Change nothing. Ask `mergelint next <change> --as verifier` what is asked
-   of you. When the line names a depth, as in "verify the head at the depth
+1. Say that you have started: `mergelint verify-start <change> --by <your
+   name>`. When the last line begins `wait:`, another verifier is already on
+   this head: stop, and report that instead of verifying it a second time. Use
+   `--take-over` only when you were told the other one has stopped. When it
+   begins `started:`, the head is yours until you record a verdict.
+2. Check out the head of the change: the pull request's head, or the commit.
+   Change nothing. Ask `mergelint next <change> --as verifier --by <your name>`
+   what is asked of you. When the line names a depth, as in "verify the head at the depth
    `light` (...)", the words in brackets are what this repository asks at that
    depth: do that and stop there. A deeper look than was asked for costs the
    people waiting, and the repository has already decided what this kind of
-   change needs. Step 2 is then about how to do what was asked, not a reason
-   to do more. When the line names no depth, step 2 is the whole of it.
-2. Verify it yourself, all of it: every commit of the pull request, or for a
+   change needs. Step 3 is then about how to do what was asked, not a reason
+   to do more. When the line names no depth, step 3 is the whole of it.
+3. Verify it yourself, all of it: every commit of the pull request, or for a
    commit everything since the default branch as the forge has it
    (`git fetch`, then `git diff origin/<default branch>...<commit>`), not only
    the last commit. When you may not fetch in this checkout, ask the forge
@@ -141,7 +146,7 @@ user has said this repository works that way.
    verifying. Run the checks with `mergelint check --fresh --show`: a pass
    remembered from the author's run is the author's evidence, not yours, and
    `--show` prints what the checks printed, so you see what ran.
-3. Write what you ran and what you saw to a file outside the checkout, then
+4. Write what you ran and what you saw to a file outside the checkout, then
    record your verdict at the root of the checkout:
    `mergelint verdict <change> <verdict> --by <your name> --notes <that file>`
 
@@ -163,7 +168,7 @@ user has said this repository works that way.
 
    `cannot-run` and `not-run` are honest answers and never count as a pass. Do
    not write `PASS` for something you could not run.
-4. If you comment on the change by hand as well, do not begin the comment with
+5. If you comment on the change by hand as well, do not begin the comment with
    `<!--` or with a word that starts `mergelint-`: a comment that opens that way
    is read as a record.
 
@@ -185,6 +190,8 @@ the merge. It does not mean you may skip a step the user asked for.
 - Run the checks through `mergelint check`, not by calling the test command
   yourself first. Calling it yourself is a second run that nothing remembers.
 - Do not run `mergelint check` in a loop while nothing changes.
+- Do not verify a head another verifier has started on. `mergelint
+  verify-start` and `mergelint next --as verifier` both say when one has.
 - Use `--fresh` in two cases only: something the files do not show has changed
   (a tool was upgraded, a dependency outside the repository moved, the
   environment is different), or you are verifying someone else's change and
@@ -209,6 +216,7 @@ the merge. It does not mean you may skip a step the user asked for.
 | `mergelint check` | runs the checks on the files as they are; records nothing |
 | `mergelint check <change> --by <name>` | runs them at the head; records the result and the author |
 | `mergelint submit <change> --by <name>` | records who the author is, on its own |
+| `mergelint verify-start <change> --by <name>` | says you have started verifying the head; tells you to wait when someone else has |
 | `mergelint verdict <change> <verdict> --by <name> --notes <file>` | records a verdict at the head, with what was verified |
 | `mergelint can-merge <change>` | judges the change by the rules |
 | `mergelint next <change> --as <author\|verifier>` | the one next thing to do, for you |

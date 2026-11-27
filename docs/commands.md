@@ -8,6 +8,7 @@
 | `mergelint check <change> [--by <name>]` | runs them on the change's head and records the result, and with `--by` who the author is | built |
 | `mergelint submit <change> --by <name>` | records who the author of the change is | built |
 | `mergelint verdict <change> <verdict> [--by <name>] [--notes <file>]` | records a verdict at the change's head, with what was verified | built |
+| `mergelint verify-start <change> --by <name> [--take-over]` | records that a verifier has started on the change's head, so that another one waits | built |
 | `mergelint init [--extends <preset>]... [--check <name>=<command>]...` | writes a first `mergelint.toml` | built |
 | `mergelint next <change> [--as author\|verifier]` | the one next thing to do for the change | built |
 | `mergelint rules` | lists the rules and presets the installed plugins define | built |
@@ -127,8 +128,8 @@ read.
 
 ## What a command leaves behind when it records
 
-`check <change>`, `verdict` and `submit` each write one comment, on the pull
-request or on the commit. After writing it, the command reads the change again
+`check <change>`, `verdict`, `submit` and `verify-start` each write one comment,
+on the pull request or on the commit. After writing it, the command reads the change again
 and does three things:
 
 1. Prints `now: ...`: whether the change can merge with this record in place,
@@ -400,6 +401,15 @@ verifier owes. A warning owes nothing.
 With `--as`, the answer is for that role: `do: ...` when it is theirs,
 `wait: the author acts first: ...` when it is someone else's.
 
+When a verifier has started on the head with `verify-start` and no verdict has
+followed, the verdict that is owed is theirs. Another verifier asking is told
+to wait, and how to take it over. `--by <name>` says who is asking, so the one
+who started gets `do: ...`:
+
+```text
+wait: `verifier-b` started verifying this head; take it over with `mergelint verify-start 7 --by <your name> --take-over` only if they have stopped
+```
+
 The exit code is `0` whatever the answer; read the line.
 
 ## `mergelint submit <change> --by <name>`
@@ -429,6 +439,33 @@ one comment. The text is for readers and is never read as a record; it may be
 
 The command records what it is told. Whether the verdict counts is for the
 rules: `pstack/author-not-verifier` does not accept the author's own.
+
+## `mergelint verify-start <change> --by <name> [--take-over]`
+
+Says that `<name>` has started verifying the change's head, so that two
+verifiers do not do the same work. Run it before verifying.
+
+```text
+depth: light (Run the checks, read the diff.)
+started: verifier-a is verifying 4f0c...; record the verdict with `mergelint verdict 7 <verdict> --by verifier-a`
+```
+
+Writes `mergelint-verify-start sha=<head> by=<name>` as a comment and reads the
+change again. The last line is the answer: `started: ...` with exit code `0`
+when the head is this verifier's, `wait: ...` with exit code `1` when another
+verifier has it. The `depth:` line is there when the repository names depths.
+
+- Whoever started first has the head until a verdict is recorded at it. Of two
+  who start at the same moment, the one whose comment the forge shows first
+  has it, and the other is told to wait although its comment was written too.
+- A verifier who already has the head is told so again; nothing is written.
+- `--take-over` is for when the one who started has stopped. It writes
+  `from=<their name>` and has the head from then on. mergelint has no clock
+  and cannot tell that a verifier is gone: whoever runs the verifiers decides.
+- A new commit is a new head that nobody has started on.
+
+Starting is not required. `verdict` records what it is told whoever started,
+and `can-merge` does not read who started; only `next` does.
 
 ## `mergelint rules`
 

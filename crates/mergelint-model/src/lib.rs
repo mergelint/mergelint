@@ -250,7 +250,7 @@ impl Verdict {
 pub enum RecordKind {
     Submitted,
     Checks { passed: bool },
-    VerifyStarted,
+    VerifyStarted { from: Option<String> },
     Verdict(Verdict),
 }
 
@@ -297,7 +297,12 @@ impl Record {
     ) -> String {
         let (word, field) = match kind {
             RecordKind::Submitted => ("submit", String::new()),
-            RecordKind::VerifyStarted => ("verify-start", String::new()),
+            RecordKind::VerifyStarted { from } => (
+                "verify-start",
+                from.as_ref()
+                    .map(|holder| format!(" from={holder}"))
+                    .unwrap_or_default(),
+            ),
             RecordKind::Checks { passed: true } => ("checks", " result=pass".to_owned()),
             RecordKind::Checks { passed: false } => ("checks", " result=fail".to_owned()),
             RecordKind::Verdict(verdict) => ("verdict", format!(" verdict={}", verdict.token())),
@@ -347,7 +352,17 @@ impl Record {
         let sha = Sha::parse(field("sha")?).map_err(|invalid| invalid.to_string())?;
         let kind = match kind {
             "submit" => RecordKind::Submitted,
-            "verify-start" => RecordKind::VerifyStarted,
+            "verify-start" => RecordKind::VerifyStarted {
+                from: match fields.get("from") {
+                    Some(holder) if is_agent_name(holder) => Some((*holder).to_owned()),
+                    Some(holder) => {
+                        return Err(format!(
+                            "from={holder} is not a name of letters, digits, hyphens, underscores and dots"
+                        ));
+                    }
+                    None => None,
+                },
+            },
             "checks" => match field("result")? {
                 "pass" => RecordKind::Checks { passed: true },
                 "fail" => RecordKind::Checks { passed: false },
@@ -481,6 +496,25 @@ fn record_lines(text: &str) -> Vec<&str> {
 }
 
 impl Change {
+    pub fn verifying(&self) -> Option<&Actor> {
+        let mut holder: Option<&Actor> = None;
+        for record in self.records.iter().filter(|record| record.sha == self.head) {
+            match &record.kind {
+                RecordKind::Verdict(_) => holder = None,
+                RecordKind::VerifyStarted { from } => {
+                    let takes_over = from.as_deref().is_some_and(|from| {
+                        holder.is_some_and(|holder| holder.to_string() == from)
+                    });
+                    if holder.is_none() || takes_over {
+                        holder = Some(&record.by);
+                    }
+                }
+                RecordKind::Submitted | RecordKind::Checks { .. } => {}
+            }
+        }
+        holder
+    }
+
     pub fn assemble(pull: Pull, prefix: &str) -> Self {
         let mut records = Vec::new();
         let mut rejected = Vec::new();
@@ -588,6 +622,7 @@ pub struct Found {
     pub message: String,
     pub owed_by: Role,
     pub action: String,
+    pub held_by: Option<Actor>,
 }
 
 impl Found {
@@ -596,6 +631,7 @@ impl Found {
             message,
             owed_by: Role::Author,
             action: action.to_owned(),
+            held_by: None,
         }
     }
 
@@ -604,6 +640,7 @@ impl Found {
             message,
             owed_by: Role::Verifier,
             action: action.to_owned(),
+            held_by: None,
         }
     }
 
@@ -612,6 +649,14 @@ impl Found {
             message,
             owed_by: Role::Nobody,
             action: String::new(),
+            held_by: None,
+        }
+    }
+
+    pub fn held_by(self, holder: Option<&Actor>) -> Self {
+        Self {
+            held_by: holder.cloned(),
+            ..self
         }
     }
 }
@@ -623,6 +668,7 @@ pub struct Finding {
     pub message: String,
     pub owed_by: Role,
     pub action: String,
+    pub held_by: Option<Actor>,
 }
 
 #[cfg(test)]
@@ -705,7 +751,7 @@ mod tests {
         );
         let kinds = [
             ("submit", RecordKind::Submitted),
-            ("verify-start", RecordKind::VerifyStarted),
+            ("verify-start", RecordKind::VerifyStarted { from: None }),
             ("checks result=pass", RecordKind::Checks { passed: true }),
             ("checks result=fail", RecordKind::Checks { passed: false }),
             (
@@ -727,7 +773,10 @@ mod tests {
         let sha = Sha::parse(&"c".repeat(40)).unwrap();
         let kinds = [
             RecordKind::Submitted,
-            RecordKind::VerifyStarted,
+            RecordKind::VerifyStarted { from: None },
+            RecordKind::VerifyStarted {
+                from: Some("verifier-a".to_owned()),
+            },
             RecordKind::Checks { passed: true },
             RecordKind::Checks { passed: false },
             RecordKind::Verdict(Verdict::Pass),
@@ -845,6 +894,10 @@ mod tests {
             (
                 format!("mergelint-verdict sha={sha} verdict=PASS depth=Light"),
                 "depth=Light is not lowercase words joined by hyphens",
+            ),
+            (
+                format!("mergelint-verify-start sha={sha} by=b from=a/b"),
+                "from=a/b is not a name of letters, digits, hyphens, underscores and dots",
             ),
             (
                 format!("mergelint-submit sha={sha}  by=worker"),
@@ -998,5 +1051,84 @@ mod tests {
         let failing = [Verdict::Fail, Verdict::CannotRun, Verdict::NotRun];
         assert!(passing.into_iter().all(Verdict::passes));
         assert!(!failing.into_iter().any(Verdict::passes));
+    }
+    #[test]
+    fn whoever_started_first_is_verifying_until_a_verdict_or_a_take_over_from_them() {
+        let head = Sha::parse(&"b".repeat(40)).unwrap();
+        let elsewhere = Sha::parse(&"a".repeat(40)).unwrap();
+        let record = |kind: RecordKind, by: &str, sha: &Sha| Record {
+            kind,
+            sha: sha.clone(),
+            by: Actor::Agent(by.to_owned()),
+            account: person("octo"),
+            comment: None,
+            scope: Scope::default(),
+        };
+        let start = |by: &str, from: Option<&str>| {
+            record(
+                RecordKind::VerifyStarted {
+                    from: from.map(str::to_owned),
+                },
+                by,
+                &head,
+            )
+        };
+        let verdict = || record(RecordKind::Verdict(Verdict::Fail), "a", &head);
+        let cases: Vec<(Vec<Record>, Option<&str>)> = vec![
+            (vec![], None),
+            (vec![start("a", None)], Some("a")),
+            (vec![start("a", None), start("b", None)], Some("a")),
+            (vec![start("a", None), start("b", Some("a"))], Some("b")),
+            (vec![start("a", None), start("b", Some("c"))], Some("a")),
+            (
+                vec![
+                    start("a", None),
+                    start("b", Some("a")),
+                    start("c", Some("a")),
+                ],
+                Some("b"),
+            ),
+            (vec![start("b", Some("a"))], Some("b")),
+            (vec![start("a", None), verdict()], None),
+            (
+                vec![start("a", None), verdict(), start("b", None)],
+                Some("b"),
+            ),
+            (
+                vec![record(
+                    RecordKind::VerifyStarted { from: None },
+                    "a",
+                    &elsewhere,
+                )],
+                None,
+            ),
+            (
+                vec![
+                    start("a", None),
+                    record(RecordKind::Verdict(Verdict::Pass), "a", &elsewhere),
+                    record(RecordKind::Checks { passed: true }, "w", &head),
+                    record(RecordKind::Submitted, "w", &head),
+                ],
+                Some("a"),
+            ),
+        ];
+        for (records, holder) in cases {
+            let change = Change {
+                head: head.clone(),
+                author: person("octo"),
+                title: String::new(),
+                body: String::new(),
+                paths: Vec::new(),
+                ci: Vec::new(),
+                span: None,
+                records: records.clone(),
+                rejected: Vec::new(),
+            };
+            assert_eq!(
+                change.verifying().map(Actor::to_string).as_deref(),
+                holder,
+                "{records:?}"
+            );
+        }
     }
 }

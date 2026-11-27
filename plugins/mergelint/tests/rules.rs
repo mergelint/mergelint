@@ -460,3 +460,47 @@ fn a_change_no_depth_takes_is_asked_for_everything() {
         1
     );
 }
+
+#[test]
+fn a_verdict_that_is_owed_says_who_has_started_verifying() {
+    let registry = Registry::with([mergelint_plugin_mergelint::plugin()]).unwrap();
+    let only = Level {
+        rule: RuleId::parse("mergelint/verdict-covers-head").unwrap(),
+        severity: Severity::Error,
+        options: Options::new(),
+    };
+    let ruleset = registry.ruleset(&[], &[only]).unwrap();
+    let started = Record {
+        kind: RecordKind::VerifyStarted { from: None },
+        by: Actor::Agent("verifier-a".to_owned()),
+        ..verdict(Verdict::Pass, "b")
+    };
+    for (records, holder) in [
+        (vec![], None),
+        (vec![started.clone()], Some("verifier-a")),
+        (vec![started.clone(), verdict(Verdict::NotRun, "b")], None),
+        (vec![started, verdict(Verdict::Fail, "b")], None),
+    ] {
+        let change = Change {
+            head: sha("b"),
+            author: Actor::Agent("worker".to_owned()),
+            title: String::new(),
+            body: String::new(),
+            paths: Vec::new(),
+            ci: Vec::new(),
+            span: None,
+            records,
+            rejected: Vec::new(),
+        };
+        let findings = evaluate(&change, &ruleset, &Answers::new()).findings;
+        assert_eq!(findings.len(), 1);
+        assert_eq!(
+            findings[0]
+                .held_by
+                .as_ref()
+                .map(Actor::to_string)
+                .as_deref(),
+            holder
+        );
+    }
+}

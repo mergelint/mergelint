@@ -32,9 +32,14 @@ Commands:
                             PASS, PASS+NOTES, FAIL, cannot-run or not-run.
                             --notes puts the file's text, what was verified and
                             how, in the same comment
+  verify-start <change> --by <name> [--take-over]
+                            Record that <name> has started verifying the head,
+                            so that another verifier waits; says no when someone
+                            else already has
   can-merge <change>        Judge a change by the rules in mergelint.toml
-  next <change> [--as author|verifier]
-                            The one next thing to do for the change
+  next <change> [--as author|verifier] [--by <name>]
+                            The one next thing to do for the change; --by is
+                            who asks, for a verifier who has started
   audit [--limit <n>]       Judge the last changes that reached the default branch,
                             with or without a pull request, by today's rules
   rules                     List the rules and presets the installed plugins define
@@ -79,17 +84,39 @@ fn main() -> ExitCode {
             Ok(limit) if (1..=200).contains(&limit) => told(audit::run(limit)),
             _ => fail(USAGE, USAGE_ERROR),
         },
-        ["next", reference] if !reference.starts_with('-') => told(
-            can_merge::judge(reference)
-                .map(|report| can_merge::render_next(&report, reference, None)),
-        ),
-        ["next", reference, "--as", role] if !reference.starts_with('-') => {
-            match can_merge::role(role) {
-                Some(role) => told(
-                    can_merge::judge(reference)
-                        .map(|report| can_merge::render_next(&report, reference, Some(role))),
-                ),
-                None => fail(USAGE, USAGE_ERROR),
+        ["next", rest @ ..] => {
+            let Some((given, plain)) = options(rest, &["--as", "--by"], &[]) else {
+                return fail(USAGE, USAGE_ERROR);
+            };
+            let role = match given.value("--as").map(can_merge::role) {
+                Some(None) => return fail(USAGE, USAGE_ERROR),
+                Some(role) => role,
+                None => None,
+            };
+            match plain.as_slice() {
+                [reference] => told(can_merge::judge(reference).map(|report| {
+                    can_merge::render_next(&report, reference, role, given.value("--by"))
+                })),
+                _ => fail(USAGE, USAGE_ERROR),
+            }
+        }
+        ["verify-start", rest @ ..] => {
+            let Some((given, plain)) = options(rest, &["--by"], &["--take-over"]) else {
+                return fail(USAGE, USAGE_ERROR);
+            };
+            match (plain.as_slice(), given.value("--by")) {
+                ([reference], Some(by)) => {
+                    match record::start(reference, by, given.has("--take-over")) {
+                        Ok(started) => match record::render_started(&started, reference, by) {
+                            Ok(text) => {
+                                answer(&text, started.hold == mergelint_runtime::Hold::Yours)
+                            }
+                            Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
+                        },
+                        Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
+                    }
+                }
+                _ => fail(USAGE, USAGE_ERROR),
             }
         }
         ["verdict", rest @ ..] => {

@@ -421,6 +421,43 @@ fn a_verdict_is_recorded_with_the_depth_the_repository_asks_of_the_change() {
 }
 
 #[test]
+fn starting_to_verify_is_recorded_on_the_change_and_says_what_is_asked() {
+    let config = "extends = [\"mergelint/recommended\"]\n\n[[verify]]\nname = \"light\"\nonly = [\"*.toml\"]\nask = \"Read it.\"\n";
+    let checkout = checkout("verify-start", config);
+    let head = checkout.head.clone();
+    let mut pull = Pull::at(&head);
+    pull.files = vec!["mergelint.toml".to_owned()];
+    fs::write(checkout.root.join("graphql.json"), pull.reply()).unwrap();
+    pull.comments = vec![comment(
+        "octo",
+        "OWNER",
+        &format!("<!--\nmergelint-verify-start sha={head} by=verifier-a\n-->\n### Verifying"),
+        "50",
+    )];
+    fs::write(checkout.root.join("graphql-after.json"), pull.reply()).unwrap();
+    let output = checkout.run(&["verify-start", "7", "--by", "verifier-a"]);
+    assert_eq!(text(output.stderr), "");
+    assert_eq!(
+        text(output.stdout),
+        format!(
+            "now: it cannot merge yet. Next, the author: run `mergelint check 7` in a clean checkout of the head.\ndepth: light (Read it.)\nstarted: verifier-a is verifying {head}; record the verdict with `mergelint verdict 7 <verdict> --by verifier-a`\n"
+        )
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let commented = checkout.commented().unwrap();
+    assert!(
+        commented.starts_with(&format!(
+            "<!--\nmergelint-verify-start sha={head} by=verifier-a\n-->\n### 🔎 Verifying: `verifier-a`\n"
+        )),
+        "{commented}"
+    );
+    assert!(
+        commented.contains("This change asks to be verified at the depth `light`: Read it.\n"),
+        "{commented}"
+    );
+}
+
+#[test]
 fn a_commit_is_judged_from_the_records_in_its_own_comments() {
     let config = "extends = [\"mergelint/recommended\", \"pstack/recommended\"]\n";
     let bare = commit_checkout("judge-commit-bare", config, Vec::new());

@@ -59,7 +59,18 @@ fn named(role: Role) -> &'static str {
     }
 }
 
-pub fn render_next(report: &Report, reference: &str, asking: Option<Role>) -> String {
+pub fn held(holder: &str, reference: &str) -> String {
+    format!(
+        "`{holder}` started verifying this head; take it over with `mergelint verify-start {reference} --by <your name> --take-over` only if they have stopped"
+    )
+}
+
+pub fn render_next(
+    report: &Report,
+    reference: &str,
+    asking: Option<Role>,
+    by: Option<&str>,
+) -> String {
     match (next(report), asking) {
         (Next::Done, _) => "done: can merge\n".to_owned(),
         (Next::Wait { because }, _) => format!("wait: {because}\n"),
@@ -68,14 +79,25 @@ pub fn render_next(report: &Report, reference: &str, asking: Option<Role>) -> St
                 who,
                 action,
                 because,
+                held_by,
             },
             asking,
         ) => {
             let action = action.replace("<change>", reference);
-            match asking {
-                None => format!("{}: {action} ({because})\n", named(who)),
-                Some(asking) if asking == who => format!("do: {action} ({because})\n"),
-                Some(_) => format!("wait: the {} acts first: {action}\n", named(who)),
+            let holder = held_by.map(|holder| holder.to_string());
+            match (asking, holder) {
+                (None, Some(holder)) => {
+                    format!(
+                        "{}: {action} ({because}; `{holder}` has started)\n",
+                        named(who)
+                    )
+                }
+                (None, None) => format!("{}: {action} ({because})\n", named(who)),
+                (Some(asking), Some(holder)) if asking == who && by != Some(holder.as_str()) => {
+                    format!("wait: {}\n", held(&holder, reference))
+                }
+                (Some(asking), _) if asking == who => format!("do: {action} ({because})\n"),
+                (Some(_), _) => format!("wait: the {} acts first: {action}\n", named(who)),
             }
         }
     }

@@ -1,5 +1,5 @@
 use crate::Report;
-use mergelint_model::{Finding, Role, Severity};
+use mergelint_model::{Actor, Finding, Role, Severity};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Next {
@@ -7,6 +7,7 @@ pub enum Next {
         who: Role,
         action: String,
         because: String,
+        held_by: Option<Actor>,
     },
     Wait {
         because: String,
@@ -25,6 +26,7 @@ pub fn next(report: &Report) -> Next {
         who: finding.owed_by,
         action: finding.action.clone(),
         because: finding.message.clone(),
+        held_by: finding.held_by.clone(),
     };
     match (owed(Role::Author), owed(Role::Nobody), owed(Role::Verifier)) {
         (Some(finding), _, _) => act(finding),
