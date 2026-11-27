@@ -282,6 +282,20 @@ fn judged(rule: &DeclaredRule, change: &Change, answers: &Answers) -> Vec<String
 }
 
 #[test]
+fn a_heading_quoted_in_a_block_of_code_does_not_meet_a_rule_that_asks_for_it() {
+    let rule = declared(&[], Demand::Heading("Migration plan".to_owned()));
+    let mut quoted = change();
+    quoted.body = "Like this:\n\n```\n## Migration plan\n```\n".to_owned();
+    assert_eq!(
+        judged(&rule, &quoted, &Answers::new()),
+        ["the description has no heading \"Migration plan\""]
+    );
+    let mut after = change();
+    after.body = "```\ncode\n```\n\n## Migration plan\nBackfill first.".to_owned();
+    assert!(judged(&rule, &after, &Answers::new()).is_empty());
+}
+
+#[test]
 fn a_declared_rule_requires_a_heading_in_the_description() {
     let rule = declared(&[], Demand::Heading("Migration plan".to_owned()));
     assert_eq!(

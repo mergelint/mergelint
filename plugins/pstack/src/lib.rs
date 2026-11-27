@@ -1,4 +1,4 @@
-use mergelint_engine::{Asked, Judgment, Plugin, PresetDefinition, RuleDefinition};
+use mergelint_engine::{Asked, Judgment, Plugin, PresetDefinition, RuleDefinition, prose_lines};
 use mergelint_model::{
     Change, Found, Options, Record, RecordKind, Setting, SettingKind, Severity, Wanted,
 };
@@ -126,9 +126,7 @@ fn pr_body_format(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> 
         ));
     }
     let mut next = 0;
-    for heading in change
-        .body
-        .lines()
+    for heading in prose_lines(&change.body)
         .filter_map(|line| line.strip_prefix("## "))
         .map(str::trim)
     {

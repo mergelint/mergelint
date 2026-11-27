@@ -234,6 +234,22 @@ fn a_description_in_pstacks_shape_is_fine_with_headings_left_out() {
 }
 
 #[test]
+fn a_heading_inside_a_block_of_code_is_not_a_heading_of_the_description() {
+    let rule = only("pstack/pr-body-format", &[]);
+    let quoted = "## Why\nThe page shows this:\n\n```markdown\n## Summary\n## Why\n```\n\n~~~~\n## Other\n~~~\n## Still code\n~~~~\n\n## Verification\nRead it.\n";
+    assert!(found(&rule, &change(quoted, Vec::new())).is_empty());
+    let left_open = "## Why\nSee:\n\n```\n## Summary\n";
+    assert!(found(&rule, &change(left_open, Vec::new())).is_empty());
+    let after_it_closes = "## Why\n\n```\ncode\n```\n## Summary\n";
+    assert_eq!(
+        found(&rule, &change(after_it_closes, Vec::new())),
+        [
+            "the heading Summary is not one of Why, What changed, Scope, Tradeoffs, Blast Radius, Verification"
+        ]
+    );
+}
+
+#[test]
 fn a_heading_out_of_order_or_of_another_name_is_found() {
     let rule = only("pstack/pr-body-format", &[]);
     let swapped = "## Verification\nWatched it.\n\n## Why\nIt flickered.\n";

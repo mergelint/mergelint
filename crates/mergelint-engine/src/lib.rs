@@ -296,8 +296,36 @@ fn description(change: &Change) -> String {
     format!("{}\n\n{}", change.title, change.body)
 }
 
+pub fn prose_lines(text: &str) -> impl Iterator<Item = &str> {
+    let mut fence: Option<(char, usize)> = None;
+    text.lines().filter(move |line| {
+        let marked = line.trim_start();
+        let sign = marked
+            .chars()
+            .next()
+            .filter(|sign| matches!(sign, '`' | '~'));
+        let run = sign.map_or(0, |sign| {
+            marked.chars().take_while(|letter| *letter == sign).count()
+        });
+        match (fence, sign) {
+            (None, Some(sign)) if run >= 3 && line.len() - marked.len() <= 3 => {
+                fence = Some((sign, run));
+                false
+            }
+            (None, _) => true,
+            (Some((opened, length)), Some(sign))
+                if sign == opened && run >= length && marked[run..].trim().is_empty() =>
+            {
+                fence = None;
+                false
+            }
+            (Some(_), _) => false,
+        }
+    })
+}
+
 fn has_heading(text: &str, heading: &str) -> bool {
-    text.lines().any(|line| {
+    prose_lines(text).any(|line| {
         let name = line.trim_start_matches('#');
         name.len() < line.len() && name.trim() == heading
     })

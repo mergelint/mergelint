@@ -203,7 +203,8 @@ about   = "title"
   `**` spans folders. Without `when`, the rule applies to every change.
 - Exactly one of:
   - `require = { heading = "..." }`: the description has a heading of that
-    name, at any level.
+    name, at any level. A line inside a fenced block of code is not a
+    heading.
   - `ask = "..."`: a yes/no question, judged like any rule that asks. `about`
     is `title`, `body` or `description` (both; the default). `otherwise` is the
     message when the answer is no.
