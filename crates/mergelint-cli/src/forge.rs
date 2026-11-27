@@ -30,10 +30,19 @@ fn github(config: &Config) -> Result<Github, String> {
     let rest = set("GITHUB_API_URL");
     let located = match set("GITHUB_REPOSITORY") {
         Some(repository) => {
-            let server =
-                set("GITHUB_SERVER_URL").unwrap_or_else(|| "https://github.com".to_owned());
-            repository_of(&format!("{}/{repository}", server.trim_end_matches('/')))
-                .or(Some(("github.com".to_owned(), repository)))
+            let host = match set("GITHUB_SERVER_URL") {
+                None => "github.com".to_owned(),
+                Some(server) => {
+                    repository_of(&format!("{}/owner/name", server.trim_end_matches('/')))
+                        .map(|(host, _)| host)
+                        .ok_or_else(|| {
+                            format!(
+                                "GITHUB_SERVER_URL is {server}, which is not the address of a host such as https://github.example.com"
+                            )
+                        })?
+                }
+            };
+            Some((host, repository))
         }
         None => Local::new(Path::new("."))
             .origin()

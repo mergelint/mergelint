@@ -821,4 +821,18 @@ fn land_takes_its_own_host_from_the_server_the_environment_names() {
     );
     let asked = fs::read_to_string(folder.join("asked")).unwrap();
     assert!(asked.contains("--hostname\nGHE.example.com\n"), "{asked}");
+    for nowhere in ["ghe.example.com", "https://ghe.example.com/github"] {
+        let refused = at(
+            &folder,
+            &[("GITHUB_SERVER_URL", nowhere)],
+            &["can-merge", "7"],
+        );
+        assert_eq!(
+            text(refused.stderr),
+            format!(
+                "mergelint: GITHUB_SERVER_URL is {nowhere}, which is not the address of a host such as https://github.example.com\n"
+            )
+        );
+        assert_eq!(refused.status.code(), Some(3));
+    }
 }

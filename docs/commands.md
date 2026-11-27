@@ -225,8 +225,9 @@ applies:
    repository is known: from `GITHUB_REPOSITORY`, or from the `origin` remote
    when it is on github.com. `GITHUB_API_URL` and `GITHUB_GRAPHQL_URL` name
    another host, and with `GITHUB_REPOSITORY` the host the repository is on
-   is the one `GITHUB_SERVER_URL` names, github.com without it. This is what
-   runs in GitHub Actions with nothing installed.
+   is the one `GITHUB_SERVER_URL` names, github.com without it; a value that
+   is not the address of a host, as `https://github.example.com` is, is
+   refused. This is what runs in GitHub Actions with nothing installed.
 3. The GitHub CLI, `gh`, installed and signed in.
 
 So `gh` is needed only when there is no token. Naming the repository from the
