@@ -73,6 +73,7 @@ impl Pull {
         let mut node = self.node();
         if let Some(fields) = node.as_object_mut() {
             fields.insert("merged".to_owned(), json!(true));
+            fields.insert("baseRefName".to_owned(), json!("main"));
             fields.insert(
                 "repository".to_owned(),
                 json!({ "nameWithOwner": repository }),
@@ -130,6 +131,7 @@ fn aliased(repository: Option<&str>, commits: Vec<Value>) -> String {
     let mut fields = serde_json::Map::new();
     if let Some(repository) = repository {
         fields.insert("nameWithOwner".to_owned(), json!(repository));
+        fields.insert("defaultBranchRef".to_owned(), json!({ "name": "main" }));
     }
     for (index, commit) in commits.into_iter().enumerate() {
         fields.insert(format!("c{index}"), commit);

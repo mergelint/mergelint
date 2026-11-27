@@ -184,8 +184,13 @@ The list is the default branch itself, walked back from its newest commit, so
 whatever lies on the way is in it once and in the order it landed:
 
 - A commit that a merged pull request of this repository brought in is that
-  pull request, judged at the head it was merged with. A pull request that
-  landed as several commits is listed once.
+  pull request, judged at the head it was merged with. It brought the commit
+  in when it was merged into the default branch, or when the commit is the
+  pull request's own merge commit, as after a release branch was merged into
+  and the default branch then moved to it. A pull request that landed as
+  several commits is listed once. One that merely holds a commit did not
+  bring it in: a commit pushed to the default branch and later carried into
+  another branch by a pull request is listed as the push it was.
 - A commit whose newest `verdict` record names `since=` is the last commit of a
   change that had no pull request: everything after the commit named, up to
   it, judged as `can-merge` judged it before it landed. The walk goes on at
@@ -208,6 +213,9 @@ What it cannot tell:
   and the commits beneath it are listed on their own.
 - A pull request the forge no longer shows, such as one opened from an account
   that is gone. Its commit is listed as having had none.
+- A pull request merged as several commits while the default branch had
+  another name. The forge still names the old branch as its base, so only the
+  commit it calls the merge is taken for the pull request.
 
 It answers "what would these rules have caught", which is how to choose rules
 before turning them on. Rules that ask for records stop every change that

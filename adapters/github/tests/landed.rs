@@ -118,14 +118,14 @@ fn the_default_branch_is_walked_newest_first_as_pull_requests_and_commits_in_one
     );
     assert!(
         asked(&heard[1]).contains(&format!(
-            "nameWithOwner c0: object(oid: \"{a}\") {{ ...landed }} c1: object(oid: \"{b}\") {{ ...landed }} c2: object(oid: \"{c}\") {{ ...landed }} }}"
+            "nameWithOwner defaultBranchRef {{ name }} c0: object(oid: \"{a}\") {{ ...landed }} c1: object(oid: \"{b}\") {{ ...landed }} c2: object(oid: \"{c}\") {{ ...landed }} }}"
         )),
         "{}",
         asked(&heard[1])
     );
     assert!(
         asked(&heard[1]).contains(
-            "fragment landed on Commit { oid associatedPullRequests(first: 5) { nodes { merged repository { nameWithOwner } ...pull } } }"
+            "fragment landed on Commit { oid associatedPullRequests(first: 5) { nodes { merged baseRefName mergeCommit { oid } repository { nameWithOwner } ...pull } } }"
         ),
         "{}",
         asked(&heard[1])
@@ -564,6 +564,100 @@ fn an_answer_about_another_commit_than_the_one_asked_is_refused() {
         format!(
             "GitHub's answer about the commit {a} is not in a shape mergelint knows; the default branch cannot be audited"
         )
+    );
+    heard.join().unwrap();
+}
+
+#[test]
+fn a_pull_request_that_did_not_land_a_commit_is_not_shown_for_it_and_hides_no_commit() {
+    let (a, b) = (sha('a'), sha('b'));
+    let mut carried_elsewhere = pull(31).merged_into(HERE);
+    carried_elsewhere["baseRefName"] = json!("next-release");
+    carried_elsewhere["mergeCommit"] = json!({ "oid": sha('7') });
+    let mut never_merged = pull(32).merged_into(HERE);
+    never_merged["merged"] = json!(false);
+    for held_by in [carried_elsewhere, never_merged] {
+        let (url, heard) = http(vec![
+            ("200 OK", line(&[(&a, Some(&b)), (&b, None)])),
+            (
+                "200 OK",
+                landed(
+                    HERE,
+                    &[(&a, Some(held_by.clone())), (&b, Some(held_by.clone()))],
+                ),
+            ),
+            (
+                "200 OK",
+                own(&[&pushed('a', Some('b')), &pushed('b', None)]),
+            ),
+            ("200 OK", commit_files(&["CHANGELOG.md"])),
+            ("200 OK", commit_files(&["CHANGELOG.md"])),
+        ])
+        .unwrap();
+        assert_eq!(
+            references(&api(&url).merged(5).unwrap()),
+            [a.as_str(), b.as_str()],
+            "{held_by}"
+        );
+        heard.join().unwrap();
+    }
+}
+
+#[test]
+fn no_more_than_ten_commits_are_looked_at_in_one_question() {
+    let shas: Vec<String> = "0123456789ab".chars().map(sha).collect();
+    let chain: Vec<(&str, Option<&str>)> = shas
+        .iter()
+        .enumerate()
+        .map(|(index, sha)| (sha.as_str(), shas.get(index + 1).map(String::as_str)))
+        .collect();
+    let brought: Vec<(&str, Option<Value>)> = shas
+        .iter()
+        .enumerate()
+        .map(|(index, sha)| {
+            (
+                sha.as_str(),
+                Some(pull(40 - index as u64).merged_into(HERE)),
+            )
+        })
+        .collect();
+    let (url, heard) = http(vec![
+        ("200 OK", line(&chain)),
+        ("200 OK", landed(HERE, &brought[..10])),
+        ("200 OK", landed(HERE, &brought[10..])),
+    ])
+    .unwrap();
+    assert_eq!(api(&url).merged(12).unwrap().len(), 12);
+    let heard = heard.join().unwrap();
+    let (first, second) = (asked(&heard[1]), asked(&heard[2]));
+    assert!(first.contains("c9: object(oid:"), "{first}");
+    assert!(!first.contains("c10: object(oid:"), "{first}");
+    assert!(second.contains("c1: object(oid:"), "{second}");
+    assert!(!second.contains("c2: object(oid:"), "{second}");
+}
+
+#[test]
+fn a_pull_request_merged_elsewhere_is_shown_for_its_own_merge_commit_once_that_is_here() {
+    let (a, b) = (sha('a'), sha('b'));
+    let mut promoted = pull(31).merged_into(HERE);
+    promoted["baseRefName"] = json!("next-release");
+    promoted["mergeCommit"] = json!({ "oid": a });
+    let (url, heard) = http(vec![
+        ("200 OK", line(&[(&a, Some(&b)), (&b, None)])),
+        (
+            "200 OK",
+            landed(
+                HERE,
+                &[(&a, Some(promoted.clone())), (&b, Some(promoted.clone()))],
+            ),
+        ),
+        ("200 OK", own(&[&pushed('b', None)])),
+        ("200 OK", commit_files(&["CHANGELOG.md"])),
+    ])
+    .unwrap();
+    assert_eq!(
+        references(&api(&url).merged(5).unwrap()),
+        ["#31", b.as_str()]
     );
     heard.join().unwrap();
 }

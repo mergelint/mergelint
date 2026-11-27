@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
 const LINE: &str = "query($owner: String!, $name: String!, $from: String!) { repository(owner: $owner, name: $name) { object(expression: $from) { ... on Commit { history(first: 100) { nodes { oid parents(first: 1) { nodes { oid } } } } } } } }";
-const LANDED: &str = "fragment landed on Commit { oid associatedPullRequests(first: 5) { nodes { merged repository { nameWithOwner } ...pull } } }";
+const LANDED: &str = "fragment landed on Commit { oid associatedPullRequests(first: 5) { nodes { merged baseRefName mergeCommit { oid } repository { nameWithOwner } ...pull } } }";
 const TIP: &str = "HEAD";
 const LOOKED_AT_ONCE: usize = 10;
 
@@ -105,7 +105,7 @@ impl Github {
     ) -> Result<(), SourceError> {
         let data = self.query(
             &format!(
-                "query($owner: String!, $name: String!, $comments: String, $files: String) {{ repository(owner: $owner, name: $name) {{ nameWithOwner{} }} }} {LANDED} {PULL} {HEAD}",
+                "query($owner: String!, $name: String!, $comments: String, $files: String) {{ repository(owner: $owner, name: $name) {{ nameWithOwner defaultBranchRef {{ name }}{} }} }} {LANDED} {PULL} {HEAD}",
                 each(shas, "landed")
             ),
             json!({ "owner": at.owner, "name": at.name, "comments": null, "files": null }),
@@ -114,6 +114,9 @@ impl Github {
         let here = repository["nameWithOwner"]
             .as_str()
             .ok_or_else(|| unshaped("the repository"))?;
+        let default = repository["defaultBranchRef"]["name"]
+            .as_str()
+            .ok_or_else(|| unshaped("the default branch"))?;
         let mut direct = Vec::new();
         for (index, sha) in shas.iter().enumerate() {
             let commit = &repository[format!("c{index}")];
@@ -127,6 +130,8 @@ impl Github {
                 .find(|pull| {
                     pull["merged"].as_bool() == Some(true)
                         && pull["repository"]["nameWithOwner"].as_str() == Some(here)
+                        && (pull["baseRefName"].as_str() == Some(default)
+                            || pull["mergeCommit"]["oid"].as_str() == Some(sha.as_str()))
                 });
             match brought_in {
                 Some(pull) => {
