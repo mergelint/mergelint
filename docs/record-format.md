@@ -110,7 +110,9 @@ pull request; only those the repository already trusts may say it was verified.
 
 ## Who a record is by
 
-- With `by=<name>`: the agent of that name.
+- With `by=<name>`: the agent of that name. A `by=` that is not a name of
+  letters, digits, hyphens, underscores and dots, or that begins with a
+  hyphen, makes the record one that cannot be read.
 - Without it: the account that wrote the comment.
 
 The author of a change is the `by` of its newest `submit` record. Without one,

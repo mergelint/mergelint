@@ -189,6 +189,7 @@ pub enum Actor {
 
 pub fn is_agent_name(text: &str) -> bool {
     !text.is_empty()
+        && !text.starts_with('-')
         && text
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
@@ -372,7 +373,7 @@ impl Record {
                     Some(holder) if is_agent_name(holder) => Some((*holder).to_owned()),
                     Some(holder) => {
                         return Err(format!(
-                            "from={holder} is not a name of letters, digits, hyphens, underscores and dots"
+                            "from={holder} is not a name of letters, digits, hyphens, underscores and dots that does not begin with a hyphen"
                         ));
                     }
                     None => None,
@@ -395,7 +396,12 @@ impl Record {
             }
         };
         let by = match fields.get("by") {
-            Some(name) => Actor::Agent((*name).to_owned()),
+            Some(name) if is_agent_name(name) => Actor::Agent((*name).to_owned()),
+            Some(name) => {
+                return Err(format!(
+                    "by={name} is not a name of letters, digits, hyphens, underscores and dots that does not begin with a hyphen"
+                ));
+            }
             None => writer.clone(),
         };
         let since = match fields.get("since") {
@@ -1010,6 +1016,10 @@ mod tests {
             (
                 format!("mergelint-verdict sha={sha} verdict=PASS after=HEAD~2"),
                 "after is not a full lowercase commit hash",
+            ),
+            (
+                format!("mergelint-verdict sha={sha} verdict=PASS by=a/b"),
+                "by=a/b is not a name of letters, digits, hyphens, underscores and dots",
             ),
             (
                 format!("mergelint-verify-start sha={sha} by=b from=a/b"),

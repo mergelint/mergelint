@@ -63,6 +63,11 @@ fn an_unknown_command_prints_the_usage_and_exits_2() {
         &["verify-start", "7", "--by", "verifier-a", "--force"][..],
         &["next", "7", "--by"][..],
         &["check", "7", "8"][..],
+        &["check", "-f"][..],
+        &["land", "-x"][..],
+        &["check", "7", "--by", "--fresh"][..],
+        &["verdict", "7", "PASS", "--by", "--whole"][..],
+        &["verdict", "7", "PASS", "--notes", "--by"][..],
     ] {
         let output = mergelint(arguments);
         assert_eq!(output.status.code(), Some(2));

@@ -38,6 +38,9 @@ Every command that takes a `<change>` accepts either of:
 
 An empty argument, or a name that cannot be a branch, is refused before the
 forge is asked anything. It is never read as "whichever change is newest".
+An option a command does not know, with one hyphen or two, is a usage error,
+and so is an option that takes a value and is followed by another option:
+`--by --whole` names nobody.
 
 The paths of a change are every path it touches. A file that was renamed counts
 under both names, the one it has and the one it had, so moving a file out of
@@ -561,7 +564,7 @@ the head: a verdict is about the commit it names.
 Writes `mergelint-verdict sha=<head> verdict=<verdict>`, with `by=<name>` when
 given, as a comment on the pull request or the commit, and prints
 `recorded <verdict> at <sha>`. A name is letters, digits, hyphens, underscores
-and dots. When the repository names depths, the record also carries the depth
+and dots, and does not begin with a hyphen. When the repository names depths, the record also carries the depth
 this change is asked for, `depth=<name>`, and the comment says what that depth
 asks. Where the repository lets a verdict build on an earlier one and one is
 there to build on, the record says `after=<commit>` and the verdict is about

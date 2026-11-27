@@ -267,14 +267,14 @@ fn options<'a>(
     let mut rest = words.iter().copied();
     while let Some(word) = rest.next() {
         if valued.contains(&word) {
-            let value = rest.next()?;
+            let value = rest.next().filter(|value| !value.starts_with('-'))?;
             if given.value(word).is_some() {
                 return None;
             }
             given.values.push((word, value));
         } else if flags.contains(&word) {
             given.flags.push(word);
-        } else if word.starts_with("--") {
+        } else if word.starts_with('-') {
             return None;
         } else {
             plain.push(word);
