@@ -79,9 +79,25 @@ pub fn script(folder: &Path, name: &str, body: &str) -> io::Result<PathBuf> {
     Ok(program)
 }
 
+const HEARD: [&str; 10] = [
+    "asked",
+    "bodies",
+    "posted",
+    "posted-to",
+    "patched",
+    "patched-to",
+    "merged",
+    "merged-to",
+    "moved",
+    "moved-to",
+];
+
 #[cfg(unix)]
 pub fn github_cli(tools: &Path, replies: &Path) -> io::Result<PathBuf> {
     fs::create_dir_all(replies)?;
+    for heard_before in HEARD {
+        let _ = fs::remove_file(replies.join(heard_before));
+    }
     let at = replies.display();
     script(
         tools,

@@ -1,10 +1,9 @@
 #![cfg(unix)]
 
 use mergelint_fakes::github::Pull;
-use mergelint_fakes::{Heard, github_cli, http};
+use mergelint_fakes::{Heard, fresh_folder, github_cli, http};
 use std::fs;
 use std::net::TcpListener;
-use std::path::PathBuf;
 use std::process::{Command, Output};
 use std::thread::JoinHandle;
 
@@ -18,7 +17,7 @@ fn jev(probability: &str) -> (String, JoinHandle<Vec<Heard>>) {
 }
 
 fn judged(name: &str, config: &str, key: Option<&str>) -> Output {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), name).unwrap();
     let tools = folder.join("tools");
     github_cli(&tools, &folder).unwrap();
     fs::write(folder.join("mergelint.toml"), config).unwrap();

@@ -1,12 +1,11 @@
 use mergelint_fakes::github::{Pull, comment};
 use mergelint_fakes::http;
 use std::fs;
-use std::path::PathBuf;
 use std::process::Command;
 
 #[test]
 fn with_a_token_a_pull_request_is_judged_without_the_github_cli() {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("token");
+    let folder = mergelint_fakes::fresh_folder(env!("CARGO_TARGET_TMPDIR"), "token").unwrap();
     let empty = folder.join("no-tools");
     fs::create_dir_all(&empty).unwrap();
     fs::write(

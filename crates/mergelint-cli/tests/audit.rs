@@ -3,7 +3,7 @@
 use mergelint_fakes::github::{
     Commit, Pull, comment, commit_files, compared, compared_through, landed, line, own,
 };
-use mergelint_fakes::github_cli;
+use mergelint_fakes::{fresh_folder, github_cli};
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -28,7 +28,7 @@ fn pull(number: u64, title: &str, body: &str, files: usize, changed: u64) -> Val
 }
 
 fn folder(name: &str, config: &str) -> (PathBuf, PathBuf) {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), name).unwrap();
     let tools = folder.join("tools");
     github_cli(&tools, &folder).unwrap();
     fs::write(folder.join("mergelint.toml"), config).unwrap();

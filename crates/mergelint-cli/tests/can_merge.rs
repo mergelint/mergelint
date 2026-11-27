@@ -3,7 +3,7 @@
 use mergelint_fakes::github::{
     Commit, Pull, check_run, comment, compared_through, own, pull_files,
 };
-use mergelint_fakes::github_cli;
+use mergelint_fakes::{fresh_folder, github_cli};
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Output};
@@ -15,6 +15,16 @@ fn judged(name: &str, config: Option<&str>, comments: &[(&str, String)]) -> Outp
 }
 
 fn asked(
+    name: &str,
+    config: Option<&str>,
+    comments: &[(&str, String)],
+    arguments: &[&str],
+) -> Output {
+    fresh_folder(env!("CARGO_TARGET_TMPDIR"), name).unwrap();
+    asked_where_prepared(name, config, comments, arguments)
+}
+
+fn asked_where_prepared(
     name: &str,
     config: Option<&str>,
     comments: &[(&str, String)],
@@ -512,7 +522,7 @@ fn land_merges_a_pull_request_that_can_merge_and_nothing_else() {
         )
         .unwrap();
     }
-    let refused = asked(
+    let refused = asked_where_prepared(
         "land-refused",
         Some(config),
         &[checks()],
@@ -527,7 +537,7 @@ fn land_merges_a_pull_request_that_can_merge_and_nothing_else() {
     assert_eq!(refused.status.code(), Some(1));
     assert!(!folder("land-refused").join("merged").exists());
     assert!(!folder("land-refused").join("posted").exists());
-    let done = asked(
+    let done = asked_where_prepared(
         "land-done",
         Some(config),
         &[checks(), ("hubot", verdict("PASS"))],
@@ -577,7 +587,7 @@ fn land_shows_the_warnings_it_landed_with_and_refuses_a_change_from_elsewhere() 
         ("hubot", verdict("PASS")),
         ("octo", "mergelint-verdict verdict=PASS".to_owned()),
     ];
-    let landed = asked("land-warned", Some(config), &records, &["land", "7"]);
+    let landed = asked_where_prepared("land-warned", Some(config), &records, &["land", "7"]);
     assert_eq!(
         text(landed.stdout),
         format!(
@@ -630,8 +640,7 @@ fn failed_earlier() -> (&'static str, String) {
 }
 
 fn since_earlier(name: &str) {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
-    fs::create_dir_all(&folder).unwrap();
+    let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), name).unwrap();
     let compared = format!(
         "{{\"status\":\"ahead\",\"ahead_by\":2,\"merge_base_commit\":{{\"sha\":\"{}\"}},\"files\":[{{\"filename\":\"docs/commands.md\"}}]}}",
         "a".repeat(40)
@@ -643,7 +652,7 @@ fn since_earlier(name: &str) {
 fn after_a_verdict_a_verifier_is_asked_for_what_changed_since_and_that_verdict_then_covers() {
     let (head, earlier) = ("b".repeat(40), "a".repeat(40));
     since_earlier("build-next");
-    let told = asked(
+    let told = asked_where_prepared(
         "build-next",
         Some(BUILDING),
         &[failed_earlier(), checks()],
@@ -658,7 +667,12 @@ fn after_a_verdict_a_verifier_is_asked_for_what_changed_since_and_that_verdict_t
     let on_top = format!("{} depth=light after={earlier}", verdict("PASS"));
     let records = [failed_earlier(), checks(), ("hubot", on_top)];
     since_earlier("build-covered");
-    let covered = judged("build-covered", Some(BUILDING), &records);
+    let covered = asked_where_prepared(
+        "build-covered",
+        Some(BUILDING),
+        &records,
+        &["can-merge", "7"],
+    );
     assert_eq!(text(covered.stdout), "can merge\n");
     let whole_only = BUILDING.replace(
         "reverify = \"since-last-verdict\"",
