@@ -5,6 +5,9 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+const NOTHING_MORE_IS_COMING: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Heard {
@@ -13,6 +16,7 @@ pub struct Heard {
 }
 
 fn answer(mut stream: TcpStream, status: &str, reply: &str) -> io::Result<Heard> {
+    stream.set_read_timeout(Some(NOTHING_MORE_IS_COMING))?;
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut head = String::new();
     let mut length = 0;
