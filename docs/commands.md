@@ -57,7 +57,9 @@ branch, naming the last one names all three, as a pull request would. So:
   rules as on a pull request. A record on an earlier commit is about that
   commit, and a new commit needs its own. Where the repository lets a verdict
   build on an earlier one, the records on the commits it grew from are read
-  too; see "Verifying again after a verdict".
+  too, so one of them that cannot be read is reported at the head as well, as
+  it would be in a pull request's thread; see "Verifying again after a
+  verdict".
 - The record `check` or `verdict` writes names the commit the change runs
   since as `since=`. When the change is more than one commit, the comment says
   so in words too: how many, and since which one.
@@ -138,11 +140,13 @@ whole again. A repository can let the next verdict build on the last one:
 reverify = "since-last-verdict"
 ```
 
-- It applies when the newest verdict at an earlier commit verified, `PASS`,
-  `PASS+NOTES` or `FAIL`, and the forge says that commit lies behind the
-  head: nothing was rebased away from under the verdict. A `cannot-run` or
-  `not-run` verified nothing and is not built on, and neither is a verdict
-  whose own footing is not on record or is ten verdicts deep already.
+- It applies when an earlier commit of the change carries a verdict that
+  verified, `PASS`, `PASS+NOTES` or `FAIL`, and the forge says that commit
+  lies behind the head: nothing was rebased away from under the verdict. Of
+  several such commits, the one whose verdict was written last is built on.
+  A commit whose newest verdict is `cannot-run` or `not-run` is passed over,
+  since that verified nothing, and so is a verdict whose own footing is not
+  on record or is ten verdicts deep already.
 - `next` then asks the verifier to read that verdict and verify what changed
   since it, and how many commits that is. After a `FAIL` it asks as well
   whether what was found is put right. The depth asked is the depth of the
@@ -159,7 +163,8 @@ reverify = "since-last-verdict"
   branch are read, each from the comments on its own commit and only when it
   is about that commit, and taken in the order they were written, as in a
   thread. That is done for a change of up to a hundred commits; a longer one
-  builds on nothing.
+  builds on nothing, and `next` asks for the whole change without saying that
+  this is why.
 - `mergelint/verdict-covers-head` accepts a passing verdict that builds on
   earlier ones when every one of them is on record and verified, back to one
   that was about the whole change, and at least one of them was given at a
