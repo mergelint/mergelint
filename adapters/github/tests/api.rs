@@ -1,6 +1,7 @@
 use mergelint_adapter_github::{Endpoints, Github, repository_of};
 use mergelint_fakes::github::{
     Commit, Pull, branch, branches, check_run, comment, commit_files, compared, no_commit,
+    rest_of_head,
 };
 use mergelint_fakes::{Heard, http};
 use mergelint_model::{Actor, Outcome, RecordKind, Sha, Span, Verdict};
@@ -337,19 +338,121 @@ fn what_github_refuses_is_an_error_that_says_so() {
 }
 
 #[test]
-fn a_head_with_more_ci_checks_than_one_page_is_not_judged_from_part_of_them() {
-    let mut crowded = Pull::at(&head()).node();
-    crowded["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["pageInfo"]["hasNextPage"] =
-        json!(true);
-    let reply = json!({ "data": { "repository": { "pullRequest": crowded } } }).to_string();
+fn a_head_with_more_ci_checks_than_one_page_is_read_to_the_end() {
+    let mut crowded = Pull::at(&head());
+    crowded.checks = vec![check_run("lint", "COMPLETED", "SUCCESS")];
+    crowded.more_checks = Some("k1".to_owned());
+    let second = [check_run("test", "COMPLETED", "FAILURE")];
+    let third = [check_run("build", "COMPLETED", "SUCCESS")];
+    let (url, heard) = http(vec![
+        ("200 OK", crowded.reply()),
+        ("200 OK", rest_of_head(None, Some((&second, Some("k2"))))),
+        ("200 OK", rest_of_head(None, Some((&third, None)))),
+    ])
+    .unwrap();
+    let change = api(&url).change("7").unwrap();
+    let ci: Vec<(&str, Outcome)> = change
+        .ci
+        .iter()
+        .map(|check| (check.name.as_str(), check.outcome))
+        .collect();
+    assert_eq!(
+        ci,
+        [
+            ("lint", Outcome::Passed),
+            ("test", Outcome::Failed),
+            ("build", Outcome::Passed)
+        ]
+    );
+    let heard = heard.join().unwrap();
+    assert_eq!(
+        sent(&heard[1])["variables"],
+        json!({
+            "owner": "acme",
+            "name": "widgets",
+            "sha": head(),
+            "comments": null,
+            "checks": "k1",
+            "withComments": false,
+            "withChecks": true
+        })
+    );
+    assert_eq!(sent(&heard[2])["variables"]["checks"], "k2");
+    let asked = sent(&heard[1])["query"].as_str().unwrap().to_owned();
+    for part in [
+        "comments(first: 100, after: $comments) @include(if: $withComments)",
+        "statusCheckRollup @include(if: $withChecks) { contexts(first: 100, after: $checks)",
+        "pageInfo { hasNextPage endCursor }",
+    ] {
+        assert!(asked.contains(part), "{asked}");
+    }
+    let first = sent(&heard[0])["query"].as_str().unwrap().to_owned();
+    assert_eq!(
+        first.matches("pageInfo { hasNextPage endCursor }").count(),
+        4,
+        "{first}"
+    );
+}
+
+#[test]
+fn records_in_comments_on_the_head_commit_past_the_first_page_still_count() {
+    let mut busy = Commit::at(&head());
+    busy.comments = vec![comment("octo", "MEMBER", &checks(), "01")];
+    busy.more_comments = Some("c1".to_owned());
+    let rest = [comment("hubot", "MEMBER", &verdict("PASS"), "02")];
+    let (url, heard) = http(vec![
+        ("200 OK", busy.reply()),
+        ("200 OK", alone()),
+        ("200 OK", commit_files(&["src/list.rs"])),
+        ("200 OK", rest_of_head(Some((&rest, None)), None)),
+    ])
+    .unwrap();
+    let change = api(&url).change(&head()).unwrap();
+    let kinds: Vec<&RecordKind> = change.records.iter().map(|record| &record.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            &RecordKind::Checks { passed: true },
+            &RecordKind::Verdict(Verdict::Pass)
+        ]
+    );
+    let heard = heard.join().unwrap();
+    let asked = &sent(&heard[3])["variables"];
+    assert_eq!(
+        (
+            &asked["comments"],
+            &asked["withComments"],
+            &asked["withChecks"]
+        ),
+        (&json!("c1"), &json!(true), &json!(false))
+    );
+}
+
+#[test]
+fn a_head_whose_rest_cannot_be_read_is_not_judged_from_part_of_it() {
+    let mut crowded = Pull::at(&head());
+    crowded.more_checks = Some("k1".to_owned());
+    let gone = json!({ "data": { "repository": { "object": null } } }).to_string();
+    let (url, heard) = http(vec![("200 OK", crowded.reply()), ("200 OK", gone)]).unwrap();
+    assert_eq!(
+        api(&url).change("7").unwrap_err().0,
+        format!(
+            "GitHub's answer about the rest of the head {} is not in a shape mergelint knows; it cannot be judged from part of its comments or CI checks",
+            head()
+        )
+    );
+    heard.join().unwrap();
+    let mut nowhere = Pull::at(&head()).node();
+    nowhere["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["pageInfo"] =
+        json!({ "hasNextPage": true });
+    let reply = json!({ "data": { "repository": { "pullRequest": nowhere } } }).to_string();
     let (url, heard) = http(vec![("200 OK", reply)]).unwrap();
     assert_eq!(
         api(&url).change("7").unwrap_err().0,
-        "the head has more than 100 CI checks; it cannot be judged from part of them"
+        "GitHub says the head has more comments or CI checks and not where they go on; it cannot be judged from part of them"
     );
     heard.join().unwrap();
 }
-
 #[test]
 fn without_a_repository_a_number_cannot_be_placed_and_a_link_still_can() {
     let (url, heard) = http(vec![("200 OK", Pull::at(&head()).reply())]).unwrap();

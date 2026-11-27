@@ -10,7 +10,8 @@ use pull::read;
 use serde_json::{Value, json};
 use transport::{Cli, Http, Transport};
 
-const HEAD: &str = "fragment head on Commit { comments(first: 100) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage } } statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } pageInfo { hasNextPage } } } }";
+const HEAD: &str = "fragment head on Commit { comments(first: 100) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } pageInfo { hasNextPage endCursor } } } }";
+const MORE_OF_HEAD: &str = "query($owner: String!, $name: String!, $sha: GitObjectID!, $comments: String, $checks: String, $withComments: Boolean!, $withChecks: Boolean!) { repository(owner: $owner, name: $name) { object(oid: $sha) { ... on Commit { comments(first: 100, after: $comments) @include(if: $withComments) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } statusCheckRollup @include(if: $withChecks) { contexts(first: 100, after: $checks) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } pageInfo { hasNextPage endCursor } } } } } } }";
 const PULL: &str = "fragment pull on PullRequest { number headRefOid title body changedFiles author { login __typename } comments(first: 100, after: $comments) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } files(first: 100, after: $files) { nodes { path } pageInfo { hasNextPage endCursor } } commits(last: 1) { totalCount nodes { commit { ...head } } } }";
 const ONE: &str = "query($owner: String!, $name: String!, $number: Int!, $comments: String, $files: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { ...pull } } }";
 const MINIMIZE: &str = "mutation($id: ID!) { minimizeComment(input: {subjectId: $id, classifier: OUTDATED}) { minimizedComment { isMinimized } } }";
@@ -46,6 +47,12 @@ struct Repository {
 enum Place {
     Pull(Repository, u64),
     Commit(Repository, Sha),
+}
+
+#[derive(Debug, Clone)]
+struct Head {
+    comments: Vec<Value>,
+    checks: Vec<Value>,
 }
 
 #[derive(Debug)]
@@ -215,12 +222,14 @@ impl Github {
                     at.owner, at.name
                 )));
             }
-            let page = shaped(node)?;
             let gathered = match whole.take() {
-                None => page,
+                None => shaped(node, self.head_of_pull(at, node)?),
                 Some(mut gathered) => {
-                    for connection in ["comments", "files"] {
-                        let more = page[connection].as_array().cloned().unwrap_or_default();
+                    let page = [
+                        ("comments", said(&node["comments"])),
+                        ("files", nodes(&node["files"])),
+                    ];
+                    for (connection, more) in page {
                         if let Some(all) = gathered[connection].as_array_mut() {
                             all.extend(more);
                         }
@@ -283,7 +292,59 @@ impl Github {
                 commits: 1,
             },
         };
-        commit_sheet(object, since)
+        Ok(commit_sheet(
+            object,
+            self.head(at, sha.as_str(), object)?,
+            since,
+        ))
+    }
+
+    fn head(&self, at: &Repository, sha: &str, commit: &Value) -> Result<Head, SourceError> {
+        let contexts = |commit: &Value| commit["statusCheckRollup"]["contexts"].clone();
+        let mut comments = said(&commit["comments"]);
+        let mut checks = nodes(&contexts(commit));
+        let mut further = (
+            continued(&commit["comments"])?,
+            continued(&contexts(commit))?,
+        );
+        for _ in 0..PAGES {
+            if further.0.is_none() && further.1.is_none() {
+                return Ok(Head { comments, checks });
+            }
+            let data = self.query(
+                MORE_OF_HEAD,
+                json!({
+                    "owner": at.owner,
+                    "name": at.name,
+                    "sha": sha,
+                    "comments": further.0,
+                    "checks": further.1,
+                    "withComments": further.0.is_some(),
+                    "withChecks": further.1.is_some()
+                }),
+            )?;
+            let page = &data["repository"]["object"];
+            if further.0.is_some() {
+                comments.extend(said(listed(&page["comments"], sha)?));
+                further.0 = continued(&page["comments"])?;
+            }
+            if further.1.is_some() {
+                let contexts = contexts(page);
+                checks.extend(nodes(listed(&contexts, sha)?));
+                further.1 = continued(&contexts)?;
+            }
+        }
+        Err(SourceError(format!(
+            "the head {sha} has more comments or CI checks than can be read"
+        )))
+    }
+
+    fn head_of_pull(&self, at: &Repository, node: &Value) -> Result<Head, SourceError> {
+        self.head(
+            at,
+            node["headRefOid"].as_str().unwrap_or_default(),
+            &node["commits"]["nodes"][0]["commit"],
+        )
     }
 
     fn files_of(&self, at: &Repository, sha: &Sha) -> Result<Vec<Value>, SourceError> {
@@ -372,15 +433,14 @@ fn between(compared: &Value, base: &str, sha: &Sha) -> Result<Since, SourceError
     })
 }
 
-fn commit_sheet(object: &Value, since: Since) -> Result<Value, SourceError> {
+fn commit_sheet(object: &Value, head: Head, since: Since) -> Value {
     let files = since.files;
     let author = &object["author"];
     let login = author["user"]["login"]
         .as_str()
         .or_else(|| author["name"].as_str())
         .unwrap_or("ghost");
-    let (comments, checks) = head_of(object)?;
-    Ok(json!({
+    json!({
         "headRefOid": object["oid"],
         "title": object["messageHeadline"],
         "body": object["messageBody"],
@@ -395,12 +455,12 @@ fn commit_sheet(object: &Value, since: Since) -> Result<Value, SourceError> {
             "login": login,
             "is_bot": author["user"]["__typename"].as_str() == Some("Bot")
         },
-        "comments": comments,
+        "comments": head.comments,
         "files": files,
         "base": since.base,
         "commits": since.commits,
-        "statusCheckRollup": checks
-    }))
+        "statusCheckRollup": head.checks
+    })
 }
 
 fn branch_like(name: &str) -> bool {
@@ -468,28 +528,39 @@ fn nodes(connection: &Value) -> Vec<Value> {
     connection["nodes"].as_array().cloned().unwrap_or_default()
 }
 
-fn head_of(commit: &Value) -> Result<(Vec<Value>, Vec<Value>), SourceError> {
-    let checks = &commit["statusCheckRollup"]["contexts"];
-    if checks["pageInfo"]["hasNextPage"].as_bool() == Some(true) {
-        return Err(SourceError(
-            "the head has more than 100 CI checks; it cannot be judged from part of them"
-                .to_owned(),
-        ));
-    }
-    if commit["comments"]["pageInfo"]["hasNextPage"].as_bool() == Some(true) {
-        return Err(SourceError(
-            "the head commit has more than 100 comments; it cannot be judged from part of them"
-                .to_owned(),
-        ));
-    }
-    let comments = nodes(&commit["comments"]).iter().map(comment).collect();
-    Ok((comments, nodes(checks)))
+fn said(connection: &Value) -> Vec<Value> {
+    nodes(connection).iter().map(comment).collect()
 }
 
-fn shaped(node: &Value) -> Result<Value, SourceError> {
-    let (on_commit, checks) = head_of(&node["commits"]["nodes"][0]["commit"])?;
-    let comments: Vec<Value> = nodes(&node["comments"]).iter().map(comment).collect();
-    Ok(json!({
+fn listed<'a>(connection: &'a Value, sha: &str) -> Result<&'a Value, SourceError> {
+    if connection["nodes"].is_array() {
+        Ok(connection)
+    } else {
+        Err(SourceError(format!(
+            "GitHub's answer about the rest of the head {sha} is not in a shape mergelint knows; it cannot be judged from part of its comments or CI checks"
+        )))
+    }
+}
+
+fn continued(connection: &Value) -> Result<Option<String>, SourceError> {
+    let page = &connection["pageInfo"];
+    if page["hasNextPage"].as_bool() != Some(true) {
+        return Ok(None);
+    }
+    page["endCursor"]
+        .as_str()
+        .map(|cursor| Some(cursor.to_owned()))
+        .ok_or_else(|| {
+            SourceError(
+                "GitHub says the head has more comments or CI checks and not where they go on; it cannot be judged from part of them"
+                    .to_owned(),
+            )
+        })
+}
+
+fn shaped(node: &Value, head: Head) -> Value {
+    let comments = said(&node["comments"]);
+    json!({
         "headRefOid": node["headRefOid"],
         "title": node["title"],
         "body": node["body"],
@@ -500,10 +571,10 @@ fn shaped(node: &Value) -> Result<Value, SourceError> {
         },
         "comments": comments,
         "commits": node["commits"]["totalCount"],
-        "onCommit": on_commit,
+        "onCommit": head.comments,
         "files": nodes(&node["files"]),
-        "statusCheckRollup": checks
-    }))
+        "statusCheckRollup": head.checks
+    })
 }
 
 fn in_order(mut pull: Value) -> Value {

@@ -165,7 +165,8 @@ impl Github {
         let pull = if partial(node) {
             self.pull(at, number)
         } else {
-            shaped(node).map(in_order)
+            self.head_of_pull(at, node)
+                .map(|head| in_order(shaped(node, head)))
         };
         Merged {
             title: node["title"].as_str().unwrap_or_default().to_owned(),
@@ -180,9 +181,16 @@ impl Github {
         sha: &Sha,
         commit: &Value,
     ) -> Result<(Result<Change, SourceError>, Option<Sha>), SourceError> {
+        let head = self.head(at, sha.as_str(), commit);
         let sheet = |since: Since| {
-            commit_sheet(commit, since)
-                .and_then(|sheet| read(&sheet, sha.as_str(), &self.prefix, &self.writers))
+            head.clone().and_then(|head| {
+                read(
+                    &commit_sheet(commit, head, since),
+                    sha.as_str(),
+                    &self.prefix,
+                    &self.writers,
+                )
+            })
         };
         let first_parent = &commit["parents"]["nodes"][0]["oid"];
         let alone = self.files_of(at, sha).and_then(|files| {

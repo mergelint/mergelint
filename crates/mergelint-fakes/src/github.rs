@@ -13,6 +13,7 @@ pub struct Pull {
     pub files: Vec<String>,
     pub changed_files: Option<u64>,
     pub checks: Vec<Value>,
+    pub more_checks: Option<String>,
     pub commits: u64,
 }
 
@@ -30,6 +31,7 @@ impl Pull {
             files: Vec::new(),
             changed_files: None,
             checks: Vec::new(),
+            more_checks: None,
             commits: 1,
         }
     }
@@ -60,7 +62,9 @@ impl Pull {
             },
             "commits": {
                 "totalCount": self.commits,
-                "nodes": [{ "commit": head(&self.commit_comments, &self.checks) }]
+                "nodes": [{
+                    "commit": head(&self.commit_comments, None, &self.checks, self.more_checks.as_deref())
+                }]
             }
         })
     }
@@ -83,13 +87,40 @@ impl Pull {
     }
 }
 
-fn head(comments: &[Value], checks: &[Value]) -> Value {
+fn page(nodes: &[Value], more: Option<&str>) -> Value {
     json!({
-        "comments": { "nodes": comments, "pageInfo": { "hasNextPage": false } },
-        "statusCheckRollup": {
-            "contexts": { "nodes": checks, "pageInfo": { "hasNextPage": false } }
-        }
+        "nodes": nodes,
+        "pageInfo": { "hasNextPage": more.is_some(), "endCursor": more }
     })
+}
+
+fn head(
+    comments: &[Value],
+    more_comments: Option<&str>,
+    checks: &[Value],
+    more_checks: Option<&str>,
+) -> Value {
+    json!({
+        "comments": page(comments, more_comments),
+        "statusCheckRollup": { "contexts": page(checks, more_checks) }
+    })
+}
+
+pub fn rest_of_head(
+    comments: Option<(&[Value], Option<&str>)>,
+    checks: Option<(&[Value], Option<&str>)>,
+) -> String {
+    let mut commit = serde_json::Map::new();
+    if let Some((nodes, more)) = comments {
+        commit.insert("comments".to_owned(), page(nodes, more));
+    }
+    if let Some((nodes, more)) = checks {
+        commit.insert(
+            "statusCheckRollup".to_owned(),
+            json!({ "contexts": page(nodes, more) }),
+        );
+    }
+    json!({ "data": { "repository": { "object": commit } } }).to_string()
 }
 
 pub fn comment(login: &str, association: &str, body: &str, at: &str) -> Value {
@@ -183,7 +214,9 @@ pub struct Commit {
     pub login: Option<String>,
     pub name: String,
     pub comments: Vec<Value>,
+    pub more_comments: Option<String>,
     pub checks: Vec<Value>,
+    pub more_checks: Option<String>,
     pub changed_files: Option<u64>,
     pub pulls: Vec<(u64, String, String, String)>,
     pub default_branch: Option<String>,
@@ -199,7 +232,9 @@ impl Commit {
             login: Some("octo".to_owned()),
             name: "Octo Cat".to_owned(),
             comments: Vec::new(),
+            more_comments: None,
             checks: Vec::new(),
+            more_checks: None,
             changed_files: Some(1),
             pulls: Vec::new(),
             default_branch: Some("main".to_owned()),
@@ -208,7 +243,12 @@ impl Commit {
     }
 
     pub fn object(&self) -> Value {
-        let mut object = head(&self.comments, &self.checks);
+        let mut object = head(
+            &self.comments,
+            self.more_comments.as_deref(),
+            &self.checks,
+            self.more_checks.as_deref(),
+        );
         let pulls: Vec<Value> = self
             .pulls
             .iter()

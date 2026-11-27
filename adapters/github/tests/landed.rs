@@ -1,6 +1,7 @@
 use mergelint_adapter_github::{Endpoints, Github};
 use mergelint_fakes::github::{
-    Commit, Pull, comment, commit_files, compared, landed, line, no_line, own,
+    Commit, Pull, check_run, comment, commit_files, compared, landed, line, no_line, own,
+    rest_of_head,
 };
 use mergelint_fakes::{Heard, http};
 use mergelint_model::{Sha, Span};
@@ -660,4 +661,26 @@ fn a_pull_request_merged_elsewhere_is_shown_for_its_own_merge_commit_once_that_i
         ["#31", b.as_str()]
     );
     heard.join().unwrap();
+}
+
+#[test]
+fn a_landed_pull_request_with_more_ci_checks_than_one_page_is_judged_from_all_of_them() {
+    let a = sha('a');
+    let mut crowded = pull(14);
+    crowded.checks = vec![check_run("lint", "COMPLETED", "SUCCESS")];
+    crowded.more_checks = Some("k1".to_owned());
+    let rest = [check_run("test", "COMPLETED", "FAILURE")];
+    let (url, heard) = http(vec![
+        ("200 OK", line(&[(&a, None)])),
+        (
+            "200 OK",
+            landed(HERE, &[(&a, Some(crowded.merged_into(HERE)))]),
+        ),
+        ("200 OK", rest_of_head(None, Some((&rest, None)))),
+    ])
+    .unwrap();
+    let merged = api(&url).merged(1).unwrap();
+    assert_eq!(merged[0].change.as_ref().unwrap().ci.len(), 2);
+    let heard = heard.join().unwrap();
+    assert_eq!(sent(&heard[2])["variables"]["sha"], sha('f'));
 }
