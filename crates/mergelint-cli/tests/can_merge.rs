@@ -847,15 +847,17 @@ fn land_takes_its_own_host_from_the_server_the_environment_names() {
 
 #[test]
 fn a_person_who_names_themselves_as_the_verifier_of_their_own_change_is_not_one() {
-    let named = format!("{} by=octo", verdict("PASS"));
-    let judged = judged(
-        "names-themselves",
-        Some(CONFIG),
-        &[checks(), ("octo", named)],
-    );
-    assert_eq!(
-        text(judged.stdout),
-        "error  pstack/author-not-verifier  the change's author recorded a verdict on its own head\ncannot merge\n"
-    );
-    assert_eq!(judged.status.code(), Some(1));
+    for (name, spelled) in [
+        ("names-themselves", "octo"),
+        ("names-themselves-in-capitals", "Octo"),
+    ] {
+        let named = format!("{} by={spelled}", verdict("PASS"));
+        let judged = judged(name, Some(CONFIG), &[checks(), ("hubot", named)]);
+        assert_eq!(
+            text(judged.stdout),
+            "error  pstack/author-not-verifier  the change's author recorded a verdict on its own head\ncannot merge\n",
+            "{spelled}"
+        );
+        assert_eq!(judged.status.code(), Some(1));
+    }
 }

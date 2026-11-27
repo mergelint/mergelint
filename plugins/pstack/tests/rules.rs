@@ -122,6 +122,33 @@ fn a_verdict_that_names_the_author_is_the_authors_whoever_wrote_the_comment() {
         )
         .is_empty()
     );
+    for spelled in ["Octo", "OCTO"] {
+        assert_eq!(
+            found(
+                &rule,
+                &opened_by("octo", vec![naming(spelled, "hubot", "b")])
+            ),
+            own,
+            "{spelled}"
+        );
+    }
+    let shared_account_in_other_letters = vec![
+        Record {
+            account: Actor::Person("Shared".to_owned()),
+            ..submitted(agent("worker"))
+        },
+        pass(Actor::Person("shared".to_owned()), "b"),
+    ];
+    assert_eq!(
+        found(&rule, &change("", shared_account_in_other_letters)),
+        [
+            "a verdict on the head comes from Shared, the account the author uses, and does not say who it is by"
+        ]
+    );
+    assert_eq!(
+        found(&rule, &change("", vec![pass(agent("Worker"), "b")])),
+        own
+    );
     let mut on_top = naming("verifier", "hubot", "b");
     on_top.scope.after = Some(sha("a"));
     assert_eq!(

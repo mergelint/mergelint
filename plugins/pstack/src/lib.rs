@@ -1,6 +1,6 @@
 use mergelint_engine::{Asked, Judgment, Plugin, PresetDefinition, RuleDefinition};
 use mergelint_model::{
-    Change, Found, Options, Record, RecordKind, Setting, SettingKind, Severity, Wanted,
+    Actor, Change, Found, Options, Record, RecordKind, Setting, SettingKind, Severity, Wanted,
 };
 
 const HEADINGS: [&str; 6] = [
@@ -60,13 +60,16 @@ fn author_not_verifier(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
         .rev()
         .find(|record| record.kind == RecordKind::Submitted)
         .map(|record| &record.account);
-    let authors_account = submitted_from.unwrap_or(&change.author).to_string();
+    let authors_account = submitted_from.unwrap_or(&change.author);
     let the_authors = |record: &Record| {
-        record.by == change.author
-            || (record.names_who() && record.by.to_string() == change.author.to_string())
+        let same_kind = matches!(
+            (&record.by, &change.author),
+            (Actor::Person(_), Actor::Person(_)) | (Actor::Agent(_), Actor::Agent(_))
+        );
+        same_name(&record.by, &change.author) && (same_kind || record.names_who())
     };
     let from_the_authors_account = |record: &Record| {
-        !the_authors(record) && !record.names_who() && record.account.to_string() == authors_account
+        !the_authors(record) && !record.names_who() && same_name(&record.account, authors_account)
     };
     let at_head: Vec<&Record> = change
         .records
@@ -113,6 +116,10 @@ fn author_not_verifier(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
         ));
     }
     found
+}
+
+fn same_name(one: &Actor, other: &Actor) -> bool {
+    one.to_string().eq_ignore_ascii_case(&other.to_string())
 }
 
 fn pr_body_format(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
