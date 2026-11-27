@@ -37,6 +37,25 @@ impl Local {
         }
     }
 
+    fn changed_out_of_sight(&self) -> Result<bool, LocalError> {
+        let marked: Vec<String> = self
+            .git(&["ls-files", "-v", "-z"], None)?
+            .split('\0')
+            .filter_map(|entry| entry.split_once(' '))
+            .filter(|(tag, _)| *tag == "S" || tag.chars().all(|letter| letter.is_lowercase()))
+            .map(|(_, path)| path.to_owned())
+            .filter(|path| self.folder.join(path).is_file())
+            .collect();
+        for path in marked {
+            let staged = self.git(&["ls-files", "--stage", "--", &path], None)?;
+            let on_disk = self.git(&["hash-object", "--", &path], None)?;
+            if staged.split_whitespace().nth(1) != Some(on_disk.as_str()) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     pub fn origin(&self) -> Option<String> {
         self.git(&["remote", "get-url", "origin"], None).ok()
     }
@@ -76,7 +95,7 @@ impl Checkout for Local {
             ],
             None,
         )?;
-        Ok(changed.is_empty())
+        Ok(changed.is_empty() && !self.changed_out_of_sight()?)
     }
 
     fn tree(&self) -> Result<String, LocalError> {

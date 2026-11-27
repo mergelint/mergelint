@@ -73,6 +73,7 @@ pub enum Landing {
         head: Sha,
         landed_as: Sha,
         receipt: Result<(), String>,
+        warned: Report,
     },
 }
 
@@ -504,11 +505,12 @@ pub fn land(
         by,
         &Scope::default(),
     );
+    let warnings = report.findings.len();
     let receipt = dock
         .records
         .write(
             reference,
-            &card::landed(line, &head, &landed_as, by).text(None),
+            &card::landed(line, &head, &landed_as, by, warnings).text(None),
         )
         .map(|_| ())
         .map_err(|error| error.to_string());
@@ -516,5 +518,6 @@ pub fn land(
         head,
         landed_as,
         receipt,
+        warned: report,
     })
 }

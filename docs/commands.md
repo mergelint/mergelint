@@ -340,8 +340,9 @@ Run at the root of a checkout of the change's head, where
 `mergelint.toml` is. This is the one to run once the work is pushed.
 
 1. Refuses, running nothing, when the checkout has changes that are not
-   committed, including files git does not track yet, or when its commit is
-   not the change's head. A record names a commit; the checks must have
+   committed, or when its commit is not the change's head. Files git does not
+   track yet count, whatever git is set to show, and so does a change to a
+   file git was told to overlook with `assume-unchanged` or `skip-worktree`. A record names a commit; the checks must have
    run on exactly that commit.
 2. Runs every `[checks.<name>]` command with `sh`, in order, without input.
    One failing does not stop the rest.
@@ -369,8 +370,13 @@ Run in a directory that holds `mergelint.toml`. Judges the change exactly as
 `can-merge` does and, only when it can merge, lands it.
 
 ```text
+warn   mergelint/records-hold-together  sha is missing in the record "mergelint-verdict verdict=PASS"
 landed 4f0c... as 91be...; recorded
 ```
+
+A warning does not stop a landing. The warnings the change was landed with are
+printed above the last line, as `can-merge` prints them, and counted in the
+comment it writes.
 
 - **A pull request** is merged through the forge at the head that was judged.
   When the head has moved since, the forge refuses and nothing is merged.
@@ -382,6 +388,15 @@ landed 4f0c... as 91be...; recorded
   and the change has to be rebased and verified again.
 - **A change that cannot merge** is not landed. The findings are printed as by
   `can-merge`, then `nothing was landed`, and the exit code is `1`.
+- **A change in another repository** is not landed: a pull request or commit
+  named by a URL has to be in the repository `land` is run in. The rules that
+  judge it are the ones in this directory's `mergelint.toml`, and they are that
+  repository's to state.
+- **A commit that is the head of a pull request**, named by its hash, is
+  judged as that pull request and landed as a commit: the default branch
+  moves forward to it, `[land] method` is not used, and the record goes on the
+  commit. The forge then shows the pull request as merged. Name the pull
+  request to have it merged as one.
 
 After landing it writes one comment on the change with the record
 `mergelint-landed sha=<head> as=<commit>`, with `by=<name>` when given: the
@@ -389,8 +404,11 @@ commit the change was judged at, and the commit it is in its base branch as.
 When that comment cannot be written the change is landed all the same; the
 last line then lacks `; recorded` and standard error says why.
 
-Anything else is exit code `3` with nothing landed: the rules could not be
-resolved, the change could not be read, or the forge refused. `land` needs an
+Anything else is exit code `3`: the rules could not be resolved, the change
+could not be read, or the forge refused, and nothing is landed. One case is
+different: a forge that takes the request and does not say which commit the
+change landed as. The change may then be in, nothing is recorded on it, and
+the message says so. `land` needs an
 account that may merge, or push to the default branch, as the repository's own
 protections allow; mergelint asks for no more than the forge gives.
 

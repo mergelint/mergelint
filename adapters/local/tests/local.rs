@@ -156,3 +156,25 @@ fn a_turn_is_held_alone_until_it_is_dropped_and_leaves_the_checkout_clean() {
     assert!(probe.try_lock().is_ok());
     drop(local.turn("not a tree", "test"));
 }
+
+#[test]
+fn a_change_git_was_told_to_overlook_still_makes_the_checkout_unclean() {
+    for mark in ["--assume-unchanged", "--skip-worktree"] {
+        let folder = repository(&format!("overlooked{mark}"));
+        let local = Local::new(&folder);
+        fs::write(folder.join("with space.txt"), "one\n").unwrap();
+        git(&folder, &["add", "."]);
+        git(&folder, &["commit", "--quiet", "--message", "second"]);
+        git(
+            &folder,
+            &["update-index", mark, "tracked.txt", "with space.txt"],
+        );
+        assert!(local.clean().unwrap(), "{mark}: marked and unchanged");
+        fs::write(folder.join("with space.txt"), "two\n").unwrap();
+        assert_eq!(git(&folder, &["status", "--porcelain"]), "", "{mark}");
+        assert!(!local.clean().unwrap(), "{mark}: marked and changed");
+        fs::write(folder.join("with space.txt"), "one\n").unwrap();
+        fs::remove_file(folder.join("tracked.txt")).unwrap();
+        assert!(local.clean().unwrap(), "{mark}: marked and not checked out");
+    }
+}

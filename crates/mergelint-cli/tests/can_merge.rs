@@ -556,3 +556,52 @@ fn land_merges_a_pull_request_that_can_merge_and_nothing_else() {
             ))
     );
 }
+
+#[test]
+fn land_shows_the_warnings_it_landed_with_and_refuses_a_change_from_elsewhere() {
+    let head = "b".repeat(40);
+    let merged = "e".repeat(40);
+    let config = "extends = [\"mergelint/recommended\"]\n";
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("land-warned");
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("merge.json"),
+        format!("{{\"sha\":\"{merged}\",\"merged\":true}}"),
+    )
+    .unwrap();
+    let records = [
+        checks(),
+        ("hubot", verdict("PASS")),
+        ("octo", "mergelint-verdict verdict=PASS".to_owned()),
+    ];
+    let landed = asked("land-warned", Some(config), &records, &["land", "7"]);
+    assert_eq!(
+        text(landed.stdout),
+        format!(
+            "warn   mergelint/records-hold-together  sha is missing in the record \"mergelint-verdict verdict=PASS\"\nlanded {head} as {merged}; recorded\n"
+        )
+    );
+    assert_eq!(landed.status.code(), Some(0));
+    assert!(fs::read_to_string(folder.join("posted")).unwrap().contains(
+        "found nothing that stops it. They gave 1 warning; `mergelint can-merge` shows it."
+    ));
+    let elsewhere = asked(
+        "land-elsewhere",
+        Some(config),
+        &records,
+        &["land", "https://github.com/elsewhere/widgets/pull/7"],
+    );
+    assert_eq!(elsewhere.status.code(), Some(3));
+    assert_eq!(
+        text(elsewhere.stderr),
+        "mergelint: https://github.com/elsewhere/widgets/pull/7 is in elsewhere/widgets, and this is acme/widgets; a change is landed only from its own repository, by the mergelint.toml that is there\n"
+    );
+    let asked_of_the_forge = fs::read_to_string(
+        PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+            .join("land-elsewhere")
+            .join("asked"),
+    )
+    .unwrap();
+    assert!(!asked_of_the_forge.contains("PUT"), "{asked_of_the_forge}");
+}

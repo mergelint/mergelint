@@ -26,7 +26,7 @@ pub fn judge(reference: &str) -> Result<Report, String> {
     })
 }
 
-pub fn render(report: &Report) -> String {
+pub fn render_findings(report: &Report) -> String {
     let mut text = String::new();
     for finding in &report.findings {
         let level = match finding.severity {
@@ -35,6 +35,11 @@ pub fn render(report: &Report) -> String {
         };
         text.push_str(&format!("{level}  {}  {}\n", finding.rule, finding.message));
     }
+    text
+}
+
+pub fn render(report: &Report) -> String {
+    let mut text = render_findings(report);
     text.push_str(if report.blocked() {
         "cannot merge\n"
     } else {

@@ -172,7 +172,8 @@ impl Lander for CommandForge {
             .and_then(|sha| Sha::parse(sha).ok())
             .ok_or_else(|| {
                 SourceError(
-                    "the forge command did not say which commit the change landed as".to_owned(),
+                    "the forge command did not say which commit the change landed as; it may be landed all the same, and nothing was recorded on it"
+                        .to_owned(),
                 )
             })
     }

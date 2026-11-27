@@ -1,5 +1,5 @@
 use mergelint_config::parse;
-use mergelint_engine::{Judgment, Plugin, Registry, RuleDefinition, Ruleset};
+use mergelint_engine::{Judgment, Plugin, Registry, Report, RuleDefinition, Ruleset};
 use mergelint_model::{
     Actor, Change, Found, Level, Options, Record, RecordKind, RuleId, Scope, Severity, Sha, Span,
     Verdict, Wanted,
@@ -1342,7 +1342,8 @@ fn a_change_that_can_merge_is_landed_at_the_head_that_was_judged_and_says_so() {
         Landing::Landed {
             head: sha("b"),
             landed_as: sha("e"),
-            receipt: Ok(())
+            receipt: Ok(()),
+            warned: Report::default()
         }
     );
     assert_eq!(
@@ -1380,7 +1381,8 @@ fn a_landing_the_forge_refuses_is_an_error_and_one_it_took_stands_without_its_re
         Landing::Landed {
             head: sha("b"),
             landed_as: sha("e"),
-            receipt: Err("comments are locked".to_owned())
+            receipt: Err("comments are locked".to_owned()),
+            warned: Report::default()
         }
     );
     assert_eq!(

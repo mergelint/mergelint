@@ -665,7 +665,17 @@ const DEFAULT_BRANCH: &str = "query($owner: String!, $name: String!) { repositor
 
 impl Lander for Github {
     fn land(&self, reference: &str, head: &Sha, method: Option<&str>) -> Result<Sha, SourceError> {
-        let landed = match self.place(reference)? {
+        let place = self.place(reference)?;
+        let here = self.here()?;
+        let (Place::Pull(at, _) | Place::Commit(at, _)) = &place;
+        let same = |left: &str, right: &str| left.eq_ignore_ascii_case(right);
+        if !same(&at.owner, &here.owner) || !same(&at.name, &here.name) {
+            return Err(SourceError(format!(
+                "{reference} is in {}/{}, and this is {}/{}; a change is landed only from its own repository, by the mergelint.toml that is there",
+                at.owner, at.name, here.owner, here.name
+            )));
+        }
+        let landed = match place {
             Place::Pull(at, number) => {
                 let mut asked = json!({ "sha": head.as_str() });
                 if let Some(method) = method {
@@ -718,7 +728,7 @@ impl Lander for Github {
             .and_then(|sha| Sha::parse(sha).ok())
             .ok_or_else(|| {
                 SourceError(
-                    "GitHub took the request and did not say which commit the change landed as"
+                    "GitHub took the request and did not say which commit the change landed as; it may be landed all the same, and nothing was recorded on it"
                         .to_owned(),
                 )
             })

@@ -180,7 +180,9 @@ the change as `can-merge` does, lands it only when it can merge, at exactly
 the commit it judged, and records that it landed. For a commit without a pull
 request it moves the default branch forward to that commit, never by force.
 
-When its last line begins `landed`, the change is in. When it ends `nothing
+When its last line begins `landed`, the change is in. Lines above it that
+begin `warn` are what it was landed with; say so when you report the landing.
+It lands only a change of the repository you are in. When it ends `nothing
 was landed`, the lines above say why: do not merge it another way; report the
 findings. Exit code `3` means it could not land for another reason, such as
 the head or the default branch having moved; read the message.

@@ -1165,7 +1165,7 @@ fn a_pull_request_the_forge_does_not_merge_is_not_reported_as_landed() {
     );
     assert_eq!(
         api.land("7", &at_head(), None).unwrap_err().0,
-        "GitHub took the request and did not say which commit the change landed as"
+        "GitHub took the request and did not say which commit the change landed as; it may be landed all the same, and nothing was recorded on it"
     );
     heard.join().unwrap();
 }
@@ -1209,4 +1209,60 @@ fn a_commit_lands_by_moving_the_default_branch_forward_to_it_and_never_by_force(
     );
     assert_eq!(sent(&heard[1]), json!({ "sha": head(), "force": false }));
     assert_eq!(heard.len(), 4);
+}
+
+#[test]
+fn a_change_in_another_repository_is_not_landed_from_this_one() {
+    let api = api("http://127.0.0.1:9");
+    for (reference, there) in [
+        (
+            "https://github.com/elsewhere/widgets/pull/7",
+            "elsewhere/widgets",
+        ),
+        ("https://github.com/acme/gadgets/pull/7", "acme/gadgets"),
+    ] {
+        assert_eq!(
+            api.land(reference, &at_head(), None).unwrap_err().0,
+            format!(
+                "{reference} is in {there}, and this is acme/widgets; a change is landed only from its own repository, by the mergelint.toml that is there"
+            )
+        );
+    }
+    let commit = format!("https://github.com/elsewhere/widgets/commit/{}", head());
+    assert!(
+        api.land(&commit, &at_head(), None)
+            .unwrap_err()
+            .0
+            .contains("is in elsewhere/widgets, and this is acme/widgets")
+    );
+    let nowhere = Github::with_token(
+        Endpoints::from(Some("http://127.0.0.1:9"), None),
+        "secret-token",
+        None,
+        "mergelint",
+        &[],
+    )
+    .unwrap();
+    assert!(
+        nowhere
+            .land("https://github.com/acme/widgets/pull/7", &at_head(), None)
+            .unwrap_err()
+            .0
+            .starts_with("mergelint cannot tell which repository this is")
+    );
+}
+
+#[test]
+fn a_change_named_by_its_own_repositorys_address_is_landed_whatever_the_letter_case() {
+    let merged = "e".repeat(40);
+    let done = json!({ "sha": merged, "merged": true });
+    let (url, heard) = http(vec![("200 OK", done.to_string())]).unwrap();
+    assert_eq!(
+        api(&url)
+            .land("https://github.com/Acme/Widgets/pull/7", &at_head(), None)
+            .unwrap()
+            .as_str(),
+        merged
+    );
+    heard.join().unwrap();
 }

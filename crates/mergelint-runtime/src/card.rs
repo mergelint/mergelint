@@ -214,7 +214,18 @@ pub fn started(line: String, head: &Sha, by: &str, from: Option<&str>, wanted: &
     }
 }
 
-pub fn landed(line: String, head: &Sha, landed_as: &Sha, by: Option<&str>) -> Card {
+pub fn landed(
+    line: String,
+    head: &Sha,
+    landed_as: &Sha,
+    by: Option<&str>,
+    warnings: usize,
+) -> Card {
+    let warned = match warnings {
+        0 => String::new(),
+        1 => " They gave 1 warning; `mergelint can-merge` shows it.".to_owned(),
+        more => format!(" They gave {more} warnings; `mergelint can-merge` shows them."),
+    };
     let who = by.map_or_else(
         || "The account that wrote this comment".to_owned(),
         |name| format!("`{name}`"),
@@ -233,7 +244,7 @@ pub fn landed(line: String, head: &Sha, landed_as: &Sha, by: Option<&str>) -> Ca
     };
     Card {
         main: format!(
-            "{}### 🚀 Landed\n\n{how} The rules in `mergelint.toml` found nothing that stops it.\n\n",
+            "{}### 🚀 Landed\n\n{how} The rules in `mergelint.toml` found nothing that stops it.{warned}\n\n",
             hidden(&[line])
         ),
         footer: "<sub>Written by `mergelint land`, which lands only what `mergelint can-merge` lets through, and exactly the commit it judged.</sub>\n".to_owned(),

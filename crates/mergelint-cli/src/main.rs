@@ -124,6 +124,7 @@ fn main() -> ExitCode {
                     head,
                     landed_as,
                     receipt,
+                    warned,
                 }) => {
                     let recorded = match receipt {
                         Ok(()) => "; recorded",
@@ -139,7 +140,7 @@ fn main() -> ExitCode {
                     } else {
                         format!("landed {head} as {landed_as}{recorded}\n")
                     };
-                    say(&landed)
+                    say(&(can_merge::render_findings(&warned) + &landed))
                 }
                 Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
             }
