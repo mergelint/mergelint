@@ -1,30 +1,52 @@
 pub fn matches(pattern: &str, path: &str) -> bool {
     let pattern: Vec<&str> = pattern.split('/').collect();
     let path: Vec<&str> = path.split('/').collect();
-    folders(&pattern, &path)
+    runs_through(
+        &pattern,
+        &path,
+        |part| *part == "**",
+        |part, name| name_matches(part, name),
+    )
 }
 
-fn folders(pattern: &[&str], path: &[&str]) -> bool {
-    match pattern.split_first() {
-        None => path.is_empty(),
-        Some((&"**", rest)) => (0..=path.len()).any(|skipped| folders(rest, &path[skipped..])),
-        Some((first, rest)) => path.split_first().is_some_and(|(name, remaining)| {
-            name_matches(first.as_bytes(), name.as_bytes()) && folders(rest, remaining)
-        }),
-    }
+fn name_matches(pattern: &str, name: &str) -> bool {
+    let pattern: Vec<char> = pattern.chars().collect();
+    let name: Vec<char> = name.chars().collect();
+    runs_through(
+        &pattern,
+        &name,
+        |sign| *sign == '*',
+        |sign, letter| *sign == '?' || sign == letter,
+    )
 }
 
-fn name_matches(pattern: &[u8], name: &[u8]) -> bool {
-    match pattern.split_first() {
-        None => name.is_empty(),
-        Some((b'*', rest)) => (0..=name.len()).any(|skipped| name_matches(rest, &name[skipped..])),
-        Some((b'?', rest)) => name
-            .split_first()
-            .is_some_and(|(_, remaining)| name_matches(rest, remaining)),
-        Some((byte, rest)) => name
-            .split_first()
-            .is_some_and(|(first, remaining)| first == byte && name_matches(rest, remaining)),
+fn runs_through<P, T>(
+    pattern: &[P],
+    text: &[T],
+    takes_any_run: impl Fn(&P) -> bool,
+    takes: impl Fn(&P, &T) -> bool,
+) -> bool {
+    let (mut at, mut read) = (0, 0);
+    let mut last_run: Option<(usize, usize)> = None;
+    while read < text.len() {
+        match (pattern.get(at), last_run) {
+            (Some(part), _) if takes_any_run(part) => {
+                last_run = Some((at, read));
+                at += 1;
+            }
+            (Some(part), _) if takes(part, &text[read]) => {
+                at += 1;
+                read += 1;
+            }
+            (_, Some((run, taken))) => {
+                last_run = Some((run, taken + 1));
+                at = run + 1;
+                read = taken + 1;
+            }
+            (_, None) => return false,
+        }
     }
+    pattern[at..].iter().all(takes_any_run)
 }
 
 #[cfg(test)]
@@ -52,6 +74,19 @@ mod tests {
             ("a*b*c", "aXbYc", true),
             ("a*b*c", "aXbY", false),
             ("**", "anything/at/all", true),
+            ("**/a/**/b", "x/a/y/a/z/b", true),
+            ("**/a/**/b", "x/a/y/a/z/c", false),
+            ("a/**", "a", true),
+            ("a/**/b", "a/b", true),
+            ("docs/?.md", "docs/日.md", true),
+            ("docs/??.md", "docs/日.md", false),
+            ("docs/*本.md", "docs/日本.md", true),
+            ("*a*a*a*a*a*a*a*a*a*a*a*a*b", &"a".repeat(64), false),
+            (
+                "**/x/**/x/**/x/**/x/**/x/**/x/**/x/**/x/**/y",
+                &"x/".repeat(48),
+                false,
+            ),
         ];
         for (pattern, path, expected) in cases {
             assert_eq!(matches(pattern, path), expected, "{pattern} on {path}");

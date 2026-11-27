@@ -199,8 +199,8 @@ about   = "title"
   overrides it, as for any rule.
 - `when.paths` limits the rule to changes that touch a matching path. A pattern
   is matched against the whole path from the root of the repository: `*` and
-  `?` stay within one folder, `**` spans folders. Without `when`, the rule
-  applies to every change.
+  `?` stay within one folder, `?` is one character whatever script it is in,
+  `**` spans folders. Without `when`, the rule applies to every change.
 - Exactly one of:
   - `require = { heading = "..." }`: the description has a heading of that
     name, at any level.
