@@ -5,9 +5,10 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const NOTHING_MORE_IS_COMING: Duration = Duration::from_secs(20);
+const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(5);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Heard {
@@ -45,13 +46,29 @@ fn answer(mut stream: TcpStream, status: &str, reply: &str) -> io::Result<Heard>
     })
 }
 
+fn called(listener: &TcpListener) -> Option<TcpStream> {
+    let given_up = Instant::now() + NOTHING_MORE_IS_COMING;
+    loop {
+        match listener.accept() {
+            Ok((stream, _)) => return stream.set_nonblocking(false).ok().map(|()| stream),
+            Err(error)
+                if error.kind() == io::ErrorKind::WouldBlock && Instant::now() < given_up =>
+            {
+                thread::sleep(LOOKS_AGAIN_AFTER);
+            }
+            Err(_) => return None,
+        }
+    }
+}
+
 pub fn http(replies: Vec<(&'static str, String)>) -> io::Result<(String, JoinHandle<Vec<Heard>>)> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
+    listener.set_nonblocking(true)?;
     let url = format!("http://{}", listener.local_addr()?);
     let heard = thread::spawn(move || {
         let mut heard = Vec::new();
         for (status, reply) in replies {
-            let Ok((stream, _)) = listener.accept() else {
+            let Some(stream) = called(&listener) else {
                 break;
             };
             match answer(stream, status, &reply) {
