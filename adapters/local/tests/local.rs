@@ -25,6 +25,15 @@ fn git(folder: &Path, arguments: &[&str]) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
+fn left_in_scratch(folder: &Path) -> Vec<String> {
+    fs::read_dir(folder.join(".git/mergelint/scratch"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect()
+}
+
 fn repository(name: &str) -> PathBuf {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _ = fs::remove_dir_all(&folder);
@@ -201,13 +210,7 @@ fn a_change_git_was_told_to_overlook_still_makes_the_checkout_unclean() {
             mark == "--skip-worktree",
             "{mark}: a file that is not there is a change unless it was said not to be checked out"
         );
-        assert!(
-            !folder.join(".git/mergelint").exists()
-                || fs::read_dir(folder.join(".git/mergelint"))
-                    .unwrap()
-                    .flatten()
-                    .all(|entry| !entry.file_name().to_string_lossy().starts_with("index-"))
-        );
+        assert_eq!(left_in_scratch(&folder), Vec::<String>::new(), "{mark}");
     }
 }
 
@@ -337,4 +340,25 @@ fn the_tree_names_an_overlooked_file_as_it_is_too() {
             "{mark}: the mark is still there"
         );
     }
+}
+
+#[test]
+fn what_a_run_stopped_midway_left_behind_is_removed_by_the_next_and_a_running_one_is_left_alone() {
+    let folder = repository("scratch-left");
+    let local = Local::new(&folder);
+    let scratch = folder.join(".git/mergelint/scratch");
+    let stopped = scratch.join("4242-0");
+    fs::create_dir_all(&stopped).unwrap();
+    fs::write(stopped.join("held"), "").unwrap();
+    fs::write(stopped.join("index"), "half written").unwrap();
+    fs::write(stopped.join("index.lock"), "").unwrap();
+    let running = scratch.join("4343-0");
+    fs::create_dir_all(&running).unwrap();
+    let held = fs::File::create(running.join("held")).unwrap();
+    held.lock().unwrap();
+    local.tree().unwrap();
+    assert_eq!(left_in_scratch(&folder), ["4343-0"]);
+    drop(held);
+    local.tree().unwrap();
+    assert_eq!(left_in_scratch(&folder), Vec::<String>::new());
 }

@@ -413,6 +413,10 @@ its worktrees, never committed. It knows the files and the command and nothing
 else: after changing a tool, a dependency outside the repository or the
 environment, use `--fresh`.
 
+While it runs, a command keeps copies of git's index under
+`.git/mergelint/scratch/` and removes them when it is done. What a run that was
+stopped midway left there is removed by the next run.
+
 Remembering needs git 2.34 or newer. With an older git nothing is remembered
 and every check runs every time.
 

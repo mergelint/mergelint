@@ -5,6 +5,7 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Local {
@@ -76,31 +77,58 @@ impl Local {
         Ok(Overlooked { top, there })
     }
 
-    fn scratch(&self, name: &str) -> Result<PathBuf, LocalError> {
+    fn scratch(&self) -> Result<Scratch, LocalError> {
         let kept = self.kept()?;
-        fs::create_dir_all(&kept).map_err(|error| {
-            LocalError(format!("{} could not be written: {error}", kept.display()))
-        })?;
-        Ok(kept.join(format!("{name}-{}", std::process::id())))
+        let all = kept.join("scratch");
+        let failed = |at: &Path, error: std::io::Error| {
+            LocalError(format!("{} could not be written: {error}", at.display()))
+        };
+        fs::create_dir_all(&all).map_err(|error| failed(&all, error))?;
+        for left in fs::read_dir(&all).into_iter().flatten().flatten() {
+            let abandoned =
+                File::open(left.path().join(HELD)).is_ok_and(|held| held.try_lock().is_ok());
+            if abandoned {
+                let _ = fs::remove_dir_all(left.path());
+            }
+        }
+        let name = format!(
+            "{}-{}",
+            std::process::id(),
+            MADE.fetch_add(1, Ordering::Relaxed)
+        );
+        let making = kept.join(format!("making-{name}"));
+        fs::create_dir(&making).map_err(|error| failed(&making, error))?;
+        let held = File::create(making.join(HELD))
+            .and_then(|held| held.lock().map(|()| held))
+            .map_err(|error| failed(&making, error));
+        let folder = all.join(name);
+        let made = held.and_then(|held| {
+            fs::rename(&making, &folder)
+                .map(|()| Scratch {
+                    folder: folder.clone(),
+                    held: Some(held),
+                })
+                .map_err(|error| failed(&folder, error))
+        });
+        if made.is_err() {
+            let _ = fs::remove_dir_all(&making);
+        }
+        made
     }
 
     fn index_that_overlooks_nothing(
         &self,
-        name: &str,
         overlooked: &Overlooked,
-    ) -> Result<PathBuf, LocalError> {
-        let index = self.scratch(name)?;
+    ) -> Result<(Scratch, PathBuf), LocalError> {
+        let scratch = self.scratch()?;
+        let index = scratch.folder.join("index");
         self.index_copied_to(&index).map_err(|error| {
             LocalError(format!("{} could not be written: {error}", index.display()))
         })?;
-        if overlooked.there.is_empty() {
-            return Ok(index);
+        if !overlooked.there.is_empty() {
+            self.forgotten_in(&index, overlooked)?;
         }
-        let forgotten = self.forgotten_in(&index, overlooked);
-        if forgotten.is_err() {
-            let _ = fs::remove_file(&index);
-        }
-        forgotten.map(|()| index)
+        Ok((scratch, index))
     }
 
     fn forgotten_in(&self, index: &Path, overlooked: &Overlooked) -> Result<(), LocalError> {
@@ -145,14 +173,12 @@ impl Local {
         if overlooked.there.is_empty() {
             return Ok(false);
         }
-        let index = self.index_that_overlooks_nothing("index-unmarked", &overlooked)?;
+        let (_scratch, index) = self.index_that_overlooks_nothing(&overlooked)?;
         let mut asked = vec!["-C", &overlooked.top, "--no-optional-locks"];
         asked.extend(NOTHING_ASSUMED);
         asked.extend(["status", "--porcelain", "-z"]);
         asked.extend(["--untracked-files=no", "--ignore-submodules=none"]);
-        let seen = self.git_said(&asked, Some(&index));
-        let _ = fs::remove_file(&index);
-        Ok(!seen?.is_empty())
+        Ok(!self.git_said(&asked, Some(&index))?.is_empty())
     }
 
     pub fn origin(&self) -> Option<String> {
@@ -205,15 +231,12 @@ impl Checkout for Local {
 
     fn tree(&self) -> Result<String, LocalError> {
         let overlooked = self.overlooked()?;
-        let index = self.index_that_overlooks_nothing("index", &overlooked)?;
+        let (_scratch, index) = self.index_that_overlooks_nothing(&overlooked)?;
         let mut asked = vec!["-C", &overlooked.top];
         asked.extend(NOTHING_ASSUMED);
         asked.extend(["add", "--all", "--sparse"]);
-        let tree = self
-            .git(&asked, Some(&index))
-            .and_then(|_| self.git(&["write-tree"], Some(&index)));
-        let _ = fs::remove_file(&index);
-        tree
+        self.git(&asked, Some(&index))?;
+        self.git(&["write-tree"], Some(&index))
     }
 }
 
@@ -239,6 +262,23 @@ const NOTHING_ASSUMED: [&str; 2] = ["-c", "core.ignoreStat=false"];
 struct Overlooked {
     top: String,
     there: HashSet<Vec<u8>>,
+}
+
+const HELD: &str = "held";
+
+static MADE: AtomicUsize = AtomicUsize::new(0);
+
+#[derive(Debug)]
+struct Scratch {
+    folder: PathBuf,
+    held: Option<File>,
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        drop(self.held.take());
+        let _ = fs::remove_dir_all(&self.folder);
+    }
 }
 
 #[derive(Debug)]
