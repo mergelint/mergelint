@@ -240,6 +240,16 @@ fn a_heading_inside_a_block_of_code_is_not_a_heading_of_the_description() {
     assert!(found(&rule, &change(quoted, Vec::new())).is_empty());
     let left_open = "## Why\nSee:\n\n```\n## Summary\n";
     assert!(found(&rule, &change(left_open, Vec::new())).is_empty());
+    let inline_code_first = "## Verification\n```cargo test``` passes.\n## Why\n";
+    assert_eq!(
+        found(&rule, &change(inline_code_first, Vec::new())),
+        [
+            "the heading Why is out of order; the order is Why, What changed, Scope, Tradeoffs, Blast Radius, Verification"
+        ]
+    );
+    let template =
+        "## Why\nIt flickered.\n<!--\n## Summary\n```\n-->\n## Verification\nWatched it.\n";
+    assert!(found(&rule, &change(template, Vec::new())).is_empty());
     let after_it_closes = "## Why\n\n```\ncode\n```\n## Summary\n";
     assert_eq!(
         found(&rule, &change(after_it_closes, Vec::new())),

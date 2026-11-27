@@ -282,17 +282,37 @@ fn judged(rule: &DeclaredRule, change: &Change, answers: &Answers) -> Vec<String
 }
 
 #[test]
-fn a_heading_quoted_in_a_block_of_code_does_not_meet_a_rule_that_asks_for_it() {
-    let rule = declared(&[], Demand::Heading("Migration plan".to_owned()));
-    let mut quoted = change();
-    quoted.body = "Like this:\n\n```\n## Migration plan\n```\n".to_owned();
-    assert_eq!(
-        judged(&rule, &quoted, &Answers::new()),
-        ["the description has no heading \"Migration plan\""]
-    );
-    let mut after = change();
-    after.body = "```\ncode\n```\n\n## Migration plan\nBackfill first.".to_owned();
-    assert!(judged(&rule, &after, &Answers::new()).is_empty());
+fn a_heading_counts_where_markdown_shows_one_and_not_in_code_or_a_comment() {
+    let rule = declared(&[], Demand::Heading("Plan".to_owned()));
+    let cases = [
+        ("```\n## Plan\n```\n", false),
+        ("```markdown\n## Plan\n```\n", false),
+        ("~~~~\n## Plan\n~~~\n```\n~~~~\n", false),
+        ("   ```\n## Plan\n```\n", false),
+        ("```\n## Plan\n", false),
+        ("```\n## Plan\n```   \r\n", false),
+        ("```\n## Plan\n        ```\n", false),
+        ("```\n## Plan\n``` not a fence\n", false),
+        ("<!--\n## Plan\n-->\n", false),
+        ("<!-- ## Plan -->\n", false),
+        ("```\ncode\n```\n\n## Plan\n", true),
+        ("```cargo test``` passes.\n\n## Plan\n", true),
+        ("Run `cargo test` first.\n## Plan\n", true),
+        ("\t```\n## Plan\n", true),
+        ("    ```\n## Plan\n", true),
+        ("<!--\n```\n-->\n## Plan\n", true),
+        ("<!-- a comment -->\n## Plan\n", true),
+        ("~~~ tildes hold ``` anything\n~~~\n## Plan\n", true),
+    ];
+    for (body, shown) in cases {
+        let mut described = change();
+        described.body = body.to_owned();
+        assert_eq!(
+            judged(&rule, &described, &Answers::new()).is_empty(),
+            shown,
+            "{body:?}"
+        );
+    }
 }
 
 #[test]
