@@ -42,7 +42,7 @@ fn github(config: &Config) -> Result<Github, String> {
                         })?
                 }
             };
-            Some((host, repository))
+            repository_of(&format!("https://{host}/{repository}")).or(Some((host, repository)))
         }
         None => Local::new(Path::new("."))
             .origin()

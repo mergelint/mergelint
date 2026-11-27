@@ -821,6 +821,14 @@ fn land_takes_its_own_host_from_the_server_the_environment_names() {
     );
     let asked = fs::read_to_string(folder.join("asked")).unwrap();
     assert!(asked.contains("--hostname\nGHE.example.com\n"), "{asked}");
+    for tidied in ["acme/widgets/", "acme/widgets.git"] {
+        let named = at(
+            &folder,
+            &[("GITHUB_REPOSITORY", tidied), server[0]],
+            &["can-merge", "7"],
+        );
+        assert_eq!(text(named.stdout), "can merge\n", "{tidied}");
+    }
     for nowhere in ["ghe.example.com", "https://ghe.example.com/github"] {
         let refused = at(
             &folder,
