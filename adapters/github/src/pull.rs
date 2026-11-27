@@ -41,6 +41,7 @@ pub fn read(
                 || writers.iter().any(|allowed| allowed == writer),
             text: body.to_owned(),
             id: comment["id"].as_str().map(str::to_owned),
+            on: comment["on"].as_str().and_then(|on| Sha::parse(on).ok()),
         });
     }
     let mut paths = Vec::new();

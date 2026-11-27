@@ -315,10 +315,10 @@ impl Github {
             },
         };
         let mut head = self.head(at, sha.as_str(), object)?;
-        if self.builds_on_verdicts && since.before.len() as u64 + 1 == since.commits {
+        if self.builds_on_verdicts {
             let mut comments = self.said_before(at, sha, &since.before)?;
             comments.append(&mut head.comments);
-            head.comments = comments;
+            head.comments = as_written(comments);
         }
         Ok(commit_sheet(object, head, since))
     }
@@ -345,15 +345,10 @@ impl Github {
                         "GitHub's answer about {sha}, a commit {head} grew from, is not in a shape mergelint knows; the change cannot be judged from part of its records"
                     )));
                 }
-                let about_it = format!("sha={sha}");
                 for mut comment in self.head(at, sha.as_str(), commit)?.comments {
-                    if comment["body"]
-                        .as_str()
-                        .is_some_and(|body| body.contains(&about_it))
-                    {
-                        comment["id"] = Value::Null;
-                        said.push(comment);
-                    }
+                    comment["id"] = Value::Null;
+                    comment["on"] = json!(sha.as_str());
+                    said.push(comment);
                 }
             }
         }
@@ -553,14 +548,16 @@ fn between(compared: &Value, base: &str, sha: &Sha) -> Result<Since, SourceError
             "the {ahead} commits up to {sha} change {COMPARED_AT_MOST} files or more, which is as many as GitHub lists between two commits; open a pull request to have all of them judged"
         )));
     }
-    let before = compared["commits"]
+    let mut before: Vec<Sha> = compared["commits"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|commit| commit["sha"].as_str())
         .filter_map(|listed| Sha::parse(listed).ok())
-        .filter(|listed| listed != sha)
         .collect();
+    if before.len() as u64 != ahead || before.pop().as_ref() != Some(sha) {
+        before.clear();
+    }
     Ok(Since {
         files,
         base: compared["merge_base_commit"]["sha"].clone(),
@@ -723,14 +720,18 @@ fn shaped(node: &Value, head: Head) -> Value {
     })
 }
 
-fn in_order(mut pull: Value) -> Value {
-    let mut all = pull["comments"].as_array().cloned().unwrap_or_default();
-    all.extend(pull["onCommit"].as_array().cloned().unwrap_or_default());
-    all.sort_by(|left, right| {
+fn as_written(mut comments: Vec<Value>) -> Vec<Value> {
+    comments.sort_by(|left, right| {
         let at = |comment: &Value| comment["createdAt"].as_str().unwrap_or_default().to_owned();
         at(left).cmp(&at(right))
     });
-    pull["comments"] = Value::Array(all);
+    comments
+}
+
+fn in_order(mut pull: Value) -> Value {
+    let mut all = pull["comments"].as_array().cloned().unwrap_or_default();
+    all.extend(pull["onCommit"].as_array().cloned().unwrap_or_default());
+    pull["comments"] = Value::Array(as_written(all));
     pull
 }
 

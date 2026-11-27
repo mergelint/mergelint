@@ -208,6 +208,7 @@ pub struct Comment {
     pub may_record: bool,
     pub text: String,
     pub id: Option<String>,
+    pub on: Option<Sha>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -618,6 +619,8 @@ impl Change {
                         "{} may not write records here, so this one does not count: \"{line}\"",
                         comment.writer
                     )),
+                    Some(Ok(record)) if comment.on.as_ref().is_some_and(|on| *on != record.sha) => {
+                    }
                     Some(Ok(record)) => records.push(Record {
                         comment: comment.id.clone(),
                         ..record
@@ -1040,6 +1043,7 @@ mod tests {
                 may_record: *writer != "passerby",
                 text: text.clone(),
                 id: Some(format!("c{index}")),
+                on: None,
             })
             .collect();
         let pull = Pull {
@@ -1053,6 +1057,45 @@ mod tests {
             comments,
         };
         Change::assemble(pull, "mergelint")
+    }
+
+    #[test]
+    fn a_record_in_a_comment_written_on_a_commit_counts_only_when_it_is_about_that_commit() {
+        let (head, earlier) = ("b".repeat(40), "a".repeat(40));
+        let on_earlier = |text: String| Comment {
+            writer: person("hubot"),
+            may_record: true,
+            text,
+            id: None,
+            on: Sha::parse(&earlier).ok(),
+        };
+        let pull = Pull {
+            head: Sha::parse(&head).unwrap(),
+            opened_by: person("octo"),
+            title: "title".to_owned(),
+            body: "body".to_owned(),
+            paths: Vec::new(),
+            ci: Vec::new(),
+            span: None,
+            comments: vec![
+                on_earlier(format!("mergelint-verdict sha={earlier} verdict=FAIL")),
+                on_earlier(format!(
+                    "mergelint-verdict sha={head} verdict=PASS\n\nAs said at sha={earlier}."
+                )),
+                on_earlier("mergelint-verdict sha=short verdict=PASS".to_owned()),
+            ],
+        };
+        let change = Change::assemble(pull, "mergelint");
+        let kept: Vec<(&RecordKind, &str)> = change
+            .records
+            .iter()
+            .map(|record| (&record.kind, record.sha.as_str()))
+            .collect();
+        assert_eq!(
+            kept,
+            [(&RecordKind::Verdict(Verdict::Fail), earlier.as_str())]
+        );
+        assert_eq!(change.rejected.len(), 1, "{:?}", change.rejected);
     }
 
     #[test]

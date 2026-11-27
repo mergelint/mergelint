@@ -139,8 +139,10 @@ user has said this repository works that way.
 
    When the line says "read the verdict at `<commit>` and verify what changed
    since it", or "read the FAIL at `<commit>`", an earlier verification of
-   this change is on record and yours builds on it. Read that verdict and its notes first, on the pull request
-   or on that commit. Verify what changed since that commit
+   this change is on record and yours builds on it. Read that verdict and
+   its notes first, on the pull request or on that commit
+   (`gh api repos/<owner>/<name>/commits/<commit>/comments` shows the
+   comments on a commit). Verify what changed since that commit
    (`git diff <commit>..<head>`), whether what it found is put right, and
    what its notes say was not tried. Do not verify again what it tried and
    found to hold. If you verify the whole change all the same, record it

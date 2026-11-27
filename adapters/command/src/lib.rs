@@ -102,6 +102,7 @@ impl CommandForge {
                 writer: Actor::Person(writer),
                 text: text(comment, "text")?,
                 id: None,
+                on: None,
             });
         }
         let base = match pull["base"].as_str() {

@@ -729,12 +729,22 @@ fn a_commit_stands_for_everything_since_the_default_branch() {
     )));
 }
 
+fn numbered(index: usize) -> String {
+    format!("{index:040x}")
+}
+
 #[test]
 fn where_verdicts_build_on_earlier_ones_a_commit_brings_the_records_on_the_commits_it_grew_from() {
     let (first, second) = ("c".repeat(40), "d".repeat(40));
     let mut commit = Commit::at(&head());
     commit.comments = vec![comment("octo", "OWNER", &checks(), "30")];
-    let quiet = Commit::at(&first);
+    let mut passed_later = Commit::at(&first);
+    passed_later.comments = vec![comment(
+        "hubot",
+        "MEMBER",
+        &format!("mergelint-verdict sha={first} verdict=PASS by=other"),
+        "20",
+    )];
     let mut failed = Commit::at(&second);
     failed.comments = vec![
         comment(
@@ -743,7 +753,12 @@ fn where_verdicts_build_on_earlier_ones_a_commit_brings_the_records_on_the_commi
             &format!("mergelint-verdict sha={second} verdict=FAIL by=verifier"),
             "10",
         ),
-        comment("hubot", "MEMBER", &verdict("PASS"), "11"),
+        comment(
+            "hubot",
+            "MEMBER",
+            &format!("{}\n\nAs said at sha={second}.", verdict("PASS")),
+            "11",
+        ),
         comment("octo", "OWNER", "Thanks.", "12"),
     ];
     let through = compared_through(
@@ -754,7 +769,7 @@ fn where_verdicts_build_on_earlier_ones_a_commit_brings_the_records_on_the_commi
     let (url, heard) = http(vec![
         ("200 OK", commit.reply()),
         ("200 OK", through.clone()),
-        ("200 OK", own(&[&quiet, &failed])),
+        ("200 OK", own(&[&passed_later, &failed])),
     ])
     .unwrap();
     let change = api(&url)
@@ -770,8 +785,13 @@ fn where_verdicts_build_on_earlier_ones_a_commit_brings_the_records_on_the_commi
         records,
         [
             (&RecordKind::Verdict(Verdict::Fail), second.as_str(), false),
+            (&RecordKind::Verdict(Verdict::Pass), first.as_str(), false),
             (&RecordKind::Checks { passed: true }, head().as_str(), true),
         ]
+    );
+    assert_eq!(
+        change.last_verified().map(Sha::as_str),
+        Some(first.as_str())
     );
     assert_eq!(change.span.unwrap().commits, 3);
     let heard = heard.join().unwrap();
@@ -788,24 +808,10 @@ fn where_verdicts_build_on_earlier_ones_a_commit_brings_the_records_on_the_commi
         "{asked}"
     );
 
-    let mut longer: Value = serde_json::from_str(&through).unwrap();
-    longer["ahead_by"] = json!(101);
-    let (url, heard) = http(vec![
-        ("200 OK", commit.reply()),
-        ("200 OK", longer.to_string()),
-    ])
-    .unwrap();
-    let change = api(&url)
-        .building_on_verdicts(true)
-        .change(&head())
-        .unwrap();
-    assert_eq!(change.records.len(), 1);
-    assert_eq!(heard.join().unwrap().len(), 2);
-
     let (url, heard) = http(vec![
         ("200 OK", commit.reply()),
         ("200 OK", through),
-        ("200 OK", own(&[&quiet, &quiet])),
+        ("200 OK", own(&[&passed_later, &passed_later])),
     ])
     .unwrap();
     let unreadable = api(&url)
@@ -820,6 +826,67 @@ fn where_verdicts_build_on_earlier_ones_a_commit_brings_the_records_on_the_commi
         )
     );
     assert_eq!(heard.join().unwrap().len(), 3);
+}
+
+#[test]
+fn the_commits_a_commit_grew_from_are_read_ten_at_a_time_and_only_up_to_a_hundred_in_all() {
+    let commit = Commit::at(&head());
+    let earlier: Vec<String> = (1..=11).map(numbered).collect();
+    let mut twelve: Vec<&str> = earlier.iter().map(String::as_str).collect();
+    let at_head = head();
+    twelve.push(&at_head);
+    let mut last = Commit::at(&earlier[10]);
+    last.comments = vec![comment(
+        "hubot",
+        "MEMBER",
+        &format!(
+            "mergelint-verdict sha={} verdict=PASS by=verifier",
+            earlier[10]
+        ),
+        "10",
+    )];
+    let first_ten: Vec<Commit> = earlier[..10].iter().map(|sha| Commit::at(sha)).collect();
+    let (url, heard) = http(vec![
+        ("200 OK", commit.reply()),
+        (
+            "200 OK",
+            compared_through(&"a".repeat(40), &twelve, &["src/list.rs"]),
+        ),
+        ("200 OK", own(&first_ten.iter().collect::<Vec<_>>())),
+        ("200 OK", own(&[&last])),
+    ])
+    .unwrap();
+    let change = api(&url)
+        .building_on_verdicts(true)
+        .change(&head())
+        .unwrap();
+    assert_eq!(
+        change.last_verified().map(Sha::as_str),
+        Some(earlier[10].as_str())
+    );
+    assert_eq!(heard.join().unwrap().len(), 4);
+
+    let oldest_hundred: Vec<String> = (1..=100).map(numbered).collect();
+    let listed: Vec<&str> = oldest_hundred.iter().map(String::as_str).collect();
+    let mut a_hundred_and_one: Value = serde_json::from_str(&compared_through(
+        &"a".repeat(40),
+        &listed,
+        &["src/list.rs"],
+    ))
+    .unwrap();
+    a_hundred_and_one["ahead_by"] = json!(101);
+    let (url, heard) = http(vec![
+        ("200 OK", commit.reply()),
+        ("200 OK", a_hundred_and_one.to_string()),
+    ])
+    .unwrap();
+    let change = api(&url)
+        .building_on_verdicts(true)
+        .change(&head())
+        .unwrap();
+    assert!(change.records.is_empty());
+    assert_eq!(change.span.unwrap().commits, 101);
+    assert_eq!(heard.join().unwrap().len(), 2);
 }
 
 #[test]

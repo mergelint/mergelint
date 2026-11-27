@@ -157,8 +157,9 @@ reverify = "since-last-verdict"
 - On a pull request the earlier verdict is in the same thread. For a commit
   without one, the records on the commits it grew from since the default
   branch are read, each from the comments on its own commit and only when it
-  is about that commit. That is done for a change of up to a hundred commits;
-  a longer one builds on nothing.
+  is about that commit, and taken in the order they were written, as in a
+  thread. That is done for a change of up to a hundred commits; a longer one
+  builds on nothing.
 - `mergelint/verdict-covers-head` accepts a passing verdict that builds on
   earlier ones when every one of them is on record and verified, back to one
   that was about the whole change, and at least one of them was given at a
