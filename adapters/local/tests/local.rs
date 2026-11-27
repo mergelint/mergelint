@@ -220,3 +220,29 @@ fn an_edit_made_in_the_same_moment_and_of_the_same_size_still_changes_the_tree()
     assert_ne!(local.tree().unwrap(), committed);
     assert!(!local.clean().unwrap());
 }
+
+#[test]
+fn an_overlooked_file_changed_without_a_trace_in_its_size_or_time_is_still_seen() {
+    for mark in ["--assume-unchanged", "--skip-worktree"] {
+        let folder = repository(&format!("traceless{mark}"));
+        let local = Local::new(&folder);
+        let file = folder.join("tracked.txt");
+        let long_ago =
+            std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+        let at = |time| {
+            fs::File::options()
+                .write(true)
+                .open(&file)
+                .unwrap()
+                .set_modified(time)
+                .unwrap();
+        };
+        at(long_ago);
+        git(&folder, &["update-index", "--refresh"]);
+        git(&folder, &["update-index", mark, "tracked.txt"]);
+        assert!(local.clean().unwrap(), "{mark}: unchanged");
+        fs::write(&file, "two\n").unwrap();
+        at(long_ago);
+        assert!(!local.clean().unwrap(), "{mark}: same size, same time");
+    }
+}

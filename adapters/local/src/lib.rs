@@ -4,6 +4,7 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, SystemTime};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Local {
@@ -38,7 +39,7 @@ impl Local {
         }
     }
 
-    fn index_copied_to(&self, copy: &Path) -> std::io::Result<()> {
+    fn index_copied_to(&self, copy: &Path, trusted: Trusted) -> std::io::Result<()> {
         let index = self.folder.join(
             self.git(&["rev-parse", "--git-path", "index"], None)
                 .map_err(|error| std::io::Error::other(error.0))?,
@@ -47,10 +48,14 @@ impl Local {
             return Ok(());
         }
         fs::copy(&index, copy)?;
+        let written = match trusted {
+            Trusted::AsGitDoes => fs::metadata(&index)?.modified()?,
+            Trusted::Nothing => SystemTime::UNIX_EPOCH + Duration::from_secs(1),
+        };
         File::options()
             .write(true)
             .open(copy)?
-            .set_modified(fs::metadata(&index)?.modified()?)
+            .set_modified(written)
     }
 
     fn changed_out_of_sight(&self) -> Result<bool, LocalError> {
@@ -72,7 +77,8 @@ impl Local {
         };
         fs::create_dir_all(&kept).map_err(failed)?;
         let unmarked = kept.join(format!("index-unmarked-{}", std::process::id()));
-        self.index_copied_to(&unmarked).map_err(failed)?;
+        self.index_copied_to(&unmarked, Trusted::Nothing)
+            .map_err(failed)?;
         let seen = self.seen_unmarked(&top, &unmarked, &marked);
         let _ = fs::remove_file(&unmarked);
         let not_checked_out: Vec<&str> = marked
@@ -182,7 +188,8 @@ impl Checkout for Local {
         };
         fs::create_dir_all(&kept).map_err(failed)?;
         let scratch = kept.join(format!("index-{}", std::process::id()));
-        self.index_copied_to(&scratch).map_err(failed)?;
+        self.index_copied_to(&scratch, Trusted::AsGitDoes)
+            .map_err(failed)?;
         let tree = self
             .git(&["add", "--all"], Some(&scratch))
             .and_then(|_| self.git(&["write-tree"], Some(&scratch)));
@@ -205,6 +212,12 @@ impl Runner for Local {
             output: String::from_utf8_lossy(&output.stdout).into_owned(),
         })
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Trusted {
+    AsGitDoes,
+    Nothing,
 }
 
 #[derive(Debug)]
