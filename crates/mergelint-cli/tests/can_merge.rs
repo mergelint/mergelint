@@ -290,8 +290,7 @@ fn next_answers_for_the_role_that_asks() {
 
 #[test]
 fn a_repository_can_name_its_own_command_as_the_forge() {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("own-forge");
-    fs::create_dir_all(&folder).unwrap();
+    let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "own-forge").unwrap();
     let head = "b".repeat(40);
     let reply = format!(
         "{{\"head\":\"{head}\",\"opened_by\":{{\"name\":\"octo\",\"agent\":false}},\"title\":\"t\",\"body\":\"b\",\"paths\":[],\"ci\":[],\"comments\":[{{\"writer\":\"hubot\",\"may_record\":true,\"text\":\"mergelint-checks sha={head} result=pass\"}}]}}"
@@ -378,7 +377,7 @@ fn a_depth_that_could_never_apply_is_refused_before_anything_is_judged() {
 
 #[test]
 fn a_file_moved_out_of_where_the_deeper_depth_applies_does_not_make_the_change_lighter() {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("depth-moved");
+    let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "depth-moved").unwrap();
     let tools = folder.join("tools");
     github_cli(&tools, &folder).unwrap();
     let config = "extends = [\"mergelint/recommended\"]\n\n[[verify]]\nname = \"none\"\nonly = [\"docs/**\"]\n";
@@ -690,7 +689,7 @@ fn after_a_verdict_a_verifier_is_asked_for_what_changed_since_and_that_verdict_t
 #[test]
 fn a_commit_without_a_pull_request_builds_on_a_verdict_at_a_commit_it_grew_from() {
     let (head, earlier) = ("b".repeat(40), "a".repeat(40));
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("build-commit");
+    let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "build-commit").unwrap();
     let tools = folder.join("tools");
     github_cli(&tools, &folder).unwrap();
     fs::write(folder.join("mergelint.toml"), BUILDING).unwrap();
