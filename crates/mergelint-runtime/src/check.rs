@@ -98,7 +98,7 @@ pub struct Started {
     pub head: Sha,
     pub hold: Hold,
     pub wanted: Wanted,
-    pub standing: Option<String>,
+    pub standing: Option<Result<String, String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -491,7 +491,7 @@ pub fn verify_start(
         since.as_ref(),
         config.builds_on_verdicts,
     );
-    let started = |hold: Hold, standing: Option<String>| Started {
+    let started = |hold: Hold, standing: Option<Result<String, String>>| Started {
         head: head.clone(),
         hold,
         wanted: wanted.clone(),
@@ -534,7 +534,7 @@ pub fn verify_start(
         (None, Err(why)) => Hold::Unconfirmed(why.clone()),
         (None, Ok(_)) => Hold::Unconfirmed("the change could not be read again".to_owned()),
     };
-    Ok(started(hold, standing.ok()))
+    Ok(started(hold, Some(standing)))
 }
 
 pub fn land(

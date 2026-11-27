@@ -595,11 +595,15 @@ Writes `mergelint-verify-start sha=<head> by=<name>` as a comment and reads the
 change again. The last line is the answer: `started: ...` with exit code `0`
 when the head is this verifier's, `wait: ...` with exit code `1` when another
 verifier has it. The `depth:` line is there when the repository names depths.
+Where the verification builds on an earlier verdict, the comment says since
+which commit, as the `since:` line does.
 When the change can merge already, nothing is written and the line is `done:
 can merge; there is nothing to verify at <sha>`. When the start was written
 and does not hold, because the head moved, a verdict came in, or the account
 that wrote it may not record here, or when it could not be read back, the
-exit code is `3` and standard error says which.
+exit code is `3` and standard error says which. When the start holds and
+where the change stands could not be worked out, standard error says that,
+as after any other record.
 
 - Whoever started first has the head until a verdict is recorded at it. Of two
   who start at the same moment, the one whose comment the forge shows first

@@ -423,6 +423,36 @@ fn a_verdict_is_recorded_with_the_depth_the_repository_asks_of_the_change() {
 }
 
 #[test]
+fn starting_to_verify_says_so_when_where_the_change_stands_cannot_be_worked_out() {
+    let checkout = checkout(
+        "verify-start-unsaid",
+        "extends = [\"mergelint/no-such-preset\"]\n",
+    );
+    let head = checkout.head.clone();
+    let mut pull = Pull::at(&head);
+    fs::write(checkout.root.join("graphql.json"), pull.reply()).unwrap();
+    pull.comments = vec![comment(
+        "octo",
+        "OWNER",
+        &format!("<!--\nmergelint-verify-start sha={head} by=verifier-a\n-->\n### Verifying"),
+        "50",
+    )];
+    fs::write(checkout.root.join("graphql-after.json"), pull.reply()).unwrap();
+    let output = checkout.run(&["verify-start", "7", "--by", "verifier-a"]);
+    assert_eq!(
+        text(output.stderr),
+        "mergelint: the record is written, but where the change stands is not said: the rules in mergelint.toml could not be resolved; ask `mergelint next`\n"
+    );
+    assert_eq!(
+        text(output.stdout),
+        format!(
+            "started: verifier-a is verifying {head}; record the verdict with `mergelint verdict 7 <verdict> --by verifier-a`\n"
+        )
+    );
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
 fn starting_to_verify_is_recorded_on_the_change_and_says_what_is_asked() {
     let config = "extends = [\"mergelint/recommended\"]\n\n[[verify]]\nname = \"light\"\nonly = [\"*.toml\"]\nask = \"Read it.\"\n";
     let checkout = checkout("verify-start", config);

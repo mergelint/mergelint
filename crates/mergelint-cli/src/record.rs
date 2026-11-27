@@ -121,11 +121,10 @@ pub fn render_started(started: &Started, reference: &str, by: &str) -> Result<St
         ),
         None => depth(wanted.depth.as_deref(), wanted.ask.as_ref()),
     };
-    let now = started
-        .standing
-        .as_ref()
-        .map(|standing| format!("now: {standing}\n"))
-        .unwrap_or_default();
+    let now = match (&started.hold, &started.standing) {
+        (Hold::Yours, Some(standing)) => now(standing),
+        _ => String::new(),
+    };
     match &started.hold {
         Hold::Yours => Ok(format!(
             "{now}{asked}started: {by} is verifying {}; record the verdict with `mergelint verdict {reference} <verdict> --by {by}`\n",

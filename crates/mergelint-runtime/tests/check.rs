@@ -1225,7 +1225,10 @@ fn starting_to_verify_is_recorded_and_holds_when_nobody_else_has_started() {
     let started = start(&forge, "verifier-a", false);
     assert_eq!(started.hold, Hold::Yours);
     assert_eq!(
-        started.standing.as_deref(),
+        started
+            .standing
+            .as_ref()
+            .and_then(|standing| standing.as_deref().ok()),
         Some("it cannot merge yet. `verifier-a` has started verifying the head.")
     );
     let written = forge.written.borrow();
@@ -1609,4 +1612,12 @@ fn a_verifier_who_starts_is_told_what_changed_since_the_last_verdict() {
         (sha("a"), 2, Some("light"), Some("Read the diff."))
     );
     assert_eq!(started.wanted.depth.as_deref(), Some("full"));
+    let written = forge.written.borrow();
+    assert!(
+        written[0].contains(
+            "This verification is about what changed since commit `aaaaaaaaaaaa`, 2 commits, and builds on the verdict recorded there. It is asked for at the depth `light`: Read the diff.\n\n"
+        ),
+        "{}",
+        written[0]
+    );
 }

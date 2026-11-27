@@ -115,7 +115,7 @@ pub struct Said<'a> {
     pub wanted: &'a Wanted,
 }
 
-fn built_on(wanted: &Wanted) -> String {
+fn built_on(wanted: &Wanted, what: &str, asked: &str) -> String {
     let Some(since) = &wanted.since else {
         return String::new();
     };
@@ -124,12 +124,12 @@ fn built_on(wanted: &Wanted) -> String {
         more => format!("{more} commits"),
     };
     let depth = match (since.depth.as_deref(), &since.ask) {
-        (Some(depth), Some(ask)) => format!(" It was asked for at the depth `{depth}`: {ask}"),
-        (Some(depth), None) => format!(" It was asked for at the depth `{depth}`."),
+        (Some(depth), Some(ask)) => format!(" It {asked} asked for at the depth `{depth}`: {ask}"),
+        (Some(depth), None) => format!(" It {asked} asked for at the depth `{depth}`."),
         (None, _) => String::new(),
     };
     format!(
-        "This verdict is about what changed since commit `{}`, {commits}, and builds on the verdict recorded there.{depth}\n\n",
+        "{what} is about what changed since commit `{}`, {commits}, and builds on the verdict recorded there.{depth}\n\n",
         short(&since.after)
     )
 }
@@ -194,7 +194,7 @@ pub fn verdict(line: String, head: &Sha, given: &Said<'_>, span: Option<&Span>) 
             "{}### {mark} Verdict: {}\n\n{said}\n\n{}{}{}",
             hidden(&[line]),
             verdict.token(),
-            built_on(wanted),
+            built_on(wanted, "This verdict", "was"),
             asked(wanted),
             notes
                 .map(str::trim)
@@ -222,9 +222,10 @@ pub fn started(line: String, head: &Sha, by: &str, from: Option<&str>, wanted: &
         .unwrap_or_default();
     Card {
         main: format!(
-            "{}### 🔎 Verifying: `{by}`\n\n`{by}` has started verifying commit `{}`{over}. Another verifier waits for the verdict, or takes it over once `{by}` has stopped.\n\n{}",
+            "{}### 🔎 Verifying: `{by}`\n\n`{by}` has started verifying commit `{}`{over}. Another verifier waits for the verdict, or takes it over once `{by}` has stopped.\n\n{}{}",
             hidden(&[line]),
             short(head),
+            built_on(wanted, "This verification", "is"),
             asked(wanted)
         ),
         footer: footer(
