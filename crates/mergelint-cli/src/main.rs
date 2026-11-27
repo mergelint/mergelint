@@ -108,9 +108,10 @@ fn main() -> ExitCode {
                 ([reference], Some(by)) => {
                     match record::start(reference, by, given.has("--take-over")) {
                         Ok(started) => match record::render_started(&started, reference, by) {
-                            Ok(text) => {
-                                answer(&text, started.hold == mergelint_runtime::Hold::Yours)
-                            }
+                            Ok(text) => answer(
+                                &text,
+                                !matches!(started.hold, mergelint_runtime::Hold::Theirs(_)),
+                            ),
                             Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
                         },
                         Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),

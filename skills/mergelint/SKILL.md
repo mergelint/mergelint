@@ -76,7 +76,8 @@ and standard error says why; ask `mergelint next <change>`.
 
 ## When you do not know what to do next
 
-`mergelint next <change> --as author` (or `--as verifier`) prints one
+`mergelint next <change> --as author` (or `--as verifier --by <your name>`)
+prints one
 line:
 
 - `do: <action>`: do exactly that, then ask again.
@@ -219,7 +220,7 @@ the merge. It does not mean you may skip a step the user asked for.
 | `mergelint verify-start <change> --by <name>` | says you have started verifying the head; tells you to wait when someone else has |
 | `mergelint verdict <change> <verdict> --by <name> --notes <file>` | records a verdict at the head, with what was verified |
 | `mergelint can-merge <change>` | judges the change by the rules |
-| `mergelint next <change> --as <author\|verifier>` | the one next thing to do, for you |
+| `mergelint next <change> --as <author\|verifier> --by <name>` | the one next thing to do, for you |
 | `mergelint audit` | judges the last changes that reached the default branch, with or without a pull request, by today's rules; changes nothing |
 | `mergelint init --check <name>=<command>` | writes a first `mergelint.toml` |
 | `mergelint rules` | lists the rules and presets that exist |

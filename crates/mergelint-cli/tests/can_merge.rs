@@ -438,7 +438,7 @@ fn a_verifier_waits_while_another_one_has_started_on_the_same_head() {
         )
         .0,
         format!(
-            "do: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name>` (no verdict was recorded at head {head})\n"
+            "do: verify the head, then record it with `mergelint verdict 7 <verdict> --by verifier-b` (no verdict was recorded at head {head})\n"
         )
     );
     assert_eq!(
@@ -472,4 +472,25 @@ fn a_verifier_waits_while_another_one_has_started_on_the_same_head() {
             "error  mergelint/verdict-covers-head  no verdict was recorded at head {head}\ncannot merge\n"
         )
     );
+}
+
+#[test]
+fn starting_on_a_change_that_can_merge_already_writes_nothing_and_says_so() {
+    let head = "b".repeat(40);
+    let folder_name = "start-nothing-owed";
+    let output = asked(
+        folder_name,
+        Some("extends = [\"mergelint/recommended\"]\n"),
+        &[checks(), ("hubot", verdict("PASS"))],
+        &["verify-start", "7", "--by", "verifier-a"],
+    );
+    assert_eq!(
+        text(output.stdout),
+        format!("done: can merge; there is nothing to verify at {head}\n")
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let posted = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(folder_name)
+        .join("posted");
+    assert!(!posted.exists());
 }

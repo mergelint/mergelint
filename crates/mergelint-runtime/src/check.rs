@@ -60,7 +60,9 @@ pub struct Recorded {
 pub enum Hold {
     Yours,
     Theirs(Actor),
+    Void(String),
     Unconfirmed(String),
+    NothingOwed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -415,6 +417,13 @@ pub fn verify_start(
         wanted: wanted.clone(),
         standing,
     };
+    let nothing_owed = bench.rules.is_some_and(|rules| {
+        let answers = crate::asked(bench.oracle, rules, &before);
+        next(&evaluate(&before, rules, &answers)) == Next::Done
+    });
+    if nothing_owed {
+        return Ok(started(Hold::NothingOwed, None));
+    }
     let from = match before.verifying() {
         Some(holder) if *holder == me => return Ok(started(Hold::Yours, None)),
         Some(holder) if !take_over => return Ok(started(Hold::Theirs(holder.clone()), None)),
@@ -433,7 +442,14 @@ pub fn verify_start(
         (Some(after), _) => match after.verifying() {
             Some(holder) if *holder == me => Hold::Yours,
             Some(holder) => Hold::Theirs(holder.clone()),
-            None => Hold::Unconfirmed("a verdict was recorded at the head meanwhile".to_owned()),
+            None if after.head != head => Hold::Void(format!(
+                "the head moved to {} while it was being written",
+                after.head
+            )),
+            None if after.rejected.len() > before.rejected.len() => Hold::Void(
+                "it was written by an account whose records do not count here".to_owned(),
+            ),
+            None => Hold::Void("a verdict was recorded at the head meanwhile".to_owned()),
         },
         (None, Err(why)) => Hold::Unconfirmed(why.clone()),
         (None, Ok(_)) => Hold::Unconfirmed("the change could not be read again".to_owned()),

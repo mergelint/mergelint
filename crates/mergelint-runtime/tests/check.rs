@@ -72,10 +72,13 @@ struct Forge {
     recorded: Vec<Record>,
     readable: Cell<usize>,
     stale: bool,
+    moves_to: Option<Sha>,
+    rejects_what_is_written: bool,
     span: Option<Span>,
     paths: Vec<String>,
     shows_what_was_written: bool,
     shown_first: Vec<Record>,
+    shown_last: Vec<Record>,
     written: RefCell<Vec<String>>,
     amended: RefCell<Vec<String>>,
     retired: RefCell<Vec<String>>,
@@ -111,8 +114,21 @@ impl ChangeSource for Forge {
                 }
             }
         }
+        let written = !self.written.borrow().is_empty();
+        if written && !self.stale {
+            records.extend(self.shown_last.iter().cloned());
+        }
+        let rejected = if written && self.rejects_what_is_written {
+            records.retain(|record| !matches!(record.kind, RecordKind::VerifyStarted { .. }));
+            vec!["passerby may not write records here".to_owned()]
+        } else {
+            Vec::new()
+        };
         Ok(Change {
-            head: self.head.clone(),
+            head: match (&self.moves_to, written) {
+                (Some(moved), true) => moved.clone(),
+                _ => self.head.clone(),
+            },
             author: Actor::Agent("worker".to_owned()),
             title: String::new(),
             body: String::new(),
@@ -120,7 +136,7 @@ impl ChangeSource for Forge {
             ci: Vec::new(),
             span: self.span.clone(),
             records,
-            rejected: Vec::new(),
+            rejected,
         })
     }
 }
@@ -215,10 +231,13 @@ fn forge(head: &str) -> Forge {
         recorded: Vec::new(),
         readable: Cell::new(usize::MAX),
         stale: false,
+        moves_to: None,
+        rejects_what_is_written: false,
         span: None,
         paths: Vec::new(),
         shows_what_was_written: false,
         shown_first: Vec::new(),
+        shown_last: Vec::new(),
         written: RefCell::new(Vec::new()),
         amended: RefCell::new(Vec::new()),
         retired: RefCell::new(Vec::new()),
@@ -1160,7 +1179,7 @@ fn a_head_someone_else_is_verifying_is_left_to_them_unless_it_is_taken_over() {
     let written = forge.written.borrow();
     assert!(
         written[0].starts_with(&format!(
-            "7: <!--\nmergelint-verify-start sha={} from=verifier-b by=verifier-a\n-->\n",
+            "7: <!--\nmergelint-verify-start sha={} by=verifier-a from=verifier-b\n-->\n",
             "b".repeat(40)
         )),
         "{}",
@@ -1227,4 +1246,40 @@ fn a_fresh_run_waits_for_nobody() {
     rehearse(machine(&desk), &parse(PASSING).unwrap(), true).unwrap();
     assert!(desk.waited.borrow().is_empty());
     assert_eq!(*desk.ran.borrow(), ["lint .", "test all"]);
+}
+
+#[test]
+fn a_start_that_was_written_and_does_not_hold_says_what_is_true_of_it() {
+    let mut moved = forge("b");
+    moved.shows_what_was_written = true;
+    moved.moves_to = Some(sha("c"));
+    assert_eq!(
+        start(&moved, "verifier-a", false).hold,
+        Hold::Void(format!(
+            "the head moved to {} while it was being written",
+            "c".repeat(40)
+        ))
+    );
+    let mut stranger = forge("b");
+    stranger.shows_what_was_written = true;
+    stranger.rejects_what_is_written = true;
+    assert_eq!(
+        start(&stranger, "verifier-a", false).hold,
+        Hold::Void("it was written by an account whose records do not count here".to_owned())
+    );
+    let mut decided = forge("b");
+    decided.shows_what_was_written = true;
+    decided.shown_last = vec![recorded(RecordKind::Verdict(Verdict::Fail), "b", "v")];
+    assert_eq!(
+        start(&decided, "verifier-a", false).hold,
+        Hold::Void("a verdict was recorded at the head meanwhile".to_owned())
+    );
+}
+
+#[test]
+fn nothing_is_started_on_a_change_that_owes_no_verdict() {
+    let mut forge = forge("b");
+    forge.recorded = vec![recorded(RecordKind::Verdict(Verdict::Pass), "b", "v")];
+    assert_eq!(start(&forge, "verifier-a", false).hold, Hold::NothingOwed);
+    assert!(forge.written.borrow().is_empty());
 }

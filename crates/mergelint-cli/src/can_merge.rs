@@ -83,7 +83,9 @@ pub fn render_next(
             },
             asking,
         ) => {
-            let action = action.replace("<change>", reference);
+            let action = action
+                .replace("<change>", reference)
+                .replace("<your name>", by.unwrap_or("<your name>"));
             let holder = held_by.map(|holder| holder.to_string());
             match (asking, holder) {
                 (None, Some(holder)) => {

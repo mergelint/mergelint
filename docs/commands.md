@@ -10,7 +10,7 @@
 | `mergelint verdict <change> <verdict> [--by <name>] [--notes <file>]` | records a verdict at the change's head, with what was verified | built |
 | `mergelint verify-start <change> --by <name> [--take-over]` | records that a verifier has started on the change's head, so that another one waits | built |
 | `mergelint init [--extends <preset>]... [--check <name>=<command>]...` | writes a first `mergelint.toml` | built |
-| `mergelint next <change> [--as author\|verifier]` | the one next thing to do for the change | built |
+| `mergelint next <change> [--as author\|verifier] [--by <name>]` | the one next thing to do for the change | built |
 | `mergelint rules` | lists the rules and presets the installed plugins define | built |
 | `mergelint --version` | prints the version | built |
 | `mergelint stats` | which changes failed verification more than once, and how long each step took | planned |
@@ -381,7 +381,7 @@ mergelint init --check test="cargo test" --check lint="cargo clippy -- -D warnin
 mergelint does not guess the commands. Whoever runs `init` knows how the
 repository is tested; mergelint does not.
 
-## `mergelint next <change> [--as author|verifier]`
+## `mergelint next <change> [--as author|verifier] [--by <name>]`
 
 Judges the change like `can-merge` and prints one line: the one thing to
 do next, and who does it.
@@ -458,6 +458,11 @@ Writes `mergelint-verify-start sha=<head> by=<name>` as a comment and reads the
 change again. The last line is the answer: `started: ...` with exit code `0`
 when the head is this verifier's, `wait: ...` with exit code `1` when another
 verifier has it. The `depth:` line is there when the repository names depths.
+When the change can merge already, nothing is written and the line is `done:
+can merge; there is nothing to verify at <sha>`. When the start was written
+and does not hold, because the head moved, a verdict came in, or the account
+that wrote it may not record here, or when it could not be read back, the
+exit code is `3` and standard error says which.
 
 - Whoever started first has the head until a verdict is recorded at it. Of two
   who start at the same moment, the one whose comment the forge shows first

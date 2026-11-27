@@ -110,6 +110,11 @@ pub fn render_started(started: &Started, reference: &str, by: &str) -> Result<St
             "wait: {}\n",
             crate::can_merge::held(&holder.to_string(), reference)
         )),
+        Hold::NothingOwed => Ok(format!(
+            "done: can merge; there is nothing to verify at {}\n",
+            started.head
+        )),
+        Hold::Void(why) => Err(format!("the start is written and does not hold: {why}")),
         Hold::Unconfirmed(why) => Err(format!(
             "the start is written, but whether it holds could not be read back: {why}; ask `mergelint next {reference} --as verifier --by {by}`"
         )),

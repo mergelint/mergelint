@@ -295,14 +295,13 @@ impl Record {
         by: Option<&str>,
         scope: &Scope,
     ) -> String {
+        let from = match kind {
+            RecordKind::VerifyStarted { from: Some(holder) } => format!(" from={holder}"),
+            _ => String::new(),
+        };
         let (word, field) = match kind {
             RecordKind::Submitted => ("submit", String::new()),
-            RecordKind::VerifyStarted { from } => (
-                "verify-start",
-                from.as_ref()
-                    .map(|holder| format!(" from={holder}"))
-                    .unwrap_or_default(),
-            ),
+            RecordKind::VerifyStarted { .. } => ("verify-start", String::new()),
             RecordKind::Checks { passed: true } => ("checks", " result=pass".to_owned()),
             RecordKind::Checks { passed: false } => ("checks", " result=fail".to_owned()),
             RecordKind::Verdict(verdict) => ("verdict", format!(" verdict={}", verdict.token())),
@@ -318,7 +317,7 @@ impl Record {
             .as_ref()
             .map(|name| format!(" depth={name}"))
             .unwrap_or_default();
-        format!("{prefix}-{word} sha={sha}{field}{by}{since}{depth}")
+        format!("{prefix}-{word} sha={sha}{field}{by}{from}{since}{depth}")
     }
 
     pub fn parse(line: &str, prefix: &str, writer: &Actor) -> Option<Result<Self, InvalidRecord>> {
@@ -825,6 +824,18 @@ mod tests {
                 &Scope::default()
             ),
             format!("mergelint-checks sha={sha} result=pass")
+        );
+        assert_eq!(
+            Record::compose(
+                "mergelint",
+                &RecordKind::VerifyStarted {
+                    from: Some("verifier-a".to_owned())
+                },
+                &sha,
+                Some("verifier-b"),
+                &Scope::default()
+            ),
+            format!("mergelint-verify-start sha={sha} by=verifier-b from=verifier-a")
         );
         assert_eq!(
             Record::compose(
