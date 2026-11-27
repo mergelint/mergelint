@@ -870,7 +870,7 @@ fn a_reason_to_wait_is_put_on_one_line_and_cut_short() {
 fn a_comment_says_how_many_commits_the_change_is_when_it_is_more_than_one() {
     let mut forge = forge("b");
     forge.span = Some(Span {
-        base: sha("a"),
+        base: Some(sha("a")),
         commits: 4,
     });
     let desk = desk("b", true);
@@ -906,4 +906,44 @@ fn a_comment_says_how_many_commits_the_change_is_when_it_is_more_than_one() {
         "{}",
         written[1]
     );
+}
+
+#[test]
+fn a_verdict_that_did_not_verify_does_not_say_verified() {
+    let (forge, desk) = (forge("b"), desk("b", true));
+    let config = parse("").unwrap();
+    verdict(
+        bench(&forge, &desk),
+        "7",
+        Verdict::CannotRun,
+        Some("verifier"),
+        None,
+        &config,
+    )
+    .unwrap();
+    verdict(
+        bench(&forge, &desk),
+        "7",
+        Verdict::NotRun,
+        None,
+        None,
+        &config,
+    )
+    .unwrap();
+    let written = forge.written.borrow();
+    assert!(
+        written[0].contains(
+            "`verifier` could not run what was needed to verify commit `bbbbbbbbbbbb`. This is not a pass.\n"
+        ),
+        "{}",
+        written[0]
+    );
+    assert!(
+        written[1].contains(
+            "The account that wrote this comment did not try to verify commit `bbbbbbbbbbbb`. This is not a pass.\n"
+        ),
+        "{}",
+        written[1]
+    );
+    assert!(!written[0].contains("verified commit"));
 }

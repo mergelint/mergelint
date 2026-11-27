@@ -13,7 +13,6 @@ pub struct Pull {
     pub files: Vec<String>,
     pub changed_files: Option<u64>,
     pub checks: Vec<Value>,
-    pub base: String,
     pub commits: u64,
 }
 
@@ -31,7 +30,6 @@ impl Pull {
             files: Vec::new(),
             changed_files: None,
             checks: Vec::new(),
-            base: "0".repeat(40),
             commits: 1,
         }
     }
@@ -45,7 +43,6 @@ impl Pull {
         json!({
             "number": self.number,
             "headRefOid": self.head,
-            "baseRefOid": self.base,
             "title": self.title,
             "body": self.body,
             "changedFiles": self.changed_files.unwrap_or(self.files.len() as u64),
@@ -116,11 +113,22 @@ pub fn branch(number: Option<u64>) -> String {
 }
 
 pub fn branches(pulls: &[(u64, bool)]) -> String {
-    let nodes: Vec<Value> = pulls
+    let listed: Vec<Value> = pulls
         .iter()
-        .map(|(number, from_a_fork)| json!({ "number": number, "isCrossRepository": from_a_fork }))
+        .map(|(number, from_a_fork)| {
+            let head = if *from_a_fork {
+                "stranger/widgets"
+            } else {
+                "Acme/Widgets"
+            };
+            json!({
+                "number": number,
+                "head": { "repo": { "full_name": head } },
+                "base": { "repo": { "full_name": "acme/widgets" } }
+            })
+        })
         .collect();
-    json!({ "data": { "repository": { "pullRequests": { "nodes": nodes } } } }).to_string()
+    Value::Array(listed).to_string()
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -133,7 +141,7 @@ pub struct Commit {
     pub comments: Vec<Value>,
     pub checks: Vec<Value>,
     pub changed_files: Option<u64>,
-    pub pulls: Vec<(u64, String, String)>,
+    pub pulls: Vec<(u64, String, String, String)>,
     pub default_branch: Option<String>,
 }
 
@@ -158,10 +166,11 @@ impl Commit {
         let pulls: Vec<Value> = self
             .pulls
             .iter()
-            .map(|(number, head, repository)| {
+            .map(|(number, head, repository, base)| {
                 json!({
                     "number": number,
                     "headRefOid": head,
+                    "baseRefName": base,
                     "isCrossRepository": repository != "acme/widgets",
                     "repository": { "nameWithOwner": repository }
                 })

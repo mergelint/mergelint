@@ -31,10 +31,13 @@ fn short(head: &Sha) -> &str {
 fn commit(head: &Sha, span: Option<&Span>) -> String {
     match span {
         Some(span) if span.commits > 1 => format!(
-            "commit `{}`, the last of {} commits since `{}`",
+            "commit `{}`, the last of {} commits{}",
             short(head),
             span.commits,
-            short(&span.base)
+            span.base
+                .as_ref()
+                .map(|base| format!(" since `{}`", short(base)))
+                .unwrap_or_default()
         ),
         _ => format!("commit `{}`", short(head)),
     }
@@ -112,31 +115,45 @@ pub fn verdict(
     notes: Option<&str>,
     span: Option<&Span>,
 ) -> Card {
-    let (mark, found) = match verdict {
-        Verdict::Pass => ("✅", "found that it holds"),
-        Verdict::PassWithNotes => ("✅", "found that it holds, with notes that do not block it"),
-        Verdict::Fail => ("❌", "found that it does not hold"),
-        Verdict::CannotRun => (
-            "⚠️",
-            "could not run what was needed to verify it. This is not a pass",
-        ),
-        Verdict::NotRun => ("⚠️", "did not try to verify it. This is not a pass"),
-    };
     let who = by.map_or_else(
         || "The account that wrote this comment".to_owned(),
         |name| format!("`{name}`"),
     );
+    let what = commit(head, span);
+    let many = if span.is_some_and(|span| span.commits > 1) {
+        ","
+    } else {
+        ""
+    };
+    let (mark, said) = match verdict {
+        Verdict::Pass => (
+            "✅",
+            format!("{who} verified {what}{many} and found that it holds."),
+        ),
+        Verdict::PassWithNotes => (
+            "✅",
+            format!(
+                "{who} verified {what}{many} and found that it holds, with notes that do not block it."
+            ),
+        ),
+        Verdict::Fail => (
+            "❌",
+            format!("{who} verified {what}{many} and found that it does not hold."),
+        ),
+        Verdict::CannotRun => (
+            "⚠️",
+            format!("{who} could not run what was needed to verify {what}. This is not a pass."),
+        ),
+        Verdict::NotRun => (
+            "⚠️",
+            format!("{who} did not try to verify {what}. This is not a pass."),
+        ),
+    };
     Card {
         main: format!(
-            "{}### {mark} Verdict: {}\n\n{who} verified {}{} and {found}.\n\n{}",
+            "{}### {mark} Verdict: {}\n\n{said}\n\n{}",
             hidden(&[line]),
             verdict.token(),
-            commit(head, span),
-            if span.is_some_and(|span| span.commits > 1) {
-                ","
-            } else {
-                ""
-            },
             notes
                 .map(str::trim)
                 .filter(|notes| !notes.is_empty())

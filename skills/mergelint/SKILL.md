@@ -41,7 +41,11 @@ its URL, or `HEAD` for the commit checked out here). Use the pull request when
 there is one. A commit must be pushed before mergelint can read or record on it.
 
 A commit stands for everything between the default branch and itself. If three
-commits were pushed to a branch, naming the last one names all three.
+commits were pushed to a branch, naming the last one names all three. When that
+is 300 files or more, mergelint refuses and asks for a pull request.
+
+A pull request opened from a fork is named by its number or URL, never by its
+branch.
 
 ## Reading the answer
 
@@ -113,8 +117,9 @@ user has said this repository works that way.
 1. Check out the head of the change: the pull request's head, or the commit.
    Change nothing.
 2. Verify it yourself, all of it: every commit of the pull request, or for a
-   commit everything since the default branch
-   (`git diff <default branch>...<commit>`), not only the last commit. Run it,
+   commit everything since the default branch as the forge has it
+   (`git fetch`, then `git diff origin/<default branch>...<commit>`), not only
+   the last commit. Run it,
    try the behaviour the description claims, read the diff against what it says
    it does. Reading the author's summary is not
    verifying. Run the checks with `mergelint check --fresh --show`: a pass
@@ -185,7 +190,7 @@ the merge. It does not mean you may skip a step the user asked for.
 | `mergelint check <change> --by <name>` | runs them at the head; records the result and the author |
 | `mergelint submit <change> --by <name>` | records who the author is, on its own |
 | `mergelint verdict <change> <verdict> --by <name> --notes <file>` | records a verdict at the head, with what was verified |
-| `mergelint can-merge <change>` | judges the pull request by the rules |
+| `mergelint can-merge <change>` | judges the change by the rules |
 | `mergelint next <change> --as <author\|verifier>` | the one next thing to do, for you |
 | `mergelint audit` | judges the last merged pull requests by today's rules; changes nothing |
 | `mergelint init --check <name>=<command>` | writes a first `mergelint.toml` |

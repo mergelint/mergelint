@@ -1,6 +1,6 @@
 #![cfg(unix)]
 
-use mergelint_fakes::github::{Commit, Pull, comment, commit_files};
+use mergelint_fakes::github::{Commit, Pull, comment, commit_files, compared};
 use mergelint_fakes::{fresh_folder, github_cli};
 use serde_json::Value;
 use std::fs;
@@ -336,6 +336,11 @@ fn commit_checkout(name: &str, config: &str, comments: Vec<Value>) -> Checkout {
     fs::write(
         checkout.root.join("rest.json"),
         commit_files(&["mergelint.toml"]),
+    )
+    .unwrap();
+    fs::write(
+        checkout.root.join("compare.json"),
+        compared(1, &"a".repeat(40), &["mergelint.toml"]),
     )
     .unwrap();
     checkout

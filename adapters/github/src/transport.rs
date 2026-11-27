@@ -52,6 +52,7 @@ impl Http {
     pub fn new(endpoints: Endpoints, token: &str) -> Self {
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(60)))
+            .http_status_as_error(false)
             .build()
             .new_agent();
         Self {
@@ -62,18 +63,36 @@ impl Http {
     }
 
     fn read(mut response: ureq::http::Response<ureq::Body>) -> Result<Value, SourceError> {
+        let status = response.status();
         let text = response
             .body_mut()
             .read_to_string()
             .map_err(|error| SourceError(format!("GitHub's answer could not be read: {error}")))?;
-        serde_json::from_str(&text)
-            .map_err(|error| SourceError(format!("GitHub's answer is not JSON: {error}")))
+        let parsed: Option<Value> = serde_json::from_str(&text).ok();
+        if status.is_success() {
+            return match parsed {
+                Some(reply) => Ok(reply),
+                None if text.trim().is_empty() => Ok(Value::Null),
+                None => Err(SourceError("GitHub's answer is not JSON".to_owned())),
+            };
+        }
+        let reason = parsed
+            .as_ref()
+            .and_then(|reply| reply["message"].as_str())
+            .unwrap_or("no reason given");
+        let hint = if matches!(status.as_u16(), 401 | 403) {
+            "; the token is read from GITHUB_TOKEN or GH_TOKEN"
+        } else {
+            ""
+        };
+        Err(SourceError(format!(
+            "GitHub did not accept the request: {reason} (HTTP {}){hint}",
+            status.as_u16()
+        )))
     }
 
-    fn refused(error: &ureq::Error) -> SourceError {
-        SourceError(format!(
-            "GitHub did not accept the request: {error}; the token is read from GITHUB_TOKEN or GH_TOKEN"
-        ))
+    fn unreached(error: &ureq::Error) -> SourceError {
+        SourceError(format!("GitHub could not be reached: {error}"))
     }
 
     fn send(&self, url: &str, body: &Value) -> Result<Value, SourceError> {
@@ -83,7 +102,7 @@ impl Http {
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", "mergelint")
             .send_json(body)
-            .map_err(|error| Self::refused(&error))
+            .map_err(|error| Self::unreached(&error))
             .and_then(Self::read)
     }
 }
@@ -100,7 +119,7 @@ impl Transport for Http {
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", "mergelint")
             .call()
-            .map_err(|error| Self::refused(&error))
+            .map_err(|error| Self::unreached(&error))
             .and_then(Self::read)
     }
 
@@ -115,7 +134,7 @@ impl Transport for Http {
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", "mergelint")
             .send_json(body)
-            .map_err(|error| Self::refused(&error))
+            .map_err(|error| Self::unreached(&error))
             .and_then(Self::read)
     }
 }

@@ -71,10 +71,10 @@ pub fn read(
             outcome: outcome(check),
         });
     }
-    let span = match (pull["base"].as_str(), pull["commits"].as_u64()) {
-        (Some(base), Some(commits)) => Sha::parse(base).ok().map(|base| Span { base, commits }),
-        _ => None,
-    };
+    let span = pull["commits"].as_u64().map(|commits| Span {
+        base: pull["base"].as_str().and_then(|base| Sha::parse(base).ok()),
+        commits,
+    });
     let pull = Pull {
         head,
         opened_by,

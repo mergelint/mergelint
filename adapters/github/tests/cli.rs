@@ -1,7 +1,7 @@
 #![cfg(unix)]
 
 use mergelint_adapter_github::Github;
-use mergelint_fakes::github::{Commit, Pull, comment, commit_files};
+use mergelint_fakes::github::{Commit, Pull, comment, commit_files, compared};
 use mergelint_fakes::{fresh_folder, github_cli, script};
 use mergelint_model::RecordKind;
 use mergelint_ports::{ChangeSource, RecordWriter};
@@ -83,6 +83,11 @@ fn a_commit_is_read_with_a_query_a_comparison_and_a_listing_of_its_files() {
         &Commit::at(&head()).reply(),
         &commit_files(&["src/list.rs"]),
     );
+    fs::write(
+        stand.folder.join("compare.json"),
+        compared(1, &"a".repeat(40), &["src/list.rs"]),
+    )
+    .unwrap();
     let change = stand.github(None).change(&head()).unwrap();
     assert_eq!(change.paths, ["src/list.rs"]);
     assert_eq!(

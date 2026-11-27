@@ -38,27 +38,33 @@ A commit needs no pull request. It stands for everything between the
 repository's default branch and itself: when three commits were pushed to a
 branch, naming the last one names all three, as a pull request would. So:
 
-- Its paths are all the files changed since the default branch. A rule limited
-  to some paths applies when any commit on the way touched them.
+- Its paths are the files that differ between the default branch and the
+  commit. A rule limited to some paths applies when one of them differs, in
+  whichever commit on the way that happened. A file changed and then changed
+  back does not differ, as on a pull request.
 - Its title and description are the message of the commit that was named, the
   last one.
 - Its records live in comments on that commit, written and trusted by the same
   rules as on a pull request. A record on an earlier commit is about that
   commit, and a new commit needs its own.
-- A comment written by a command says how many commits the change is and since
-  which one.
+- The comment `check` or `verdict` writes says how many commits the change is
+  and since which one.
 
 A commit that is already in the default branch has nothing between the two and
-is judged alone, from the files it changes itself. When the commits on the way
+is judged alone, from the files it changes itself. So is a commit that shares
+no history with the default branch. When the commits on the way
 change 300 files or more, which is all the forge lists between two commits,
-the change is not judged; open a pull request for it. This is how a repository
+the change is not judged; open a pull request for it. A long-lived branch far
+ahead of the default branch meets this limit. This is how a repository
 that pushes without pull requests is judged.
 
 The two meet in one place. A record is about a commit, so a pull request is
 judged from the comments on it and the comments on its head commit together,
 in the order they were written; and a commit that is the head of a pull request
-is judged as that pull request, when the pull request is in the same repository
-and was not opened from a fork. A pull request from a fork never stands in for
+is judged as that pull request, when the pull request is in the same repository,
+was not opened from a fork, and is to be merged into the default branch. A pull
+request stacked on another branch covers only its own part, so the commit is
+judged as everything since the default branch. A pull request from a fork never stands in for
 a commit: whoever opens one chooses its title, its description and its base. A record is written where it was asked for: on
 the pull request for a pull request, on the commit for a commit.
 

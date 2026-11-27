@@ -135,10 +135,13 @@ fn a_branch_is_looked_up_and_a_link_names_its_own_repository() {
     api.change("https://github.com/other/place/pull/9#issuecomment-7196692348")
         .unwrap();
     let heard = heard.join().unwrap();
-    assert_eq!(sent(&heard[0])["variables"]["branch"], "fix/flicker");
-    let lookup = sent(&heard[0])["query"].as_str().unwrap().to_owned();
-    assert!(!lookup.contains("OPEN"), "{lookup}");
-    assert!(lookup.contains("direction: DESC"), "{lookup}");
+    assert!(
+        heard[0].head.starts_with(
+            "get /repos/acme/widgets/pulls?head=acme:fix/flicker&state=all&sort=created&direction=desc&per_page=30 http/1.1\r\n"
+        ),
+        "{}",
+        heard[0].head
+    );
     assert_eq!(sent(&heard[1])["variables"]["number"], 7);
     assert_eq!(
         sent(&heard[2])["variables"],
@@ -207,8 +210,13 @@ fn a_commit_without_a_pull_request_is_read_from_its_message_files_and_comments()
 fn a_commit_that_is_the_head_of_a_pull_request_is_read_as_that_pull_request() {
     let mut commit = Commit::at(&head());
     commit.pulls = vec![
-        (4, "a".repeat(40), "acme/widgets".to_owned()),
-        (7, head(), "acme/widgets".to_owned()),
+        (
+            4,
+            "a".repeat(40),
+            "acme/widgets".to_owned(),
+            "main".to_owned(),
+        ),
+        (7, head(), "acme/widgets".to_owned(), "main".to_owned()),
     ];
     let mut pull = Pull::at(&head());
     pull.title = "the pull request's title".to_owned();
@@ -526,7 +534,7 @@ fn a_comment_already_folded_or_not_ours_to_fold_is_not_offered_for_retiring() {
 fn a_pull_request_in_another_repository_or_from_a_fork_does_not_stand_in_for_the_commit() {
     for (repository, cross) in [("upstream/widgets", false), ("acme/widgets", true)] {
         let mut commit = Commit::at(&head());
-        commit.pulls = vec![(14783, head(), repository.to_owned())];
+        commit.pulls = vec![(14783, head(), repository.to_owned(), "main".to_owned())];
         let mut reply: Value = serde_json::from_str(&commit.reply()).unwrap();
         reply["data"]["repository"]["object"]["associatedPullRequests"]["nodes"][0]["isCrossRepository"] =
             json!(cross);
@@ -634,7 +642,8 @@ fn a_commit_stands_for_everything_since_the_default_branch() {
         ["db/migrations/001.sql", "src/list.rs", "docs/a.md"]
     );
     let span = change.span.unwrap();
-    assert_eq!((span.base.as_str(), span.commits), (base.as_str(), 3));
+    assert_eq!(span.base.unwrap().as_str(), base);
+    assert_eq!(span.commits, 3);
     assert_eq!(change.title, "fix: stop the flicker");
     let heard = heard.join().unwrap();
     assert_eq!(heard.len(), 2);
@@ -680,16 +689,12 @@ fn a_range_with_as_many_files_as_the_forge_will_list_is_not_judged_from_part_of_
 }
 
 #[test]
-fn a_pull_request_says_how_many_commits_it_is_and_what_it_is_based_on() {
+fn a_pull_request_says_how_many_commits_it_is() {
     let mut pull = Pull::at(&head());
-    pull.base = "c".repeat(40);
     pull.commits = 4;
     let (url, heard) = http(vec![("200 OK", pull.reply())]).unwrap();
     let span = api(&url).change("7").unwrap().span.unwrap();
-    assert_eq!(
-        (span.base.as_str(), span.commits),
-        ("c".repeat(40).as_str(), 4)
-    );
+    assert_eq!((span.base, span.commits), (None, 4));
     heard.join().unwrap();
 }
 
@@ -713,4 +718,137 @@ fn a_branch_names_the_repositorys_own_pull_request_never_one_opened_from_a_fork(
     );
     let heard = heard.join().unwrap();
     assert_eq!(sent(&heard[1])["variables"]["number"], 7);
+}
+
+#[test]
+fn a_pull_request_stacked_on_another_branch_does_not_stand_in_for_the_commit() {
+    let mut commit = Commit::at(&head());
+    commit.pulls = vec![(
+        21,
+        head(),
+        "acme/widgets".to_owned(),
+        "feature/part-one".to_owned(),
+    )];
+    let (url, heard) = http(vec![
+        ("200 OK", commit.reply()),
+        (
+            "200 OK",
+            compared(20, &"a".repeat(40), &["src/list.rs", "db/001.sql"]),
+        ),
+    ])
+    .unwrap();
+    let change = api(&url).change(&head()).unwrap();
+    assert_eq!(change.paths, ["src/list.rs", "db/001.sql"]);
+    assert_eq!(change.span.unwrap().commits, 20);
+    assert_eq!(heard.join().unwrap().len(), 2);
+}
+
+#[test]
+fn a_default_branch_or_a_branch_with_marks_in_its_name_is_asked_for_safely() {
+    let mut commit = Commit::at(&head());
+    commit.default_branch = Some("fix/#141405 100%".to_owned());
+    let (url, heard) = http(vec![
+        ("200 OK", commit.reply()),
+        ("200 OK", alone()),
+        ("200 OK", commit_files(&["src/list.rs"])),
+        ("200 OK", branch(Some(7))),
+        ("200 OK", Pull::at(&head()).reply()),
+    ])
+    .unwrap();
+    let api = api(&url);
+    api.change(&head()).unwrap();
+    api.change("fix/#12 & more").unwrap();
+    let heard = heard.join().unwrap();
+    assert!(
+        heard[1].head.starts_with(&format!(
+            "get /repos/acme/widgets/compare/fix/%23141405%20100%25...{}?per_page=1&page=1 http/1.1\r\n",
+            head()
+        )),
+        "{}",
+        heard[1].head
+    );
+    assert!(
+        heard[3].head.starts_with(
+            "get /repos/acme/widgets/pulls?head=acme:fix/%2312%20%26%20more&state=all"
+        ),
+        "{}",
+        heard[3].head
+    );
+}
+
+#[test]
+fn a_commit_with_no_history_in_common_with_the_default_branch_is_judged_alone() {
+    let unrelated = json!({ "message": "No common ancestor between main and gh-pages." });
+    let (url, heard) = http(vec![
+        ("200 OK", Commit::at(&head()).reply()),
+        ("404 Not Found", unrelated.to_string()),
+        ("200 OK", commit_files(&["index.html"])),
+    ])
+    .unwrap();
+    let change = api(&url).change(&head()).unwrap();
+    assert_eq!(change.paths, ["index.html"]);
+    assert_eq!(change.span, None);
+    heard.join().unwrap();
+}
+
+#[test]
+fn a_comparison_that_fails_or_is_not_in_a_known_shape_is_an_error_not_a_narrower_judgement() {
+    let cases = [
+        ("404 Not Found", json!({ "message": "Not Found" })),
+        ("200 OK", json!({ "status": "ahead" })),
+        ("200 OK", json!({ "ahead_by": 3 })),
+    ];
+    for (status, reply) in cases {
+        let (url, heard) = http(vec![
+            ("200 OK", Commit::at(&head()).reply()),
+            (status, reply.to_string()),
+        ])
+        .unwrap();
+        let error = api(&url).change(&head()).unwrap_err().0;
+        assert!(
+            error == "GitHub did not accept the request: Not Found (HTTP 404)"
+                || error.contains("is not in a shape mergelint knows"),
+            "{error}"
+        );
+        heard.join().unwrap();
+    }
+}
+
+#[test]
+fn the_token_is_mentioned_only_when_github_refuses_it() {
+    let (url, heard) = http(vec![
+        (
+            "403 Forbidden",
+            json!({ "message": "Resource not accessible" }).to_string(),
+        ),
+        ("500 Internal Server Error", "oops".to_owned()),
+    ])
+    .unwrap();
+    let api = api(&url);
+    assert_eq!(
+        api.change("7").unwrap_err().0,
+        "GitHub did not accept the request: Resource not accessible (HTTP 403); the token is read from GITHUB_TOKEN or GH_TOKEN"
+    );
+    assert_eq!(
+        api.change("7").unwrap_err().0,
+        "GitHub did not accept the request: no reason given (HTTP 500)"
+    );
+    heard.join().unwrap();
+}
+
+#[test]
+fn a_repositorys_own_pull_request_is_found_behind_any_number_of_forks_under_the_same_name() {
+    let (url, heard) = http(vec![
+        ("200 OK", branches(&[(7188, false)])),
+        ("200 OK", Pull::at(&head()).reply()),
+    ])
+    .unwrap();
+    api(&url).change("trunk").unwrap();
+    let heard = heard.join().unwrap();
+    assert!(
+        heard[0].head.contains("pulls?head=acme:trunk&"),
+        "{}",
+        heard[0].head
+    );
+    assert_eq!(sent(&heard[1])["variables"]["number"], 7188);
 }

@@ -104,14 +104,16 @@ impl CommandForge {
                 id: None,
             });
         }
-        let span = match (pull["base"].as_str(), pull["commits"].as_u64()) {
-            (Some(base), Some(commits)) => Some(Span {
-                base: Sha::parse(base)
+        let base = match pull["base"].as_str() {
+            Some(base) => Some(
+                Sha::parse(base)
                     .map_err(|invalid| SourceError(format!("the base is {invalid}")))?,
-                commits,
-            }),
-            _ => None,
+            ),
+            None => None,
         };
+        let span = pull["commits"]
+            .as_u64()
+            .map(|commits| Span { base, commits });
         let pull = Pull {
             head,
             opened_by,

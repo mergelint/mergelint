@@ -366,7 +366,7 @@ pub struct Change {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Span {
-    pub base: Sha,
+    pub base: Option<Sha>,
     pub commits: u64,
 }
 
