@@ -15,6 +15,7 @@ fn verdict(verdict: Verdict, at: &str) -> Record {
         by: Actor::Agent("verifier".to_owned()),
         account: Actor::Person("octo".to_owned()),
         comment: None,
+        since: None,
     }
 }
 
@@ -25,6 +26,7 @@ fn checks(passed: bool, at: &str) -> Record {
         by: Actor::Agent("worker".to_owned()),
         account: Actor::Person("octo".to_owned()),
         comment: None,
+        since: None,
     }
 }
 
@@ -114,6 +116,7 @@ fn records_that_are_not_verdicts_do_not_count() {
         by: Actor::Agent("worker".to_owned()),
         account: Actor::Person("octo".to_owned()),
         comment: None,
+        since: None,
     };
     assert_eq!(messages(vec![checks]).len(), 1);
 }

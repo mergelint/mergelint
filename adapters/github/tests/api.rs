@@ -3,12 +3,19 @@ use mergelint_fakes::github::{
     Commit, Pull, branch, branches, check_run, comment, commit_files, compared, listed, no_commit,
 };
 use mergelint_fakes::{Heard, http};
-use mergelint_model::{Actor, Outcome, RecordKind, Verdict};
+use mergelint_model::{Actor, Outcome, RecordKind, Sha, Span, Verdict};
 use mergelint_ports::{ChangeSource, MergedSource, RecordWriter};
 use serde_json::{Value, json};
 
 fn head() -> String {
     "b".repeat(40)
+}
+
+fn alone_since_its_parent() -> Option<Span> {
+    Some(Span {
+        base: Sha::parse(&"9".repeat(40)).ok(),
+        commits: 1,
+    })
 }
 
 fn api(url: &str) -> Github {
@@ -203,7 +210,7 @@ fn a_commit_without_a_pull_request_is_read_from_its_message_files_and_comments()
         "get /repos/acme/widgets/compare/main...{}?per_page=1&page=1 http/1.1\r\n",
         head()
     )));
-    assert_eq!(change.span, None);
+    assert_eq!(change.span, alone_since_its_parent());
     assert!(heard[2].head.starts_with(&format!(
         "get /repos/acme/widgets/commits/{}?per_page=100&page=1 http/1.1\r\n",
         head()
@@ -667,7 +674,28 @@ fn a_commit_already_in_the_default_branch_is_judged_alone() {
     .unwrap();
     let change = api(&url).change(&head()).unwrap();
     assert_eq!(change.paths, ["src/list.rs"]);
-    assert_eq!(change.span, None);
+    assert_eq!(change.span, alone_since_its_parent());
+    heard.join().unwrap();
+}
+
+#[test]
+fn a_commit_with_no_parent_is_judged_alone_and_runs_since_nothing() {
+    let mut first = Commit::at(&head());
+    first.parent = None;
+    let (url, heard) = http(vec![
+        ("200 OK", first.reply()),
+        ("200 OK", compared(1, &"c".repeat(40), &[])),
+        ("200 OK", commit_files(&["README.md"])),
+    ])
+    .unwrap();
+    let change = api(&url).change(&head()).unwrap();
+    assert_eq!(
+        change.span,
+        Some(Span {
+            base: None,
+            commits: 1
+        })
+    );
     heard.join().unwrap();
 }
 
@@ -790,7 +818,7 @@ fn a_commit_with_no_history_in_common_with_the_default_branch_is_judged_alone() 
     .unwrap();
     let change = api(&url).change(&head()).unwrap();
     assert_eq!(change.paths, ["index.html"]);
-    assert_eq!(change.span, None);
+    assert_eq!(change.span, alone_since_its_parent());
     heard.join().unwrap();
 }
 

@@ -51,7 +51,7 @@ branch, naming the last one names all three, as a pull request would. So:
   rules as on a pull request. A record on an earlier commit is about that
   commit, and a new commit needs its own.
 - The comment `check` or `verdict` writes says how many commits the change is
-  and since which one.
+  and since which one, and its record names that commit as `since=`.
 
 A commit that is already in the default branch has nothing between the two and
 is judged alone, from the files it changes itself. So is a commit that shares

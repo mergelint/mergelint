@@ -23,9 +23,10 @@ met there. A pull request has one description for the whole. Leaning towards
 giving rules every message in the range, and letting each say whether it wants
 one of them to qualify or all.
 
-Once `main` has moved to a commit, the range is gone: the commit is judged
-alone from then on. A record written when it lands, naming the base, would keep
-it.
+Once `main` has moved to a commit, the commit is judged alone from then on,
+although its records still say since which commit they were written for.
+Whether `can-merge` should take the range of a landed commit from them is not
+settled.
 
 ## How audit sees changes that had no pull request
 
@@ -33,8 +34,10 @@ it.
 without one are invisible to it, and moving a branch forward leaves no mark in
 the history of where one change ended and the next began.
 
-Leaning towards two steps. First, walk the default branch and take each commit
-that carries records as the head of a change, reaching back to the one before
-it or to a merged pull request; commits with no records after them are changes
-that landed unverified. Second, write a record when a change lands that names
-its base, so the boundary is stated and not inferred.
+Records on a commit now name the commit their change runs since, so the
+boundary of a recorded change is stated. Leaning towards walking the default
+branch, newest first, as one list: a commit that belongs to a merged pull
+request is that pull request, a commit that carries records is the head of a
+change reaching back to the commit its records name, and what is left between
+them landed unverified. What it should say about history older than these
+records, and how far it should read, is not settled.

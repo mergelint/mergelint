@@ -56,6 +56,7 @@ fn recorded(kind: RecordKind, at: &str, comment: &str) -> Record {
         by: Actor::Agent("someone".to_owned()),
         account: Actor::Person("octo".to_owned()),
         comment: Some(comment.to_owned()),
+        since: None,
     }
 }
 
@@ -946,4 +947,70 @@ fn a_verdict_that_did_not_verify_does_not_say_verified() {
         written[1]
     );
     assert!(!written[0].contains("verified commit"));
+}
+
+#[test]
+fn a_checks_or_verdict_record_names_the_commit_its_change_runs_since_whenever_that_is_known() {
+    let (head, base) = ("b".repeat(40), "a".repeat(40));
+    let known = format!(" since={base}");
+    for (span, since) in [
+        (
+            Some(Span {
+                base: Some(sha("a")),
+                commits: 4,
+            }),
+            known.as_str(),
+        ),
+        (
+            Some(Span {
+                base: Some(sha("a")),
+                commits: 1,
+            }),
+            known.as_str(),
+        ),
+        (
+            Some(Span {
+                base: None,
+                commits: 3,
+            }),
+            "",
+        ),
+        (None, ""),
+    ] {
+        let mut forge = forge("b");
+        forge.span = span;
+        let desk = desk("b", true);
+        check(
+            bench(&forge, &desk),
+            "7",
+            &parse(PASSING).unwrap(),
+            false,
+            Some("worker"),
+        )
+        .unwrap();
+        verdict(
+            bench(&forge, &desk),
+            "7",
+            Verdict::Pass,
+            Some("verifier"),
+            None,
+            &parse("").unwrap(),
+        )
+        .unwrap();
+        let written = forge.written.borrow();
+        assert!(
+            written[0].starts_with(&format!(
+                "7: <!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass{since}\n-->\n"
+            )),
+            "{}",
+            written[0]
+        );
+        assert!(
+            written[1].starts_with(&format!(
+                "7: <!--\nmergelint-verdict sha={head} verdict=PASS by=verifier{since}\n-->\n"
+            )),
+            "{}",
+            written[1]
+        );
+    }
 }

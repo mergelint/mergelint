@@ -272,6 +272,7 @@ pub struct Record {
     pub by: Actor,
     pub account: Actor,
     pub comment: Option<String>,
+    pub since: Option<Sha>,
 }
 
 impl Record {
@@ -281,7 +282,13 @@ impl Record {
 }
 
 impl Record {
-    pub fn compose(prefix: &str, kind: &RecordKind, sha: &Sha, by: Option<&str>) -> String {
+    pub fn compose(
+        prefix: &str,
+        kind: &RecordKind,
+        sha: &Sha,
+        by: Option<&str>,
+        since: Option<&Sha>,
+    ) -> String {
         let (word, field) = match kind {
             RecordKind::Submitted => ("submit", String::new()),
             RecordKind::VerifyStarted => ("verify-start", String::new()),
@@ -290,7 +297,10 @@ impl Record {
             RecordKind::Verdict(verdict) => ("verdict", format!(" verdict={}", verdict.token())),
         };
         let by = by.map(|name| format!(" by={name}")).unwrap_or_default();
-        format!("{prefix}-{word} sha={sha}{field}{by}")
+        let since = since
+            .map(|base| format!(" since={base}"))
+            .unwrap_or_default();
+        format!("{prefix}-{word} sha={sha}{field}{by}{since}")
     }
 
     pub fn parse(line: &str, prefix: &str, writer: &Actor) -> Option<Result<Self, InvalidRecord>> {
@@ -341,12 +351,17 @@ impl Record {
             Some(name) => Actor::Agent((*name).to_owned()),
             None => writer.clone(),
         };
+        let since = match fields.get("since") {
+            Some(base) => Some(Sha::parse(base).map_err(|invalid| format!("since is {invalid}"))?),
+            None => None,
+        };
         Ok(Self {
             kind,
             sha,
             by,
             account: writer.clone(),
             comment: None,
+            since,
         })
     }
 }
@@ -625,6 +640,7 @@ mod tests {
                 by: Actor::Agent("verifier".to_owned()),
                 account: person("octo"),
                 comment: None,
+                since: None,
             }))
         );
         let kinds = [
@@ -660,17 +676,20 @@ mod tests {
             RecordKind::Verdict(Verdict::CannotRun),
             RecordKind::Verdict(Verdict::NotRun),
         ];
+        let base = Sha::parse(&"a".repeat(40)).unwrap();
         for kind in kinds {
             for by in [None, Some("verifier")] {
-                let line = Record::compose("acme", &kind, &sha, by);
-                let read = Record::parse(&line, "acme", &person("octo"))
-                    .unwrap()
-                    .unwrap();
-                let expected = by.map_or(person("octo"), |name| Actor::Agent(name.to_owned()));
-                assert_eq!(
-                    (read.kind, read.sha, read.by),
-                    (kind.clone(), sha.clone(), expected)
-                );
+                for since in [None, Some(&base)] {
+                    let line = Record::compose("acme", &kind, &sha, by, since);
+                    let read = Record::parse(&line, "acme", &person("octo"))
+                        .unwrap()
+                        .unwrap();
+                    let expected = by.map_or(person("octo"), |name| Actor::Agent(name.to_owned()));
+                    assert_eq!(
+                        (read.kind, read.sha, read.by, read.since.as_ref()),
+                        (kind.clone(), sha.clone(), expected, since)
+                    );
+                }
             }
         }
         assert_eq!(
@@ -678,9 +697,20 @@ mod tests {
                 "mergelint",
                 &RecordKind::Checks { passed: true },
                 &sha,
+                None,
                 None
             ),
             format!("mergelint-checks sha={sha} result=pass")
+        );
+        assert_eq!(
+            Record::compose(
+                "mergelint",
+                &RecordKind::Verdict(Verdict::Pass),
+                &sha,
+                Some("verifier"),
+                Some(&base)
+            ),
+            format!("mergelint-verdict sha={sha} verdict=PASS by=verifier since={base}")
         );
     }
 
@@ -730,6 +760,10 @@ mod tests {
             (
                 format!("mergelint-submit sha={sha} sha={sha}"),
                 "sha is given twice",
+            ),
+            (
+                format!("mergelint-checks sha={sha} result=pass since=abc1234"),
+                "since is not a full lowercase commit hash",
             ),
             (
                 format!("mergelint-submit sha={sha}  by=worker"),

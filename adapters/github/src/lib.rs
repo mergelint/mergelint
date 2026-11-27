@@ -15,7 +15,7 @@ const ONE: &str = "query($owner: String!, $name: String!, $number: Int!, $commen
 const LIST: &str = "query($owner: String!, $name: String!, $limit: Int!, $after: String, $comments: String, $files: String) { repository(owner: $owner, name: $name) { pullRequests(states: [MERGED], first: $limit, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { ...pull } pageInfo { hasNextPage endCursor } } } }";
 const MINIMIZE: &str = "mutation($id: ID!) { minimizeComment(input: {subjectId: $id, classifier: OUTDATED}) { minimizedComment { isMinimized } } }";
 const BRANCH: &str = "query($owner: String!, $name: String!, $branch: String!, $after: String) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $branch, first: 100, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number isCrossRepository headRefName } pageInfo { hasNextPage endCursor } } } }";
-const COMMIT: &str = "query($owner: String!, $name: String!, $sha: GitObjectID!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } object(oid: $sha) { ... on Commit { oid messageHeadline messageBody changedFilesIfAvailable author { name user { login __typename } } associatedPullRequests(first: 10) { nodes { number headRefOid baseRefName isCrossRepository repository { nameWithOwner } } } ...head } } } }";
+const COMMIT: &str = "query($owner: String!, $name: String!, $sha: GitObjectID!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } object(oid: $sha) { ... on Commit { oid messageHeadline messageBody changedFilesIfAvailable author { name user { login __typename } } parents(first: 1) { nodes { oid } } associatedPullRequests(first: 10) { nodes { number headRefOid baseRefName isCrossRepository repository { nameWithOwner } } } ...head } } } }";
 
 const PAGES: usize = 200;
 const LISTED_AT_ONCE: usize = 25;
@@ -52,7 +52,7 @@ enum Place {
 struct Since {
     files: Vec<Value>,
     base: Value,
-    commits: Value,
+    commits: u64,
 }
 
 #[derive(Debug)]
@@ -279,8 +279,8 @@ impl Github {
             Some(since) => since,
             None => Since {
                 files: self.files_of(at, sha)?,
-                base: Value::Null,
-                commits: Value::Null,
+                base: object["parents"]["nodes"][0]["oid"].clone(),
+                commits: 1,
             },
         };
         let files = since.files;
@@ -294,11 +294,12 @@ impl Github {
             "headRefOid": object["oid"],
             "title": object["messageHeadline"],
             "body": object["messageBody"],
-            "changedFiles": match since.commits.as_u64() {
-                Some(_) => files.len() as u64,
-                None => object["changedFilesIfAvailable"]
+            "changedFiles": if since.commits > 1 {
+                files.len() as u64
+            } else {
+                object["changedFilesIfAvailable"]
                     .as_u64()
-                    .unwrap_or(files.len() as u64),
+                    .unwrap_or(files.len() as u64)
             },
             "author": {
                 "login": login,
@@ -378,7 +379,7 @@ impl Github {
         Ok(Some(Since {
             files,
             base: compared["merge_base_commit"]["sha"].clone(),
-            commits: json!(ahead),
+            commits: ahead,
         }))
     }
 }

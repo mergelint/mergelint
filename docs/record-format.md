@@ -58,6 +58,13 @@ mergelint-verdict sha=<sha> verdict=<verdict> by=<name>
   are not empty and have no spaces. A key appears once.
 - `sha` is required: the full commit hash, 40 or 64 lowercase hex digits. An
   abbreviated hash is not accepted.
+- `since=<sha>` names the commit the change runs since: the record is about
+  everything after that commit up to `sha`. `check` and `verdict` write it on
+  their `checks` and `verdict` records whenever the change is a commit whose
+  base is known, so a record says by itself how far back it reaches. For a
+  commit judged alone that is its first parent. It is optional, and a full
+  hash when given; on a pull request it is not written, as the pull request
+  says where the change begins.
 - Keys a kind does not know, such as `evidence=<path or url>`, are allowed and
   ignored.
 

@@ -138,6 +138,7 @@ pub struct Commit {
     pub changed_files: Option<u64>,
     pub pulls: Vec<(u64, String, String, String)>,
     pub default_branch: Option<String>,
+    pub parent: Option<String>,
 }
 
 impl Commit {
@@ -153,6 +154,7 @@ impl Commit {
             changed_files: Some(1),
             pulls: Vec::new(),
             default_branch: Some("main".to_owned()),
+            parent: Some("9".repeat(40)),
         }
     }
 
@@ -191,6 +193,12 @@ impl Commit {
                 "associatedPullRequests".to_owned(),
                 json!({ "nodes": pulls }),
             );
+            let parents: Vec<Value> = self
+                .parent
+                .iter()
+                .map(|parent| json!({ "oid": parent }))
+                .collect();
+            fields.insert("parents".to_owned(), json!({ "nodes": parents }));
         }
         let default = self
             .default_branch

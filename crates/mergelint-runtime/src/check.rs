@@ -144,6 +144,7 @@ pub fn check(
     let kind = RecordKind::Checks {
         passed: tried.failed.is_empty(),
     };
+    let since = before.span.as_ref().and_then(|span| span.base.as_ref());
     let mut lines = Vec::new();
     if author.is_some() {
         lines.push(Record::compose(
@@ -151,9 +152,16 @@ pub fn check(
             &RecordKind::Submitted,
             &checkout,
             author,
+            None,
         ));
     }
-    lines.push(Record::compose(&config.prefix, &kind, &checkout, None));
+    lines.push(Record::compose(
+        &config.prefix,
+        &kind,
+        &checkout,
+        None,
+        since,
+    ));
     let card = card::checks(
         &lines,
         &checkout,
@@ -293,7 +301,14 @@ pub fn verdict(
     }
     let before = at_head(bench, reference)?;
     let head = before.head.clone();
-    let line = Record::compose(&config.prefix, &RecordKind::Verdict(verdict), &head, by);
+    let since = before.span.as_ref().and_then(|span| span.base.as_ref());
+    let line = Record::compose(
+        &config.prefix,
+        &RecordKind::Verdict(verdict),
+        &head,
+        by,
+        since,
+    );
     let card = card::verdict(line, &head, verdict, by, notes, before.span.as_ref());
     let standing = settle(bench, reference, &card, &before)?;
     Ok(Recorded { head, standing })
@@ -311,7 +326,7 @@ pub fn submit(
         .change(reference)
         .map_err(CheckError::Source)?;
     let head = before.head.clone();
-    let line = Record::compose(&config.prefix, &RecordKind::Submitted, &head, by);
+    let line = Record::compose(&config.prefix, &RecordKind::Submitted, &head, by, None);
     let card = card::submitted(line, &head, by.unwrap_or_default());
     let standing = settle(bench, reference, &card, &before)?;
     Ok(Recorded { head, standing })

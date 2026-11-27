@@ -52,7 +52,8 @@ that is not one of the three counts as failed.
 
 `"commits"` is optional: how many commits the change is. With it, what
 mergelint writes says that a change is the last of several commits. `"base"`,
-the full hash of the commit the change is based on, may go with it; a `base`
+the full hash of the commit the change is based on, may go with it, and is
+then named as `since=` in the records `check` and `verdict` write; a `base`
 that is not a full hash is refused. For a
 commit that is not a pull request, `paths` should hold what differs from the
 default branch, not only what that commit changes.

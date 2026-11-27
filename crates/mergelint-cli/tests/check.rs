@@ -370,8 +370,9 @@ fn a_commit_without_a_pull_request_is_checked_and_recorded_on_the_commit() {
         )
     );
     assert!(checkout.commented().unwrap().starts_with(&format!(
-        "<!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass\n-->\n",
-        head = checkout.head
+        "<!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass since={parent}\n-->\n",
+        head = checkout.head,
+        parent = "9".repeat(40)
     )));
 }
 
@@ -389,6 +390,11 @@ fn a_verdict_can_be_recorded_on_a_commit_by_its_full_hash() {
     assert!(checkout.posted_to().contains(&format!(
         "repos/acme/widgets/commits/{}/comments",
         checkout.head
+    )));
+    assert!(checkout.commented().unwrap().starts_with(&format!(
+        "<!--\nmergelint-verdict sha={head} verdict=PASS by=verifier since={parent}\n-->\n",
+        head = checkout.head,
+        parent = "9".repeat(40)
     )));
 }
 
