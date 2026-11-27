@@ -61,7 +61,10 @@ fn author_not_verifier(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
         .find(|record| record.kind == RecordKind::Submitted)
         .map(|record| &record.account);
     let authors_account = submitted_from.unwrap_or(&change.author).to_string();
-    let the_authors = |record: &Record| record.by == change.author;
+    let the_authors = |record: &Record| {
+        record.by == change.author
+            || (record.names_who() && record.by.to_string() == change.author.to_string())
+    };
     let from_the_authors_account = |record: &Record| {
         !the_authors(record) && !record.names_who() && record.account.to_string() == authors_account
     };

@@ -84,8 +84,56 @@ fn found(ruleset: &Ruleset, change: &Change) -> Vec<String> {
 fn a_verdict_from_someone_else_is_fine() {
     let rule = only("pstack/author-not-verifier", &[]);
     assert!(found(&rule, &change("", vec![pass(agent("verifier"), "b")])).is_empty());
-    let person = Actor::Person("worker".to_owned());
-    assert!(found(&rule, &change("", vec![pass(person, "b")])).is_empty());
+    let a_person_of_the_agents_name = Record {
+        account: Actor::Person("worker".to_owned()),
+        ..pass(Actor::Person("worker".to_owned()), "b")
+    };
+    let records = vec![submitted(agent("worker")), a_person_of_the_agents_name];
+    assert!(found(&rule, &change("", records)).is_empty());
+}
+
+#[test]
+fn a_verdict_that_names_the_author_is_the_authors_whoever_wrote_the_comment() {
+    let rule = only("pstack/author-not-verifier", &[]);
+    let opened_by = |login: &str, records: Vec<Record>| Change {
+        author: Actor::Person(login.to_owned()),
+        ..change("", records)
+    };
+    let naming = |name: &str, account: &str, at: &str| Record {
+        account: Actor::Person(account.to_owned()),
+        ..pass(agent(name), at)
+    };
+    let own = ["the change's author recorded a verdict on its own head"];
+    assert_eq!(
+        found(&rule, &opened_by("octo", vec![naming("octo", "octo", "b")])),
+        own
+    );
+    assert_eq!(
+        found(
+            &rule,
+            &opened_by("octo", vec![naming("octo", "hubot", "b")])
+        ),
+        own
+    );
+    assert!(
+        found(
+            &rule,
+            &opened_by("octo", vec![naming("verifier", "octo", "b")])
+        )
+        .is_empty()
+    );
+    let mut on_top = naming("verifier", "hubot", "b");
+    on_top.scope.after = Some(sha("a"));
+    assert_eq!(
+        found(
+            &rule,
+            &opened_by("octo", vec![naming("octo", "octo", "a"), on_top])
+        ),
+        [format!(
+            "the verdict on the head builds on one at {} that the change's author recorded",
+            sha("a")
+        )]
+    );
 }
 
 #[test]
