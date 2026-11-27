@@ -1,5 +1,7 @@
 use mergelint_engine::{Asked, Judgment, Plugin, PresetDefinition, RuleDefinition};
-use mergelint_model::{Change, Found, Options, RecordKind, Setting, SettingKind, Severity, Wanted};
+use mergelint_model::{
+    Change, Found, Options, Record, RecordKind, Setting, SettingKind, Severity, Wanted,
+};
 
 const HEADINGS: [&str; 6] = [
     "Why",
@@ -52,38 +54,37 @@ pub fn plugin() -> Plugin {
 }
 
 fn author_not_verifier(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
-    let authors_account = change
+    let submitted_from = change
         .records
         .iter()
         .rev()
         .find(|record| record.kind == RecordKind::Submitted)
         .map(|record| &record.account);
-    let at_head = |record: &&mergelint_model::Record| {
-        matches!(record.kind, RecordKind::Verdict(_)) && record.sha == change.head
+    let authors_account = submitted_from.unwrap_or(&change.author).to_string();
+    let the_authors = |record: &Record| record.by == change.author;
+    let from_the_authors_account = |record: &Record| {
+        !the_authors(record) && !record.names_who() && record.account.to_string() == authors_account
     };
-    let action = "someone who did not write the change verifies the head, then records it with `mergelint verdict <change> <verdict> --by <name>`";
-    let mut found = Vec::new();
-    if change
+    let at_head: Vec<&Record> = change
         .records
         .iter()
-        .filter(at_head)
-        .any(|record| record.by == change.author)
-    {
+        .filter(|record| matches!(record.kind, RecordKind::Verdict(_)) && record.sha == change.head)
+        .collect();
+    let action = "someone who did not write the change verifies the head, then records it with `mergelint verdict <change> <verdict> --by <name>`";
+    let mut found = Vec::new();
+    if at_head.iter().any(|record| the_authors(record)) {
         found.push(Found::verifier(
             "the change's author recorded a verdict on its own head".to_owned(),
             action,
         ));
     }
-    if change
-        .records
+    if at_head
         .iter()
-        .filter(at_head)
-        .any(|record| !record.names_who() && Some(&record.account) == authors_account)
+        .any(|record| from_the_authors_account(record))
     {
         found.push(Found::verifier(
             format!(
-                "a verdict on the head comes from {}, the account the author uses, and does not say who it is by",
-                authors_account.map(ToString::to_string).unwrap_or_default()
+                "a verdict on the head comes from {authors_account}, the account the author uses, and does not say who it is by"
             ),
             action,
         ));
@@ -93,9 +94,9 @@ fn author_not_verifier(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
         .and_then(|newest| change.built_on(newest).ok())
         .unwrap_or_default();
     for built_on in under {
-        let whose = if built_on.by == change.author {
+        let whose = if the_authors(built_on) {
             "the change's author recorded"
-        } else if !built_on.names_who() && Some(&built_on.account) == authors_account {
+        } else if from_the_authors_account(built_on) {
             "comes from the account the author uses and does not say who it is by"
         } else {
             continue;

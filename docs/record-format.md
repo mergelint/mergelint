@@ -117,6 +117,8 @@ The author of a change is the `by` of its newest `submit` record. Without one,
 it is the account that opened the pull request. For a commit without a pull
 request, it is the account the forge links to the commit's author, or else the
 author's name as the commit gives it; whoever makes a commit chooses both.
+A verdict from that account that names nobody is the author's own, whether
+the account is a person's or a bot's.
 
 Records are read in the order they were written. Records on a pull request and
 on its head commit are put in one order by the time the forge gives each

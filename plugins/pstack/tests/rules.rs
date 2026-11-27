@@ -123,6 +123,34 @@ fn a_verdict_from_the_authors_account_that_names_nobody_is_not_independent() {
 }
 
 #[test]
+fn with_nobody_submitted_the_account_that_opened_the_change_is_the_authors() {
+    let rule = only("pstack/author-not-verifier", &[]);
+    let from = |login: &str, by: Actor, at: &str| Record {
+        account: Actor::Person(login.to_owned()),
+        ..pass(by, at)
+    };
+    let unnamed = |login: &str, at: &str| from(login, Actor::Person(login.to_owned()), at);
+    assert_eq!(
+        found(&rule, &change("", vec![unnamed("worker", "b")])),
+        [
+            "a verdict on the head comes from worker, the account the author uses, and does not say who it is by"
+        ]
+    );
+    assert!(found(&rule, &change("", vec![unnamed("hubot", "b")])).is_empty());
+    let named = from("worker", agent("verifier"), "b");
+    assert!(found(&rule, &change("", vec![named])).is_empty());
+    let mut on_top = from("hubot", agent("verifier"), "b");
+    on_top.scope.after = Some(sha("a"));
+    assert_eq!(
+        found(&rule, &change("", vec![unnamed("worker", "a"), on_top])),
+        [format!(
+            "the verdict on the head builds on one at {} that comes from the account the author uses and does not say who it is by",
+            sha("a")
+        )]
+    );
+}
+
+#[test]
 fn a_verdict_the_heads_verdict_builds_on_is_not_the_authors_either() {
     let rule = only("pstack/author-not-verifier", &[]);
     let after = |mut verdict: Record, earlier: &str| {

@@ -7,6 +7,7 @@ pub struct Pull {
     pub title: String,
     pub body: String,
     pub opened_by: String,
+    pub opened_by_a_bot: bool,
     pub comments: Vec<Value>,
     pub more_comments: Option<String>,
     pub commit_comments: Vec<Value>,
@@ -26,6 +27,7 @@ impl Pull {
             title: "fix(list): stop the flicker".to_owned(),
             body: "## Why\nIt flickered.\n".to_owned(),
             opened_by: "octo".to_owned(),
+            opened_by_a_bot: false,
             comments: Vec::new(),
             more_comments: None,
             commit_comments: Vec::new(),
@@ -53,7 +55,10 @@ impl Pull {
             "title": self.title,
             "body": self.body,
             "changedFiles": self.changed_files.unwrap_or(files.len() as u64),
-            "author": { "login": self.opened_by, "__typename": "User" },
+            "author": {
+                "login": self.opened_by,
+                "__typename": if self.opened_by_a_bot { "Bot" } else { "User" }
+            },
             "comments": {
                 "nodes": self.comments,
                 "pageInfo": {

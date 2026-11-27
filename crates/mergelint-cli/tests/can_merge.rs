@@ -739,3 +739,39 @@ fn a_commit_without_a_pull_request_builds_on_a_verdict_at_a_commit_it_grew_from(
         "{asked}"
     );
 }
+
+fn at(folder: &std::path::Path, environment: &[(&str, &str)], arguments: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_mergelint"))
+        .args(arguments)
+        .current_dir(folder)
+        .env("PATH", folder.join("tools"))
+        .env("GITHUB_REPOSITORY", "acme/widgets")
+        .env_remove("GITHUB_TOKEN")
+        .env_remove("GH_TOKEN")
+        .env_remove("GITHUB_SERVER_URL")
+        .envs(environment.iter().copied())
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn a_change_opened_by_a_bot_is_not_verified_by_that_bot_under_its_own_account() {
+    let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "bot-verifies-itself").unwrap();
+    github_cli(&folder.join("tools"), &folder).unwrap();
+    fs::write(folder.join("mergelint.toml"), CONFIG).unwrap();
+    let head = "b".repeat(40);
+    let mut pull = Pull::at(&head);
+    pull.opened_by = "hubot".to_owned();
+    pull.opened_by_a_bot = true;
+    pull.comments = vec![
+        comment("hubot", "MEMBER", &checks().1, "00"),
+        comment("hubot", "MEMBER", &verdict("PASS"), "01"),
+    ];
+    fs::write(folder.join("graphql.json"), pull.reply()).unwrap();
+    let judged = at(&folder, &[], &["can-merge", "7"]);
+    assert_eq!(
+        text(judged.stdout),
+        "error  pstack/author-not-verifier  a verdict on the head comes from hubot, the account the author uses, and does not say who it is by\ncannot merge\n"
+    );
+    assert_eq!(judged.status.code(), Some(1));
+}
