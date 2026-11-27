@@ -66,9 +66,12 @@ pub trait Checkout: fmt::Debug {
     fn tree(&self) -> Result<String, LocalError>;
 }
 
+pub trait Turn: fmt::Debug {}
+
 pub trait PassCache: fmt::Debug {
     fn passed(&self, tree: &str, name: &str, command: &str) -> bool;
     fn remember(&self, tree: &str, name: &str, command: &str);
+    fn turn(&self, tree: &str, name: &str) -> Box<dyn Turn>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

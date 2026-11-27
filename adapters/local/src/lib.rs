@@ -1,6 +1,6 @@
 use mergelint_model::Sha;
-use mergelint_ports::{Checkout, LocalError, PassCache, Ran, Runner};
-use std::fs;
+use mergelint_ports::{Checkout, LocalError, PassCache, Ran, Runner, Turn};
+use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -107,7 +107,31 @@ impl Runner for Local {
     }
 }
 
+#[derive(Debug)]
+struct Running(Option<File>);
+
+impl Turn for Running {}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if let Some(file) = &self.0 {
+            let _ = file.unlock();
+        }
+    }
+}
+
 impl PassCache for Local {
+    fn turn(&self, tree: &str, name: &str) -> Box<dyn Turn> {
+        let held = self.entry(tree, name).and_then(|passed| {
+            let running = passed.with_extension("running");
+            fs::create_dir_all(running.parent()?).ok()?;
+            let file = File::create(running).ok()?;
+            file.lock().ok()?;
+            Some(file)
+        });
+        Box::new(Running(held))
+    }
+
     fn passed(&self, tree: &str, name: &str, command: &str) -> bool {
         self.entry(tree, name)
             .and_then(|entry| fs::read_to_string(entry).ok())

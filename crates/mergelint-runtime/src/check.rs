@@ -119,6 +119,10 @@ pub fn rehearse(machine: Machine<'_>, config: &Config, fresh: bool) -> Result<Tr
     let tree = machine.checkout.tree().ok();
     let mut tried = Tried::default();
     for check in &config.checks {
+        let _turn = tree
+            .as_deref()
+            .filter(|_| !fresh)
+            .map(|tree| machine.cache.turn(tree, &check.name));
         let known = tree
             .as_deref()
             .filter(|tree| !fresh && machine.cache.passed(tree, &check.name, &check.run));

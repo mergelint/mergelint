@@ -325,6 +325,10 @@ Committing those files does not change the tree, so `check <change>`
 after a passing `check` records the pass without running anything. A failure
 is never remembered. `--fresh` runs everything.
 
+Two runs on exactly the same files do not both run a check. The second waits
+for the first and, when that passed, takes its pass; when it failed, runs the
+check itself. `--fresh` waits for nobody.
+
 What is remembered lives under the repository's `.git/mergelint/`, shared by
 its worktrees, never committed. It knows the files and the command and nothing
 else: after changing a tool, a dependency outside the repository or the

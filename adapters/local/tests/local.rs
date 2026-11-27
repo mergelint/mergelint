@@ -133,3 +133,26 @@ fn a_name_that_is_not_plain_is_never_remembered() {
     assert!(!local.passed(&tree, "../escape", "true"));
     assert!(!folder.join(".git/mergelint/passed/escape").exists());
 }
+
+#[test]
+fn a_turn_is_held_alone_until_it_is_dropped_and_leaves_the_checkout_clean() {
+    let folder = repository("turn");
+    let local = Local::new(&folder);
+    let tree = local.tree().unwrap();
+    let turn = local.turn(&tree, "test");
+    let held = folder
+        .join(".git/mergelint/passed")
+        .join(&tree)
+        .join("test.running");
+    let probe = fs::File::open(&held).unwrap();
+    assert!(matches!(
+        probe.try_lock(),
+        Err(fs::TryLockError::WouldBlock)
+    ));
+    let other = local.turn(&tree, "lint");
+    drop(other);
+    assert!(local.clean().unwrap());
+    drop(turn);
+    assert!(probe.try_lock().is_ok());
+    drop(local.turn("not a tree", "test"));
+}

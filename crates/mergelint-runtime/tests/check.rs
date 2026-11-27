@@ -5,7 +5,7 @@ use mergelint_model::{
     Verdict, Wanted,
 };
 use mergelint_ports::{
-    ChangeSource, Checkout, LocalError, PassCache, Ran, RecordWriter, Runner, SourceError,
+    ChangeSource, Checkout, LocalError, PassCache, Ran, RecordWriter, Runner, SourceError, Turn,
 };
 use mergelint_runtime::{
     Bench, CheckError, Hold, Machine, Started, check, rehearse, submit, verdict, verify_start,
@@ -153,7 +153,14 @@ struct Desk {
     tree: RefCell<Option<String>>,
     ran: RefCell<Vec<String>>,
     remembered: RefCell<BTreeSet<(String, String, String)>>,
+    waited: RefCell<Vec<String>>,
+    passes_elsewhere_meanwhile: RefCell<Vec<(String, String, String)>>,
 }
+
+#[derive(Debug)]
+struct Waited;
+
+impl Turn for Waited {}
 
 impl Checkout for Desk {
     fn head(&self) -> Result<Sha, LocalError> {
@@ -192,6 +199,14 @@ impl PassCache for Desk {
         let key = (tree.to_owned(), name.to_owned(), command.to_owned());
         self.remembered.borrow_mut().insert(key);
     }
+
+    fn turn(&self, tree: &str, name: &str) -> Box<dyn Turn> {
+        self.waited.borrow_mut().push(format!("{tree}/{name}"));
+        self.remembered
+            .borrow_mut()
+            .extend(self.passes_elsewhere_meanwhile.borrow_mut().drain(..));
+        Box::new(Waited)
+    }
 }
 
 fn forge(head: &str) -> Forge {
@@ -217,6 +232,8 @@ fn desk(head: &str, clean: bool) -> Desk {
         tree: RefCell::new(Some("tree-one".to_owned())),
         ran: RefCell::new(Vec::new()),
         remembered: RefCell::new(BTreeSet::new()),
+        waited: RefCell::new(Vec::new()),
+        passes_elsewhere_meanwhile: RefCell::new(Vec::new()),
     }
 }
 
@@ -1188,4 +1205,26 @@ fn a_start_that_cannot_be_read_back_is_not_taken_for_holding() {
         .unwrap_err(),
         CheckError::InvalidName("not a name".to_owned())
     );
+}
+
+#[test]
+fn a_check_waits_its_turn_and_takes_a_pass_another_run_made_meanwhile() {
+    let desk = desk("b", true);
+    *desk.passes_elsewhere_meanwhile.borrow_mut() = vec![(
+        "tree-one".to_owned(),
+        "lint".to_owned(),
+        "lint .".to_owned(),
+    )];
+    let tried = rehearse(machine(&desk), &parse(PASSING).unwrap(), false).unwrap();
+    assert_eq!(tried.reused, ["lint"]);
+    assert_eq!(*desk.ran.borrow(), ["test all"]);
+    assert_eq!(*desk.waited.borrow(), ["tree-one/lint", "tree-one/test"]);
+}
+
+#[test]
+fn a_fresh_run_waits_for_nobody() {
+    let desk = desk("b", true);
+    rehearse(machine(&desk), &parse(PASSING).unwrap(), true).unwrap();
+    assert!(desk.waited.borrow().is_empty());
+    assert_eq!(*desk.ran.borrow(), ["lint .", "test all"]);
 }
