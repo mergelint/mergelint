@@ -303,8 +303,8 @@ judged: a rule limited to some paths could be skipped without anyone knowing.
 
 Run at the root of a checkout, where `mergelint.toml` is. Runs every
 `[checks.<name>]` command on the checkout as it is, uncommitted work included,
-and records nothing. It needs no change on a forge and no GitHub CLI; it needs
-git 2.34 or newer. This is the one to run while working.
+and records nothing. It needs no change on a forge and no GitHub CLI. This is the
+one to run while working.
 
 The last line is `checks passed; nothing was recorded` or
 `checks failed: <names>; nothing was recorded`.
@@ -331,13 +331,17 @@ check itself. `--fresh` waits for nobody.
 
 The files are the ones that are there: a file git was told to overlook with
 `assume-unchanged` or `skip-worktree` is named as it is, and so is a file put
-where a sparse checkout leaves one out. A pass made while such a file was
-changed, or was there at all, is not a pass for the commit.
+where a sparse checkout leaves one out. A pass made while such a file differed
+from the commit is not a pass for the commit; one that holds what the commit
+holds changes nothing.
 
 What is remembered lives under the repository's `.git/mergelint/`, shared by
 its worktrees, never committed. It knows the files and the command and nothing
 else: after changing a tool, a dependency outside the repository or the
 environment, use `--fresh`.
+
+Remembering needs git 2.34 or newer. With an older git nothing is remembered
+and every check runs every time.
 
 ## `mergelint check <change>`
 
@@ -352,8 +356,8 @@ Run at the root of a checkout of the change's head, where
    what a link points at, or its being gone. Such a file is compared by what
    it holds, never by its size and time. One thing is not a change: a
    `skip-worktree` file that is not in the checkout at all, as in a sparse
-   checkout; once a file is put there, it counts. A record names a commit;
-   the checks must have run on exactly that commit.
+   checkout; a file put there is compared with the commit like any other. A
+   record names a commit; the checks must have run on exactly that commit.
 2. Runs every `[checks.<name>]` command with `sh`, in order, without input.
    One failing does not stop the rest.
 3. Writes one comment on the pull request or the commit. It holds the record,

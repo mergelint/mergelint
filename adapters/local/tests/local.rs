@@ -256,7 +256,7 @@ fn an_overlooked_file_changed_without_a_trace_in_its_size_or_time_is_still_seen(
 }
 
 #[test]
-fn a_file_a_sparse_checkout_leaves_out_counts_as_soon_as_it_is_there() {
+fn a_file_put_where_a_sparse_checkout_leaves_one_out_is_compared_like_any_other() {
     for kind in [
         &["sparse-checkout", "set", "--cone", "in"][..],
         &["sparse-checkout", "set", "--no-cone", "/*", "!/out/"],
@@ -276,6 +276,13 @@ fn a_file_a_sparse_checkout_leaves_out_counts_as_soon_as_it_is_there() {
         assert!(local.clean().unwrap(), "{kind:?}: left out");
         assert_eq!(local.tree().unwrap(), committed, "{kind:?}: left out");
         fs::create_dir_all(folder.join("out")).unwrap();
+        fs::write(folder.join("out/left.txt"), "left\n").unwrap();
+        assert!(local.clean().unwrap(), "{kind:?}: there as committed");
+        assert_eq!(
+            local.tree().unwrap(),
+            committed,
+            "{kind:?}: there as committed"
+        );
         fs::write(folder.join("out/left.txt"), "here\n").unwrap();
         assert!(!local.clean().unwrap(), "{kind:?}: there and changed");
         assert_ne!(
