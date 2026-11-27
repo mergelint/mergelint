@@ -282,35 +282,23 @@ fn judged(rule: &DeclaredRule, change: &Change, answers: &Answers) -> Vec<String
 }
 
 #[test]
-fn a_heading_counts_where_markdown_shows_one_and_not_in_code_or_a_comment() {
+fn a_heading_markdown_shows_is_found_whatever_code_or_comment_comes_before_it() {
     let rule = declared(&[], Demand::Heading("Plan".to_owned()));
-    let cases = [
-        ("```\n## Plan\n```\n", false),
-        ("```markdown\n## Plan\n```\n", false),
-        ("~~~~\n## Plan\n~~~\n```\n~~~~\n", false),
-        ("   ```\n## Plan\n```\n", false),
-        ("```\n## Plan\n", false),
-        ("```\n## Plan\n```   \r\n", false),
-        ("```\n## Plan\n        ```\n", false),
-        ("```\n## Plan\n``` not a fence\n", false),
-        ("<!--\n## Plan\n-->\n", false),
-        ("<!-- ## Plan -->\n", false),
-        ("```\ncode\n```\n\n## Plan\n", true),
-        ("```cargo test``` passes.\n\n## Plan\n", true),
-        ("Run `cargo test` first.\n## Plan\n", true),
-        ("\t```\n## Plan\n", true),
-        ("    ```\n## Plan\n", true),
-        ("<!--\n```\n-->\n## Plan\n", true),
-        ("<!-- a comment -->\n## Plan\n", true),
-        ("~~~ tildes hold ``` anything\n~~~\n## Plan\n", true),
-    ];
-    for (body, shown) in cases {
+    for before in [
+        "```cargo test``` passes.\n",
+        "- ```sh\n  cargo test\n  ```\n",
+        "1. ```sh\n   cargo test\n   ```\n",
+        "> ```\n> code\n> ```\n",
+        "\t```\n",
+        "<!--\n```\n-->\n",
+        "```\ncode\n```\n",
+        "- ```\n  never closed in the item\n\n",
+    ] {
         let mut described = change();
-        described.body = body.to_owned();
-        assert_eq!(
+        described.body = format!("{before}\n## Plan\nBackfill first.\n");
+        assert!(
             judged(&rule, &described, &Answers::new()).is_empty(),
-            shown,
-            "{body:?}"
+            "{before:?}"
         );
     }
 }

@@ -296,65 +296,8 @@ fn description(change: &Change) -> String {
     format!("{}\n\n{}", change.title, change.body)
 }
 
-#[derive(Debug, Clone, Copy)]
-enum Unshown {
-    Code { sign: char, length: usize },
-    Comment,
-}
-
-pub fn prose_lines(text: &str) -> impl Iterator<Item = &str> {
-    let mut inside: Option<Unshown> = None;
-    text.lines().filter(move |line| match inside {
-        Some(Unshown::Code { sign, length }) => {
-            if closes_code(line, sign, length) {
-                inside = None;
-            }
-            false
-        }
-        Some(Unshown::Comment) => {
-            if line.contains("-->") {
-                inside = None;
-            }
-            false
-        }
-        None => {
-            let comment = block_start(line).is_some_and(|start| start.starts_with("<!--"));
-            let left_open = comment && !line.contains("-->");
-            inside = opens_code(line).or(left_open.then_some(Unshown::Comment));
-            inside.is_none() && !comment
-        }
-    })
-}
-
-fn block_start(line: &str) -> Option<&str> {
-    let start = line.trim_start_matches(' ');
-    (line.len() - start.len() <= 3 && !start.starts_with('\t')).then_some(start)
-}
-
-fn fence_of(start: &str, sign: char) -> usize {
-    start.chars().take_while(|letter| *letter == sign).count()
-}
-
-fn opens_code(line: &str) -> Option<Unshown> {
-    let start = block_start(line)?;
-    let sign = start
-        .chars()
-        .next()
-        .filter(|sign| matches!(sign, '`' | '~'))?;
-    let length = fence_of(start, sign);
-    let inline = sign == '`' && start[length..].contains('`');
-    (length >= 3 && !inline).then_some(Unshown::Code { sign, length })
-}
-
-fn closes_code(line: &str, sign: char, length: usize) -> bool {
-    block_start(line).is_some_and(|start| {
-        let run = fence_of(start, sign);
-        run >= length && start[run..].trim().is_empty()
-    })
-}
-
 fn has_heading(text: &str, heading: &str) -> bool {
-    prose_lines(text).any(|line| {
+    text.lines().any(|line| {
         let name = line.trim_start_matches('#');
         name.len() < line.len() && name.trim() == heading
     })

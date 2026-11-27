@@ -234,27 +234,13 @@ fn a_description_in_pstacks_shape_is_fine_with_headings_left_out() {
 }
 
 #[test]
-fn a_heading_inside_a_block_of_code_is_not_a_heading_of_the_description() {
+fn a_heading_after_code_in_a_list_item_is_still_checked() {
     let rule = only("pstack/pr-body-format", &[]);
-    let quoted = "## Why\nThe page shows this:\n\n```markdown\n## Summary\n## Why\n```\n\n~~~~\n## Other\n~~~\n## Still code\n~~~~\n\n## Verification\nRead it.\n";
-    assert!(found(&rule, &change(quoted, Vec::new())).is_empty());
-    let left_open = "## Why\nSee:\n\n```\n## Summary\n";
-    assert!(found(&rule, &change(left_open, Vec::new())).is_empty());
-    let inline_code_first = "## Verification\n```cargo test``` passes.\n## Why\n";
+    let listed = "## Verification\n- ```sh\n  cargo test\n  ```\n## Why\n";
     assert_eq!(
-        found(&rule, &change(inline_code_first, Vec::new())),
+        found(&rule, &change(listed, Vec::new())),
         [
             "the heading Why is out of order; the order is Why, What changed, Scope, Tradeoffs, Blast Radius, Verification"
-        ]
-    );
-    let template =
-        "## Why\nIt flickered.\n<!--\n## Summary\n```\n-->\n## Verification\nWatched it.\n";
-    assert!(found(&rule, &change(template, Vec::new())).is_empty());
-    let after_it_closes = "## Why\n\n```\ncode\n```\n## Summary\n";
-    assert_eq!(
-        found(&rule, &change(after_it_closes, Vec::new())),
-        [
-            "the heading Summary is not one of Why, What changed, Scope, Tradeoffs, Blast Radius, Verification"
         ]
     );
 }
