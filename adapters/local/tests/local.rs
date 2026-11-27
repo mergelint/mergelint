@@ -246,3 +246,24 @@ fn an_overlooked_file_changed_without_a_trace_in_its_size_or_time_is_still_seen(
         assert!(!local.clean().unwrap(), "{mark}: same size, same time");
     }
 }
+
+#[test]
+fn the_tree_names_an_overlooked_file_as_it_is_too() {
+    for mark in ["--assume-unchanged", "--skip-worktree"] {
+        let folder = repository(&format!("tree-overlooked{mark}"));
+        let local = Local::new(&folder);
+        let committed = local.tree().unwrap();
+        git(&folder, &["update-index", mark, "tracked.txt"]);
+        assert_eq!(local.tree().unwrap(), committed, "{mark}: unchanged");
+        fs::write(folder.join("tracked.txt"), "two\n").unwrap();
+        let changed = local.tree().unwrap();
+        assert_ne!(changed, committed, "{mark}: changed");
+        fs::write(folder.join("tracked.txt"), "one\n").unwrap();
+        assert_eq!(local.tree().unwrap(), committed, "{mark}: changed back");
+        assert_eq!(
+            git(&folder, &["ls-files", "-v"]).chars().next(),
+            Some(if mark == "--skip-worktree" { 'S' } else { 'h' }),
+            "{mark}: the mark is still there"
+        );
+    }
+}

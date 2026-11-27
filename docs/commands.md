@@ -329,6 +329,10 @@ Two runs on exactly the same files do not both run a check. The second waits
 for the first and, when that passed, takes its pass; when it failed, runs the
 check itself. `--fresh` waits for nobody.
 
+The files are the ones that are there: a file git was told to overlook with
+`assume-unchanged` or `skip-worktree` is named as it is, so a pass made while
+such a file was changed is not a pass for the commit.
+
 What is remembered lives under the repository's `.git/mergelint/`, shared by
 its worktrees, never committed. It knows the files and the command and nothing
 else: after changing a tool, a dependency outside the repository or the

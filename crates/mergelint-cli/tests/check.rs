@@ -702,3 +702,72 @@ fn a_file_git_was_told_not_to_show_still_makes_the_checkout_unfit_to_record_from
     );
     assert!(checkout.commented().is_none());
 }
+
+fn with_a_tracked_word(name: &str, config: &str) -> Checkout {
+    let checkout = checkout(name, config);
+    fs::write(checkout.folder.join("word.txt"), "bad\n").unwrap();
+    fs::create_dir_all(checkout.folder.join("nested")).unwrap();
+    fs::write(checkout.folder.join("nested/mergelint.toml"), config).unwrap();
+    git(&checkout.folder, &["add", "."]);
+    git(
+        &checkout.folder,
+        &["commit", "--quiet", "--message", "a word"],
+    );
+    let head = git(&checkout.folder, &["rev-parse", "HEAD"]);
+    let mut pull = Pull::at(&head);
+    pull.title = "t".to_owned();
+    pull.body = "b".to_owned();
+    fs::write(checkout.root.join("graphql.json"), pull.reply()).unwrap();
+    pull.comments = vec![just_written(&head)];
+    fs::write(checkout.root.join("graphql-after.json"), pull.reply()).unwrap();
+    Checkout { head, ..checkout }
+}
+
+#[test]
+fn a_pass_made_while_an_overlooked_file_was_changed_is_not_taken_for_a_pass_without_it() {
+    let checkout = with_a_tracked_word(
+        "check-overlooked-pass",
+        "[checks.word]\nrun = \"grep -q good word.txt\"\n",
+    );
+    git(
+        &checkout.folder,
+        &["update-index", "--skip-worktree", "word.txt"],
+    );
+    fs::write(checkout.folder.join("word.txt"), "good\n").unwrap();
+    let passed = checkout.run(&["check"]);
+    assert_eq!(passed.status.code(), Some(0), "{}", text(passed.stdout));
+    fs::write(checkout.folder.join("word.txt"), "bad\n").unwrap();
+    let again = checkout.run(&["check"]);
+    assert_eq!(
+        text(again.stdout),
+        "---- word: grep -q good word.txt\n\nchecks failed: word; nothing was recorded\n"
+    );
+    assert_eq!(again.status.code(), Some(1));
+}
+
+#[test]
+fn a_checkout_is_looked_at_whole_from_a_folder_inside_it() {
+    let checkout = with_a_tracked_word(
+        "check-from-inside",
+        "[checks.files]\nrun = \"ls mergelint.toml\"\n",
+    );
+    let inside = Checkout {
+        folder: checkout.folder.join("nested"),
+        ..checkout
+    };
+    let top = inside.folder.parent().unwrap().to_path_buf();
+    git(&top, &["update-index", "--assume-unchanged", "word.txt"]);
+    let unchanged = inside.check();
+    assert_eq!(text(unchanged.stderr), "");
+    assert_eq!(unchanged.status.code(), Some(0));
+    fs::write(top.join("word.txt"), "sad\n").unwrap();
+    let changed = inside.check();
+    assert_eq!(changed.status.code(), Some(3));
+    assert_eq!(
+        text(changed.stderr),
+        format!(
+            "mergelint: this checkout has changes that are not in {}; commit or stash them, because a record names a commit and must be about exactly its files\n",
+            inside.head
+        )
+    );
+}

@@ -58,57 +58,55 @@ impl Local {
             .set_modified(written)
     }
 
-    fn changed_out_of_sight(&self) -> Result<bool, LocalError> {
+    fn overlooked(&self) -> Result<Overlooked, LocalError> {
         let top = self.git(&["rev-parse", "--show-toplevel"], None)?;
         let listed = self.git(&["-C", &top, "ls-files", "-v", "-z"], None)?;
-        let marked: Vec<(&str, &str)> = listed
+        let files = listed
             .split('\0')
             .filter_map(|entry| entry.split_once(' '))
             .filter(|(tag, _)| {
                 tag.eq_ignore_ascii_case("s") || tag.chars().all(|letter| letter.is_lowercase())
             })
+            .map(|(tag, path)| (tag.eq_ignore_ascii_case("s"), path.to_owned()))
             .collect();
-        if marked.is_empty() {
-            return Ok(false);
-        }
-        let kept = self.kept()?;
-        let failed = |error: std::io::Error| {
-            LocalError(format!("{} could not be written: {error}", kept.display()))
-        };
-        fs::create_dir_all(&kept).map_err(failed)?;
-        let unmarked = kept.join(format!("index-unmarked-{}", std::process::id()));
-        self.index_copied_to(&unmarked, Trusted::Nothing)
-            .map_err(failed)?;
-        let seen = self.seen_unmarked(&top, &unmarked, &marked);
-        let _ = fs::remove_file(&unmarked);
-        let not_checked_out: Vec<&str> = marked
-            .iter()
-            .filter(|(tag, _)| tag.eq_ignore_ascii_case("s"))
-            .map(|(_, path)| *path)
-            .collect();
-        Ok(seen?.split('\0').any(|entry| {
-            let (how, path) = entry.split_at(entry.len().min(3));
-            !entry.is_empty() && !(how == " D " && not_checked_out.contains(&path))
-        }))
+        Ok(Overlooked { top, files })
     }
 
-    fn seen_unmarked(
+    fn scratch(&self, name: &str) -> Result<PathBuf, LocalError> {
+        let kept = self.kept()?;
+        fs::create_dir_all(&kept).map_err(|error| {
+            LocalError(format!("{} could not be written: {error}", kept.display()))
+        })?;
+        Ok(kept.join(format!("{name}-{}", std::process::id())))
+    }
+
+    fn index_with_nothing_overlooked(
         &self,
-        top: &str,
-        index: &Path,
-        marked: &[(&str, &str)],
-    ) -> Result<String, LocalError> {
+        overlooked: &Overlooked,
+    ) -> Result<PathBuf, LocalError> {
+        let index = self.scratch("index-unmarked")?;
+        self.index_copied_to(&index, Trusted::Nothing)
+            .map_err(|error| {
+                LocalError(format!("{} could not be written: {error}", index.display()))
+            })?;
         for unmark in ["--no-assume-unchanged", "--no-skip-worktree"] {
             let mut update = Command::new("git")
-                .args(["-C", top, "update-index", unmark, "-z", "--stdin"])
-                .env("GIT_INDEX_FILE", index)
+                .args([
+                    "-C",
+                    &overlooked.top,
+                    "update-index",
+                    unmark,
+                    "-z",
+                    "--stdin",
+                ])
+                .env("GIT_INDEX_FILE", &index)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .spawn()
                 .map_err(|error| LocalError(format!("git did not start: {error}")))?;
             if let Some(mut paths) = update.stdin.take() {
-                for (_, path) in marked {
+                for (_, path) in &overlooked.files {
                     let _ = paths.write_all(path.as_bytes());
                     let _ = paths.write_all(b"\0");
                 }
@@ -117,26 +115,47 @@ impl Local {
                 .wait()
                 .map_err(|error| LocalError(format!("git did not finish: {error}")))?;
             if !updated.success() {
+                let _ = fs::remove_file(&index);
                 return Err(LocalError(format!(
-                    "git could not look at the files marked to be overlooked in {top}"
+                    "git could not look at the files marked to be overlooked in {}",
+                    overlooked.top
                 )));
             }
         }
-        let seen = Command::new("git")
-            .args(["-C", top, "status", "--porcelain", "-z"])
-            .args(["--untracked-files=no", "--ignore-submodules=none"])
-            .env("GIT_INDEX_FILE", index)
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|error| LocalError(format!("git did not start: {error}")))?;
-        if seen.status.success() {
-            Ok(String::from_utf8_lossy(&seen.stdout).into_owned())
-        } else {
-            Err(LocalError(format!(
-                "git status failed in {top}: {}",
-                String::from_utf8_lossy(&seen.stderr).trim()
-            )))
+        Ok(index)
+    }
+
+    fn changed_out_of_sight(&self) -> Result<bool, LocalError> {
+        let overlooked = self.overlooked()?;
+        if overlooked.files.is_empty() {
+            return Ok(false);
         }
+        let index = self.index_with_nothing_overlooked(&overlooked)?;
+        let seen = Command::new("git")
+            .args(["-C", &overlooked.top, "status", "--porcelain", "-z"])
+            .args(["--untracked-files=no", "--ignore-submodules=none"])
+            .env("GIT_INDEX_FILE", &index)
+            .stdin(Stdio::null())
+            .output();
+        let _ = fs::remove_file(&index);
+        let seen = seen.map_err(|error| LocalError(format!("git did not start: {error}")))?;
+        if !seen.status.success() {
+            return Err(LocalError(format!(
+                "git status failed in {}: {}",
+                overlooked.top,
+                String::from_utf8_lossy(&seen.stderr).trim()
+            )));
+        }
+        Ok(String::from_utf8_lossy(&seen.stdout)
+            .split('\0')
+            .any(|entry| {
+                let (how, path) = entry.split_at(entry.len().min(3));
+                let not_checked_out = overlooked
+                    .files
+                    .iter()
+                    .any(|(may_be_absent, file)| *may_be_absent && file == path);
+                !entry.is_empty() && !(how == " D " && not_checked_out)
+            }))
     }
 
     pub fn origin(&self) -> Option<String> {
@@ -145,7 +164,13 @@ impl Local {
 
     fn kept(&self) -> Result<PathBuf, LocalError> {
         let common = self.git(&["rev-parse", "--git-common-dir"], None)?;
-        Ok(self.folder.join(common).join("mergelint"))
+        fs::canonicalize(self.folder.join(&common))
+            .map(|common| common.join("mergelint"))
+            .map_err(|error| {
+                LocalError(format!(
+                    "git's directory {common} could not be found: {error}"
+                ))
+            })
     }
 
     fn entry(&self, tree: &str, name: &str) -> Option<PathBuf> {
@@ -182,18 +207,21 @@ impl Checkout for Local {
     }
 
     fn tree(&self) -> Result<String, LocalError> {
-        let kept = self.kept()?;
-        let failed = |error: std::io::Error| {
-            LocalError(format!("{} could not be written: {error}", kept.display()))
+        let overlooked = self.overlooked()?;
+        let index = if overlooked.files.is_empty() {
+            let index = self.scratch("index")?;
+            self.index_copied_to(&index, Trusted::AsGitDoes)
+                .map_err(|error| {
+                    LocalError(format!("{} could not be written: {error}", index.display()))
+                })?;
+            index
+        } else {
+            self.index_with_nothing_overlooked(&overlooked)?
         };
-        fs::create_dir_all(&kept).map_err(failed)?;
-        let scratch = kept.join(format!("index-{}", std::process::id()));
-        self.index_copied_to(&scratch, Trusted::AsGitDoes)
-            .map_err(failed)?;
         let tree = self
-            .git(&["add", "--all"], Some(&scratch))
-            .and_then(|_| self.git(&["write-tree"], Some(&scratch)));
-        let _ = fs::remove_file(&scratch);
+            .git(&["-C", &overlooked.top, "add", "--all"], Some(&index))
+            .and_then(|_| self.git(&["write-tree"], Some(&index)));
+        let _ = fs::remove_file(&index);
         tree
     }
 }
@@ -212,6 +240,12 @@ impl Runner for Local {
             output: String::from_utf8_lossy(&output.stdout).into_owned(),
         })
     }
+}
+
+#[derive(Debug)]
+struct Overlooked {
+    top: String,
+    files: Vec<(bool, String)>,
 }
 
 #[derive(Debug, Clone, Copy)]
