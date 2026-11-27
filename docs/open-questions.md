@@ -27,17 +27,3 @@ Once `main` has moved to a commit, the commit is judged alone from then on,
 although its records still say since which commit they were written for.
 Whether `can-merge` should take the range of a landed commit from them is not
 settled.
-
-## How audit sees changes that had no pull request
-
-`audit` lists merged pull requests. Commits that reached the default branch
-without one are invisible to it, and moving a branch forward leaves no mark in
-the history of where one change ended and the next began.
-
-Records on a commit now name the commit their change runs since, so the
-boundary of a recorded change is stated. Leaning towards walking the default
-branch, newest first, as one list: a commit that belongs to a merged pull
-request is that pull request, a commit that carries records is the head of a
-change reaching back to the commit its records name, and what is left between
-them landed unverified. What it should say about history older than these
-records, and how far it should read, is not settled.

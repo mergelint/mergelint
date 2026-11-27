@@ -1,10 +1,10 @@
 use mergelint_adapter_github::{Endpoints, Github, repository_of};
 use mergelint_fakes::github::{
-    Commit, Pull, branch, branches, check_run, comment, commit_files, compared, listed, no_commit,
+    Commit, Pull, branch, branches, check_run, comment, commit_files, compared, no_commit,
 };
 use mergelint_fakes::{Heard, http};
 use mergelint_model::{Actor, Outcome, RecordKind, Sha, Span, Verdict};
-use mergelint_ports::{ChangeSource, MergedSource, RecordWriter};
+use mergelint_ports::{ChangeSource, RecordWriter};
 use serde_json::{Value, json};
 
 fn head() -> String {
@@ -307,49 +307,6 @@ fn a_record_goes_to_the_pull_request_or_to_the_commit_it_was_asked_for() {
         head()
     )));
     assert_eq!(sent(&heard[1]), json!({ "body": "on the commit" }));
-}
-
-#[test]
-fn merged_pull_requests_come_in_one_listing_and_a_long_one_is_read_whole_on_its_own() {
-    let mut short = Pull::at(&head());
-    short.number = 12;
-    short.comments = vec![comment("hubot", "MEMBER", &verdict("PASS"), "10")];
-    let mut long = Pull::at(&head());
-    long.number = 11;
-    long.comments = vec![comment("octo", "OWNER", "Ready.", "01")];
-    long.more_comments = Some("c1".to_owned());
-    let mut whole = Pull::at(&head());
-    whole.number = 11;
-    whole.comments = vec![comment("hubot", "MEMBER", &verdict("PASS"), "02")];
-    let (url, heard) = http(vec![
-        (
-            "200 OK",
-            listed(vec![short.node(), long.node()], Some("p1")),
-        ),
-        ("200 OK", whole.reply()),
-    ])
-    .unwrap();
-    let merged = api(&url).merged(2).unwrap();
-    let read: Vec<(&str, usize)> = merged
-        .iter()
-        .map(|one| {
-            (
-                one.reference.as_str(),
-                one.change.as_ref().unwrap().records.len(),
-            )
-        })
-        .collect();
-    assert_eq!(read, [("#12", 1), ("#11", 1)]);
-    assert_eq!(merged[0].title, "fix(list): stop the flicker");
-    let heard = heard.join().unwrap();
-    assert_eq!(sent(&heard[0])["variables"]["limit"], 2);
-    assert!(
-        sent(&heard[0])["query"]
-            .as_str()
-            .unwrap()
-            .contains("states: [MERGED]")
-    );
-    assert_eq!(sent(&heard[1])["variables"]["number"], 11);
 }
 
 #[test]

@@ -2,7 +2,7 @@ use crate::check::config;
 use crate::forge::Forge;
 use crate::oracle;
 use crate::plugins;
-use mergelint_model::Severity;
+use mergelint_model::{Severity, Sha};
 use mergelint_runtime::{Audited, audit};
 use std::collections::BTreeMap;
 
@@ -49,11 +49,25 @@ pub fn render(audited: &[Audited]) -> String {
             }
             Ok(_) => "would pass".to_owned(),
         };
-        text.push_str(&format!("{}  {verdict}  {}\n", one.reference, one.title));
+        let (reference, how) = match Sha::parse(&one.reference) {
+            Ok(_) => {
+                let commits = one
+                    .commits
+                    .filter(|commits| *commits > 1)
+                    .map(|commits| format!(", {commits} commits"))
+                    .unwrap_or_default();
+                (
+                    one.reference.get(..12).unwrap_or(&one.reference),
+                    format!(" (no pull request{commits})"),
+                )
+            }
+            Err(_) => (one.reference.as_str(), String::new()),
+        };
+        text.push_str(&format!("{reference}  {verdict}  {}{how}\n", one.title));
     }
     let passed = audited.len() - stopped - unjudged;
     text.push_str(&format!(
-        "{} merged pull requests judged by today's rules: {stopped} would be stopped, {passed} would pass, {unjudged} could not be judged\n",
+        "landed changes judged by today's rules: {}; {stopped} would be stopped, {passed} would pass, {unjudged} could not be judged\n",
         audited.len()
     ));
     let mut counts: Vec<(String, usize)> = by_rule.into_iter().collect();

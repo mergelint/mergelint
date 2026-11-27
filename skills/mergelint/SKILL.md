@@ -195,6 +195,13 @@ the merge. It does not mean you may skip a step the user asked for.
 | `mergelint verdict <change> <verdict> --by <name> --notes <file>` | records a verdict at the head, with what was verified |
 | `mergelint can-merge <change>` | judges the change by the rules |
 | `mergelint next <change> --as <author\|verifier>` | the one next thing to do, for you |
-| `mergelint audit` | judges the last merged pull requests by today's rules; changes nothing |
+| `mergelint audit` | judges the last changes that reached the default branch, with or without a pull request, by today's rules; changes nothing |
 | `mergelint init --check <name>=<command>` | writes a first `mergelint.toml` |
 | `mergelint rules` | lists the rules and presets that exist |
+
+`mergelint audit` lists the default branch newest first. A line that begins
+with `#` is a merged pull request. A line that begins with twelve digits of a
+hash is a change that had no pull request: the commits its records say it runs
+since, or that one commit when it has no such record. A commit pushed with no
+records shows up there as stopped; that is the audit saying it landed
+unverified, not an error to fix after the fact.

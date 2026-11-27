@@ -2,7 +2,7 @@
 
 | Command | Does | State |
 | --- | --- | --- |
-| `mergelint audit [--limit <n>]` | judges the last merged pull requests by today's rules and counts what stops them | built |
+| `mergelint audit [--limit <n>]` | judges the last changes that reached the default branch, with or without a pull request, by today's rules and counts what stops them | built |
 | `mergelint can-merge <change>` | judges one change by the rules in `mergelint.toml` | built |
 | `mergelint check` | runs the checks in `mergelint.toml` on this checkout as it is; records nothing | built |
 | `mergelint check <change> [--by <name>]` | runs them on the change's head and records the result, and with `--by` who the author is | built |
@@ -50,8 +50,9 @@ branch, naming the last one names all three, as a pull request would. So:
 - Its records live in comments on that commit, written and trusted by the same
   rules as on a pull request. A record on an earlier commit is about that
   commit, and a new commit needs its own.
-- The comment `check` or `verdict` writes says how many commits the change is
-  and since which one, and its record names that commit as `since=`.
+- The record `check` or `verdict` writes names the commit the change runs
+  since as `since=`. When the change is more than one commit, the comment says
+  so in words too: how many, and since which one.
 
 A commit that is already in the default branch has nothing between the two and
 is judged alone, from the files it changes itself. So is a commit that shares
@@ -158,31 +159,60 @@ A change that could not be judged is never reported as one that can merge.
 
 ## `mergelint audit [--limit <n>]`
 
-Run in a checkout that holds `mergelint.toml`. Judges the last `n` merged pull
-requests of the repository, 30 when left out and 200 at most, each at the head
-it was merged with, by the rules in force today.
+Run in a checkout that holds `mergelint.toml`. Judges the last `n` changes that
+reached the repository's default branch, 30 when left out and 200 at most, by
+the rules in force today.
 
 ```text
 #412  would pass  feat: add search
+4f0c2a9d81b3  would pass  fix: say which list (no pull request, 3 commits)
+9a1e07c35d2f  stopped by mergelint/verdict-covers-head  docs: fix a link (no pull request)
 #411  stopped by team/migration-needs-plan  fix: widen the id column
 #410  not judged: #410 changes 900 files and GitHub listed 100; ...
-3 merged pull requests judged by today's rules: 1 would be stopped, 1 would pass, 1 could not be judged
+landed changes judged by today's rules: 5; 2 would be stopped, 2 would pass, 1 could not be judged
+   1  mergelint/verdict-covers-head
    1  team/migration-needs-plan
 ```
 
-One line per pull request, then the totals, then each rule with the number of
-pull requests it would have stopped, most first. It changes nothing and writes
-nothing. The exit code is `0` whatever it finds.
+One line per change, newest first, then the totals, then each rule with the
+number of changes it would have stopped, most first. A change that had no pull
+request is shown by the first twelve digits of its last commit. It changes
+nothing and writes nothing. The exit code is `0` whatever it finds.
 
-It lists merged pull requests and nothing else. A change that reached the
-default branch without a pull request, pushed to a branch, recorded on its
-commit and then moved to, is not listed and not counted yet.
+The list is the default branch itself, walked back from its newest commit, so
+whatever lies on the way is in it once and in the order it landed:
+
+- A commit that a merged pull request of this repository brought in is that
+  pull request, judged at the head it was merged with. A pull request that
+  landed as several commits is listed once.
+- A commit whose newest `verdict` record names `since=` is the last commit of a
+  change that had no pull request: everything after the commit named, up to
+  it, judged as `can-merge` judged it before it landed. The walk goes on at
+  the commit named. Without a verdict at the commit its newest `checks` record
+  says it. A `since=` naming a commit that does not lie behind the one
+  recorded is not believed.
+- Any other commit is a change of its own, judged alone from the files it
+  changes itself. One pushed with no records is listed, and stopped by the
+  rules that ask for records.
+
+From one commit the walk goes to its first parent, so what a merge commit
+brought in from the side is part of that merge and is not listed again.
+
+What it cannot tell:
+
+- Where the default branch stood between two pushes. A change recorded as
+  running since a commit is judged as one, even when part of it was pushed
+  ahead of the rest.
+- What a record without `since=` reached over. It is about its commit alone,
+  and the commits beneath it are listed on their own.
+- A pull request the forge no longer shows, such as one opened from an account
+  that is gone. Its commit is listed as having had none.
 
 It answers "what would these rules have caught", which is how to choose rules
-before turning them on. Rules that ask for records stop every pull request
-merged before the repository wrote records; that says the records were not
-there, not that the changes were bad. With an oracle configured, rules that ask a
-question are asked for every pull request listed.
+before turning them on. Rules that ask for records stop every change that
+landed before the repository wrote records; that says the records were not
+there, not that the changes were bad. With an oracle configured, rules that ask
+a question are asked for every change listed.
 
 ## `mergelint can-merge <change>`
 

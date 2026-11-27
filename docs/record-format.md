@@ -46,9 +46,9 @@ and nothing else.
 
 ```text
 mergelint-submit sha=<sha> by=<name>
-mergelint-checks sha=<sha> result=<pass|fail>
+mergelint-checks sha=<sha> result=<pass|fail> since=<sha>
 mergelint-verify-start sha=<sha> by=<name>
-mergelint-verdict sha=<sha> verdict=<verdict> by=<name>
+mergelint-verdict sha=<sha> verdict=<verdict> by=<name> since=<sha>
 ```
 
 - The first word is `<prefix>-<kind>`. The prefix is `mergelint` unless
@@ -60,11 +60,14 @@ mergelint-verdict sha=<sha> verdict=<verdict> by=<name>
   abbreviated hash is not accepted.
 - `since=<sha>` names the commit the change runs since: the record is about
   everything after that commit up to `sha`. `check` and `verdict` write it on
-  their `checks` and `verdict` records whenever the change is a commit whose
-  base is known, so a record says by itself how far back it reaches. For a
-  commit judged alone that is its first parent. It is optional, and a full
-  hash when given; on a pull request it is not written, as the pull request
-  says where the change begins.
+  their `checks` and `verdict` records whenever the forge says what the change
+  is based on, so a record says by itself how far back it reaches. GitHub says
+  it for a commit, where a commit judged alone runs since its first parent,
+  and not for a pull request, which says itself where the change begins.
+  `audit` reads it from the newest `verdict` record at a commit, or from the
+  newest `checks` record when the commit has no verdict. It is optional and
+  says nothing on a record of another kind, but wherever it is given it has to
+  be a full hash for the line to hold together.
 - Keys a kind does not know, such as `evidence=<path or url>`, are allowed and
   ignored.
 

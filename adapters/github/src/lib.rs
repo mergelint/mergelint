@@ -1,3 +1,4 @@
+mod landed;
 mod pull;
 mod transport;
 
@@ -12,13 +13,12 @@ use transport::{Cli, Http, Transport};
 const HEAD: &str = "fragment head on Commit { comments(first: 100) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage } } statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } pageInfo { hasNextPage } } } }";
 const PULL: &str = "fragment pull on PullRequest { number headRefOid title body changedFiles author { login __typename } comments(first: 100, after: $comments) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } files(first: 100, after: $files) { nodes { path } pageInfo { hasNextPage endCursor } } commits(last: 1) { totalCount nodes { commit { ...head } } } }";
 const ONE: &str = "query($owner: String!, $name: String!, $number: Int!, $comments: String, $files: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { ...pull } } }";
-const LIST: &str = "query($owner: String!, $name: String!, $limit: Int!, $after: String, $comments: String, $files: String) { repository(owner: $owner, name: $name) { pullRequests(states: [MERGED], first: $limit, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { ...pull } pageInfo { hasNextPage endCursor } } } }";
 const MINIMIZE: &str = "mutation($id: ID!) { minimizeComment(input: {subjectId: $id, classifier: OUTDATED}) { minimizedComment { isMinimized } } }";
 const BRANCH: &str = "query($owner: String!, $name: String!, $branch: String!, $after: String) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $branch, first: 100, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number isCrossRepository headRefName } pageInfo { hasNextPage endCursor } } } }";
-const COMMIT: &str = "query($owner: String!, $name: String!, $sha: GitObjectID!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } object(oid: $sha) { ... on Commit { oid messageHeadline messageBody changedFilesIfAvailable author { name user { login __typename } } parents(first: 1) { nodes { oid } } associatedPullRequests(first: 10) { nodes { number headRefOid baseRefName isCrossRepository repository { nameWithOwner } } } ...head } } } }";
+const OWN: &str = "fragment own on Commit { oid messageHeadline messageBody changedFilesIfAvailable author { name user { login __typename } } parents(first: 1) { nodes { oid } } ...head }";
+const COMMIT: &str = "query($owner: String!, $name: String!, $sha: GitObjectID!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } object(oid: $sha) { ... on Commit { associatedPullRequests(first: 10) { nodes { number headRefOid baseRefName isCrossRepository repository { nameWithOwner } } } ...own } } } }";
 
 const PAGES: usize = 200;
-const LISTED_AT_ONCE: usize = 25;
 const FILES_AT_ONCE: usize = 100;
 const FILE_PAGES: usize = 30;
 const COMPARED_AT_MOST: usize = 300;
@@ -246,7 +246,7 @@ impl Github {
 
     fn commit(&self, at: &Repository, sha: &Sha) -> Result<Value, SourceError> {
         let data = self.query(
-            &format!("{COMMIT} {HEAD}"),
+            &format!("{COMMIT} {OWN} {HEAD}"),
             json!({ "owner": at.owner, "name": at.name, "sha": sha.as_str() }),
         )?;
         let object = &data["repository"]["object"];
@@ -283,34 +283,7 @@ impl Github {
                 commits: 1,
             },
         };
-        let files = since.files;
-        let author = &object["author"];
-        let login = author["user"]["login"]
-            .as_str()
-            .or_else(|| author["name"].as_str())
-            .unwrap_or("ghost");
-        let (comments, checks) = head_of(object)?;
-        Ok(json!({
-            "headRefOid": object["oid"],
-            "title": object["messageHeadline"],
-            "body": object["messageBody"],
-            "changedFiles": if since.commits > 1 {
-                files.len() as u64
-            } else {
-                object["changedFilesIfAvailable"]
-                    .as_u64()
-                    .unwrap_or(files.len() as u64)
-            },
-            "author": {
-                "login": login,
-                "is_bot": author["user"]["__typename"].as_str() == Some("Bot")
-            },
-            "comments": comments,
-            "files": files,
-            "base": since.base,
-            "commits": since.commits,
-            "statusCheckRollup": checks
-        }))
+        commit_sheet(object, since)
     }
 
     fn files_of(&self, at: &Repository, sha: &Sha) -> Result<Vec<Value>, SourceError> {
@@ -346,42 +319,88 @@ impl Github {
         let Some(default) = data["repository"]["defaultBranchRef"]["name"].as_str() else {
             return Ok(None);
         };
-        let compared = match self.transport.get(&format!(
-            "repos/{}/{}/compare/{}...{sha}?per_page=1&page=1",
-            at.owner,
-            at.name,
-            encoded(default)
-        )) {
+        let compared = match self.compared(at, default, sha) {
             Ok(compared) => compared,
             Err(error) if error.0.contains("No common ancestor") => return Ok(None),
             Err(error) => return Err(error),
         };
-        let shapeless = || {
-            SourceError(format!(
-                "GitHub's comparison of {default} with {sha} is not in a shape mergelint knows; the commit cannot be judged"
-            ))
-        };
-        let ahead = compared["ahead_by"].as_u64().ok_or_else(shapeless)?;
-        if ahead < 2 {
+        if ahead_in(&compared, default, sha)? < 2 {
             return Ok(None);
         }
-        let files: Vec<Value> = compared["files"]
-            .as_array()
-            .ok_or_else(shapeless)?
-            .iter()
-            .map(|file| json!({ "path": file["filename"] }))
-            .collect();
-        if files.len() >= COMPARED_AT_MOST {
-            return Err(SourceError(format!(
-                "the {ahead} commits up to {sha} change {COMPARED_AT_MOST} files or more, which is as many as GitHub lists between two commits; open a pull request to have all of them judged"
-            )));
-        }
-        Ok(Some(Since {
-            files,
-            base: compared["merge_base_commit"]["sha"].clone(),
-            commits: ahead,
-        }))
+        between(&compared, default, sha).map(Some)
     }
+
+    fn compared(&self, at: &Repository, base: &str, sha: &Sha) -> Result<Value, SourceError> {
+        self.transport.get(&format!(
+            "repos/{}/{}/compare/{}...{sha}?per_page=1&page=1",
+            at.owner,
+            at.name,
+            encoded(base)
+        ))
+    }
+}
+
+fn shapeless(base: &str, sha: &Sha) -> SourceError {
+    SourceError(format!(
+        "GitHub's comparison of {base} with {sha} is not in a shape mergelint knows; the commit cannot be judged"
+    ))
+}
+
+fn ahead_in(compared: &Value, base: &str, sha: &Sha) -> Result<u64, SourceError> {
+    compared["ahead_by"]
+        .as_u64()
+        .ok_or_else(|| shapeless(base, sha))
+}
+
+fn between(compared: &Value, base: &str, sha: &Sha) -> Result<Since, SourceError> {
+    let ahead = ahead_in(compared, base, sha)?;
+    let files: Vec<Value> = compared["files"]
+        .as_array()
+        .ok_or_else(|| shapeless(base, sha))?
+        .iter()
+        .map(|file| json!({ "path": file["filename"] }))
+        .collect();
+    if files.len() >= COMPARED_AT_MOST {
+        return Err(SourceError(format!(
+            "the {ahead} commits up to {sha} change {COMPARED_AT_MOST} files or more, which is as many as GitHub lists between two commits; open a pull request to have all of them judged"
+        )));
+    }
+    Ok(Since {
+        files,
+        base: compared["merge_base_commit"]["sha"].clone(),
+        commits: ahead,
+    })
+}
+
+fn commit_sheet(object: &Value, since: Since) -> Result<Value, SourceError> {
+    let files = since.files;
+    let author = &object["author"];
+    let login = author["user"]["login"]
+        .as_str()
+        .or_else(|| author["name"].as_str())
+        .unwrap_or("ghost");
+    let (comments, checks) = head_of(object)?;
+    Ok(json!({
+        "headRefOid": object["oid"],
+        "title": object["messageHeadline"],
+        "body": object["messageBody"],
+        "changedFiles": if since.commits > 1 {
+            files.len() as u64
+        } else {
+            object["changedFilesIfAvailable"]
+                .as_u64()
+                .unwrap_or(files.len() as u64)
+        },
+        "author": {
+            "login": login,
+            "is_bot": author["user"]["__typename"].as_str() == Some("Bot")
+        },
+        "comments": comments,
+        "files": files,
+        "base": since.base,
+        "commits": since.commits,
+        "statusCheckRollup": checks
+    }))
 }
 
 fn branch_like(name: &str) -> bool {
@@ -510,46 +529,7 @@ impl ChangeSource for Github {
 
 impl MergedSource for Github {
     fn merged(&self, limit: usize) -> Result<Vec<Merged>, SourceError> {
-        let here = self.here()?;
-        let mut found = Vec::new();
-        let mut after = Value::Null;
-        while found.len() < limit {
-            let data = self.query(
-                &format!("{LIST} {PULL} {HEAD}"),
-                json!({
-                    "owner": here.owner,
-                    "name": here.name,
-                    "limit": (limit - found.len()).min(LISTED_AT_ONCE),
-                    "after": after,
-                    "comments": null,
-                    "files": null
-                }),
-            )?;
-            let pulls = &data["repository"]["pullRequests"];
-            let listed = pulls["nodes"]
-                .as_array()
-                .ok_or_else(|| SourceError("GitHub gave no pull requests".to_owned()))?;
-            for node in listed {
-                let number = node["number"].as_u64().unwrap_or_default();
-                let reference = format!("#{number}");
-                let pull = if partial(node) {
-                    self.pull(&here, number)
-                } else {
-                    shaped(node).map(in_order)
-                };
-                found.push(Merged {
-                    title: node["title"].as_str().unwrap_or_default().to_owned(),
-                    change: pull
-                        .and_then(|pull| read(&pull, &reference, &self.prefix, &self.writers)),
-                    reference,
-                });
-            }
-            if listed.is_empty() || pulls["pageInfo"]["hasNextPage"].as_bool() != Some(true) {
-                break;
-            }
-            after = pulls["pageInfo"]["endCursor"].clone();
-        }
-        Ok(found)
+        self.landed(&self.here()?, limit)
     }
 }
 

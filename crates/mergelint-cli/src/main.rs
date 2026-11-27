@@ -35,7 +35,8 @@ Commands:
   can-merge <change>        Judge a change by the rules in mergelint.toml
   next <change> [--as author|verifier]
                             The one next thing to do for the change
-  audit [--limit <n>]       Judge the last merged pull requests by today's rules
+  audit [--limit <n>]       Judge the last changes that reached the default branch,
+                            with or without a pull request, by today's rules
   rules                     List the rules and presets the installed plugins define
   --version                 Print the version
 ";

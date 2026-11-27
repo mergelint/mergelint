@@ -56,6 +56,7 @@ pub fn resolve(registry: &Registry, config: &Config) -> Result<Ruleset, JudgeErr
 pub struct Audited {
     pub reference: String,
     pub title: String,
+    pub commits: Option<u64>,
     pub outcome: Result<Report, SourceError>,
 }
 
@@ -86,6 +87,12 @@ pub fn audit(
         .map(|merged| Audited {
             reference: merged.reference,
             title: merged.title,
+            commits: merged
+                .change
+                .as_ref()
+                .ok()
+                .and_then(|change| change.span.as_ref())
+                .map(|span| span.commits),
             outcome: merged
                 .change
                 .map(|change| evaluate(&change, &ruleset, &asked(oracle, &ruleset, &change))),

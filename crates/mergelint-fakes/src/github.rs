@@ -68,6 +68,18 @@ impl Pull {
     pub fn reply(&self) -> String {
         one(self.node())
     }
+
+    pub fn merged_into(&self, repository: &str) -> Value {
+        let mut node = self.node();
+        if let Some(fields) = node.as_object_mut() {
+            fields.insert("merged".to_owned(), json!(true));
+            fields.insert(
+                "repository".to_owned(),
+                json!({ "nameWithOwner": repository }),
+            );
+        }
+        node
+    }
 }
 
 fn head(comments: &[Value], checks: &[Value]) -> Value {
@@ -99,12 +111,47 @@ pub fn one(node: Value) -> String {
     json!({ "data": { "repository": { "pullRequest": node } } }).to_string()
 }
 
-pub fn listed(nodes: Vec<Value>, more: Option<&str>) -> String {
-    json!({ "data": { "repository": { "pullRequests": {
-        "nodes": nodes,
-        "pageInfo": { "hasNextPage": more.is_some(), "endCursor": more }
-    } } } })
-    .to_string()
+pub fn line(commits: &[(&str, Option<&str>)]) -> String {
+    let nodes: Vec<Value> = commits
+        .iter()
+        .map(|(sha, parent)| {
+            let parents: Vec<Value> = parent.iter().map(|oid| json!({ "oid": oid })).collect();
+            json!({ "oid": sha, "parents": { "nodes": parents } })
+        })
+        .collect();
+    json!({ "data": { "repository": { "object": { "history": { "nodes": nodes } } } } }).to_string()
+}
+
+pub fn no_line() -> String {
+    json!({ "data": { "repository": { "object": null } } }).to_string()
+}
+
+fn aliased(repository: Option<&str>, commits: Vec<Value>) -> String {
+    let mut fields = serde_json::Map::new();
+    if let Some(repository) = repository {
+        fields.insert("nameWithOwner".to_owned(), json!(repository));
+    }
+    for (index, commit) in commits.into_iter().enumerate() {
+        fields.insert(format!("c{index}"), commit);
+    }
+    json!({ "data": { "repository": fields } }).to_string()
+}
+
+pub fn landed(repository: &str, commits: &[(&str, Option<Value>)]) -> String {
+    aliased(
+        Some(repository),
+        commits
+            .iter()
+            .map(|(sha, pull)| {
+                let pulls: Vec<&Value> = pull.iter().collect();
+                json!({ "oid": sha, "associatedPullRequests": { "nodes": pulls } })
+            })
+            .collect(),
+    )
+}
+
+pub fn own(commits: &[&Commit]) -> String {
+    aliased(None, commits.iter().map(|commit| commit.object()).collect())
 }
 
 pub fn branch(name: &str, number: Option<u64>) -> String {
@@ -158,7 +205,7 @@ impl Commit {
         }
     }
 
-    pub fn reply(&self) -> String {
+    pub fn object(&self) -> Value {
         let mut object = head(&self.comments, &self.checks);
         let pulls: Vec<Value> = self
             .pulls
@@ -200,6 +247,11 @@ impl Commit {
                 .collect();
             fields.insert("parents".to_owned(), json!({ "nodes": parents }));
         }
+        object
+    }
+
+    pub fn reply(&self) -> String {
+        let object = self.object();
         let default = self
             .default_branch
             .as_ref()
