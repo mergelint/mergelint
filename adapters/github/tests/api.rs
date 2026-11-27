@@ -91,6 +91,19 @@ fn a_pull_request_is_read_with_one_query_and_the_token() {
 }
 
 #[test]
+fn a_page_that_says_more_follows_and_not_where_is_not_asked_for_again() {
+    let mut first = Pull::at(&head());
+    first.comments = vec![comment("octo", "OWNER", "Ready.", "01")];
+    first.more_comments = Some("c1".to_owned());
+    let mut reply: Value = serde_json::from_str(&first.reply()).unwrap();
+    reply["data"]["repository"]["pullRequest"]["comments"]["pageInfo"]["endCursor"] = Value::Null;
+    let (url, heard) = http(vec![("200 OK", reply.to_string())]).unwrap();
+    let lost = api(&url).change("7").unwrap_err();
+    assert!(lost.0.contains("not where they go on"), "{}", lost.0);
+    assert_eq!(heard.join().unwrap().len(), 1);
+}
+
+#[test]
 fn comments_beyond_the_first_hundred_are_fetched_and_none_is_read_twice() {
     let mut first = Pull::at(&head());
     first.comments = vec![comment("octo", "OWNER", "Ready.", "01")];

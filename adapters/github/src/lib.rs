@@ -262,6 +262,9 @@ impl Github {
                 return self.with_old_paths(at, number, in_order(gathered));
             }
             whole = Some(gathered);
+            for connection in ["comments", "files"] {
+                continued(&node[connection])?;
+            }
             if let Some(cursor) = node["comments"]["pageInfo"]["endCursor"].as_str() {
                 comments = json!(cursor);
             }
