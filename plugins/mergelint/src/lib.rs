@@ -1,5 +1,7 @@
 use mergelint_engine::{Judgment, Plugin, PresetDefinition, RuleDefinition};
-use mergelint_model::{Change, Found, Options, Outcome, RecordKind, Severity, Verdict, Wanted};
+use mergelint_model::{
+    Change, Found, Options, Outcome, Record, RecordKind, Severity, Verdict, Wanted,
+};
 
 pub fn plugin() -> Plugin {
     Plugin {
@@ -87,60 +89,113 @@ fn ci_passes(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
         .collect()
 }
 
-fn asked_of_the_verifier(wanted: &Wanted, place: &str) -> String {
-    let how = match (&wanted.depth, &wanted.ask) {
+fn at_depth(depth: Option<&String>, ask: Option<&String>) -> String {
+    match (depth, ask) {
         (Some(depth), Some(ask)) => format!(" at the depth `{depth}` ({ask})"),
         (Some(depth), None) => format!(" at the depth `{depth}`"),
         (None, _) => String::new(),
+    }
+}
+
+fn asked_of_the_verifier(change: &Change, wanted: &Wanted, place: &str) -> String {
+    let what = match &wanted.since {
+        Some(since) => format!(
+            "{}, {}{place}{}",
+            match change.verdict_at(&since.after).map(|record| &record.kind) {
+                Some(RecordKind::Verdict(Verdict::Fail)) => format!(
+                    "read the FAIL at {}, verify that what it found is put right and what changed since it",
+                    since.after
+                ),
+                _ => format!(
+                    "read the verdict at {} and verify what changed since it",
+                    since.after
+                ),
+            },
+            match since.commits {
+                1 => "1 commit".to_owned(),
+                more => format!("{more} commits"),
+            },
+            at_depth(since.depth.as_ref(), since.ask.as_ref())
+        ),
+        None => format!(
+            "verify the head{place}{}",
+            at_depth(wanted.depth.as_ref(), wanted.ask.as_ref())
+        ),
     };
-    format!(
-        "verify the head{place}{how}, then record it with `mergelint verdict <change> <verdict> --by <your name>`"
-    )
+    format!("{what}, then record it with `mergelint verdict <change> <verdict> --by <your name>`")
+}
+
+fn uncovered(change: &Change, wanted: &Wanted, newest: &Record) -> Option<String> {
+    let head = &change.head;
+    let Some(first) = &newest.scope.after else {
+        return (!wanted.covered_at(newest.scope.depth.as_deref())).then(|| {
+            format!(
+                "the newest verdict at head {head} was given at the depth `{}`, which does not cover what this change asks for",
+                newest.scope.depth.as_deref().unwrap_or_default()
+            )
+        });
+    };
+    if !wanted.builds_on_verdicts {
+        return Some(format!(
+            "the newest verdict at head {head} is about what changed since {first}, and this repository asks for the whole change to be verified"
+        ));
+    }
+    match change.built_on(newest) {
+        Err(at) => Some(format!(
+            "the newest verdict at head {head} builds on a verdict at {at} that is not on record, or that did not verify"
+        )),
+        Ok(under) => {
+            let covered = std::iter::once(newest)
+                .chain(under)
+                .any(|record| wanted.covered_at(record.scope.depth.as_deref()));
+            (!covered).then(|| {
+                format!(
+                    "the newest verdict at head {head} and the ones it builds on were all given at depths that do not cover what this change asks for"
+                )
+            })
+        }
+    }
 }
 
 fn verdict_covers_head(change: &Change, _: &Options, wanted: &Wanted) -> Vec<Found> {
-    let newest = change
-        .records
-        .iter()
-        .rev()
-        .find_map(|record| match record.kind {
-            RecordKind::Verdict(verdict) if record.sha == change.head => {
-                Some((verdict, record.scope.depth.as_deref()))
-            }
-            _ => None,
-        });
-    match newest {
-        Some((Verdict::Fail, _)) => vec![Found::author(
+    let newest = change.verdict_at(&change.head);
+    let verdict = newest.and_then(|record| match record.kind {
+        RecordKind::Verdict(verdict) => Some(verdict),
+        _ => None,
+    });
+    match (newest, verdict) {
+        (_, Some(Verdict::Fail)) => vec![Found::author(
             format!("the newest verdict at head {} is FAIL", change.head),
             "address what the verifier found and push a new commit",
         )],
         _ if !wanted.needs_verdict() => Vec::new(),
-        Some((verdict, depth)) if verdict.passes() && wanted.covered_at(depth) => Vec::new(),
-        Some((verdict, depth)) if verdict.passes() => vec![
+        (Some(record), Some(verdict)) if verdict.passes() => {
+            match uncovered(change, wanted, record) {
+                None => Vec::new(),
+                Some(why) => vec![
+                    Found::verifier(why, &asked_of_the_verifier(change, wanted, ""))
+                        .held_by(change.verifying()),
+                ],
+            }
+        }
+        (_, Some(verdict)) => vec![
             Found::verifier(
                 format!(
-                    "the newest verdict at head {} was given at the depth `{}`, which does not cover what this change asks for",
+                    "the newest verdict at head {} is {}",
                     change.head,
-                    depth.unwrap_or_default()
+                    verdict.token()
                 ),
-                &asked_of_the_verifier(wanted, ""),
+                &asked_of_the_verifier(change, wanted, " where it can be run"),
             )
             .held_by(change.verifying()),
         ],
-        Some((verdict, _)) => vec![Found::verifier(
-            format!(
-                "the newest verdict at head {} is {}",
-                change.head,
-                verdict.token()
-            ),
-            &asked_of_the_verifier(wanted, " where it can be run"),
-        )
-        .held_by(change.verifying())],
-        None => vec![Found::verifier(
-            format!("no verdict was recorded at head {}", change.head),
-            &asked_of_the_verifier(wanted, ""),
-        )
-        .held_by(change.verifying())],
+        _ => vec![
+            Found::verifier(
+                format!("no verdict was recorded at head {}", change.head),
+                &asked_of_the_verifier(change, wanted, ""),
+            )
+            .held_by(change.verifying()),
+        ],
     }
 }
 

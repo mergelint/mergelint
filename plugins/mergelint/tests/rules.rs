@@ -1,7 +1,7 @@
-use mergelint_engine::{Registry, evaluate};
+use mergelint_engine::{Registry, evaluate, evaluate_since};
 use mergelint_model::{
-    Actor, Answers, Change, CiCheck, Depth, Level, Options, Outcome, Record, RecordKind, RuleId,
-    Scope, Severity, Sha, Verdict,
+    Actor, Answers, Change, CiCheck, Delta, Depth, Level, Options, Outcome, Record, RecordKind,
+    RuleId, Scope, Severity, Sha, Verdict,
 };
 
 fn sha(letter: &str) -> Sha {
@@ -318,8 +318,8 @@ fn depths() -> Vec<Depth> {
 fn verdict_at(verdict: Verdict, depth: Option<&str>) -> Record {
     Record {
         scope: Scope {
-            since: None,
             depth: depth.map(str::to_owned),
+            ..Scope::default()
         },
         ..self::verdict(verdict, "b")
     }
@@ -503,4 +503,175 @@ fn a_verdict_that_is_owed_says_who_has_started_verifying() {
             holder
         );
     }
+}
+
+fn built(verdict: Verdict, at: &str, depth: Option<&str>, after: Option<&str>) -> Record {
+    Record {
+        scope: Scope {
+            depth: depth.map(str::to_owned),
+            after: after.map(sha),
+            ..Scope::default()
+        },
+        ..self::verdict(verdict, at)
+    }
+}
+
+fn judged(
+    builds: bool,
+    paths: &[&str],
+    delta: Option<&Delta>,
+    records: Vec<Record>,
+) -> Vec<(String, String)> {
+    let registry = Registry::with([mergelint_plugin_mergelint::plugin()]).unwrap();
+    let only = Level {
+        rule: RuleId::parse("mergelint/verdict-covers-head").unwrap(),
+        severity: Severity::Error,
+        options: Options::new(),
+    };
+    let ruleset = registry
+        .ruleset(&[], &[only])
+        .unwrap()
+        .verified_at(depths())
+        .building_on_verdicts(builds);
+    let change = Change {
+        head: sha("b"),
+        author: Actor::Agent("worker".to_owned()),
+        title: String::new(),
+        body: String::new(),
+        paths: paths.iter().map(|path| (*path).to_owned()).collect(),
+        ci: Vec::new(),
+        span: None,
+        records,
+        rejected: Vec::new(),
+    };
+    evaluate_since(&change, delta, &ruleset, &Answers::new())
+        .findings
+        .into_iter()
+        .map(|finding| (finding.message, finding.action))
+        .collect()
+}
+
+#[test]
+fn a_verdict_about_what_changed_since_an_earlier_one_covers_the_change_together_with_it() {
+    let full_then = || built(Verdict::Fail, "a", Some("full"), None);
+    for (records, covered) in [
+        (
+            vec![
+                full_then(),
+                built(Verdict::Pass, "b", Some("light"), Some("a")),
+            ],
+            true,
+        ),
+        (
+            vec![
+                built(Verdict::PassWithNotes, "a", Some("full"), None),
+                built(Verdict::Pass, "b", Some("light"), Some("a")),
+            ],
+            true,
+        ),
+        (
+            vec![
+                built(Verdict::Pass, "a", Some("light"), None),
+                built(Verdict::Pass, "b", Some("full"), Some("a")),
+            ],
+            true,
+        ),
+        (
+            vec![
+                built(Verdict::Pass, "c", Some("full"), None),
+                built(Verdict::Fail, "a", Some("light"), Some("c")),
+                built(Verdict::Pass, "b", Some("light"), Some("a")),
+            ],
+            true,
+        ),
+        (
+            vec![
+                built(Verdict::Pass, "a", Some("light"), None),
+                built(Verdict::Pass, "b", Some("light"), Some("a")),
+            ],
+            false,
+        ),
+        (
+            vec![
+                built(Verdict::NotRun, "a", Some("full"), None),
+                built(Verdict::Pass, "b", Some("light"), Some("a")),
+            ],
+            false,
+        ),
+        (
+            vec![built(Verdict::Pass, "b", Some("light"), Some("a"))],
+            false,
+        ),
+        (
+            vec![
+                built(Verdict::Pass, "a", Some("full"), Some("c")),
+                built(Verdict::Pass, "b", Some("light"), Some("a")),
+            ],
+            false,
+        ),
+        (
+            vec![
+                built(Verdict::Pass, "a", Some("full"), Some("b")),
+                built(Verdict::Pass, "b", Some("full"), Some("a")),
+            ],
+            false,
+        ),
+    ] {
+        assert_eq!(
+            judged(true, &CODE, None, records.clone()).is_empty(),
+            covered,
+            "{records:?}"
+        );
+    }
+}
+
+#[test]
+fn a_verdict_about_what_changed_since_another_counts_only_where_the_repository_says_so() {
+    let records = vec![
+        built(Verdict::Fail, "a", Some("full"), None),
+        built(Verdict::Pass, "b", Some("full"), Some("a")),
+    ];
+    assert!(judged(true, &CODE, None, records.clone()).is_empty());
+    assert_eq!(
+        judged(false, &CODE, None, records),
+        [(
+            format!(
+                "the newest verdict at head {} is about what changed since {}, and this repository asks for the whole change to be verified",
+                "b".repeat(40),
+                "a".repeat(40)
+            ),
+            "verify the head at the depth `full`, then record it with `mergelint verdict <change> <verdict> --by <your name>`".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn a_verifier_is_told_what_changed_since_the_last_verdict_and_how_deep_that_is() {
+    let delta = Delta {
+        after: sha("a"),
+        paths: vec!["docs/commands.md".to_owned()],
+        commits: 2,
+    };
+    let told = |builds: bool, earlier: Verdict| {
+        let earlier = vec![built(earlier, "a", Some("full"), None)];
+        judged(builds, &CODE, Some(&delta), earlier)[0].1.clone()
+    };
+    assert_eq!(
+        told(true, Verdict::Pass),
+        format!(
+            "read the verdict at {} and verify what changed since it, 2 commits at the depth `light` (Read the diff.), then record it with `mergelint verdict <change> <verdict> --by <your name>`",
+            "a".repeat(40)
+        )
+    );
+    assert_eq!(
+        told(true, Verdict::Fail),
+        format!(
+            "read the FAIL at {}, verify that what it found is put right and what changed since it, 2 commits at the depth `light` (Read the diff.), then record it with `mergelint verdict <change> <verdict> --by <your name>`",
+            "a".repeat(40)
+        )
+    );
+    assert_eq!(
+        told(false, Verdict::Fail),
+        "verify the head at the depth `full`, then record it with `mergelint verdict <change> <verdict> --by <your name>`"
+    );
 }

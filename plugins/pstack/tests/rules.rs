@@ -123,6 +123,65 @@ fn a_verdict_from_the_authors_account_that_names_nobody_is_not_independent() {
 }
 
 #[test]
+fn a_verdict_the_heads_verdict_builds_on_is_not_the_authors_either() {
+    let rule = only("pstack/author-not-verifier", &[]);
+    let after = |mut verdict: Record, earlier: &str| {
+        verdict.scope.after = Some(sha(earlier));
+        verdict
+    };
+    let whole = "someone who did not write the change verifies the whole of it, then records it with `mergelint verdict <change> <verdict> --by <name> --whole`";
+    let on_the_authors = change(
+        "",
+        vec![
+            pass(agent("worker"), "a"),
+            after(pass(agent("verifier"), "b"), "a"),
+        ],
+    );
+    let report = evaluate(&on_the_authors, &rule, &Answers::new());
+    assert_eq!(
+        report
+            .findings
+            .iter()
+            .map(|finding| (finding.message.as_str(), finding.action.as_str()))
+            .collect::<Vec<_>>(),
+        [(
+            format!(
+                "the verdict on the head builds on one at {} that the change's author recorded",
+                sha("a")
+            )
+            .as_str(),
+            whole
+        )]
+    );
+    let two_below = vec![
+        pass(agent("worker"), "a"),
+        after(pass(agent("other"), "c"), "a"),
+        after(pass(agent("verifier"), "b"), "c"),
+    ];
+    assert_eq!(found(&rule, &change("", two_below)).len(), 1);
+    let unnamed = vec![
+        submitted(agent("worker")),
+        pass(shared(), "a"),
+        after(pass(agent("verifier"), "b"), "a"),
+    ];
+    assert_eq!(
+        found(&rule, &change("", unnamed)),
+        [format!(
+            "the verdict on the head builds on one at {} that comes from the account the author uses and does not say who it is by",
+            sha("a")
+        )]
+    );
+    let on_someone_elses = vec![
+        pass(agent("worker"), "c"),
+        pass(agent("other"), "a"),
+        after(pass(agent("verifier"), "b"), "a"),
+    ];
+    assert!(found(&rule, &change("", on_someone_elses)).is_empty());
+    let the_whole = vec![pass(agent("worker"), "a"), pass(agent("verifier"), "b")];
+    assert!(found(&rule, &change("", the_whole)).is_empty());
+}
+
+#[test]
 fn the_authors_checks_and_older_verdicts_are_not_verdicts_on_head() {
     let rule = only("pstack/author-not-verifier", &[]);
     let checks = Record {

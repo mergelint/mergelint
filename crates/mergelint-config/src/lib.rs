@@ -21,6 +21,7 @@ pub struct Config {
     pub oracle: Option<OracleConfig>,
     pub verify: Vec<Depth>,
     pub land_method: Option<String>,
+    pub builds_on_verdicts: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,6 +44,7 @@ impl Default for Config {
             oracle: None,
             verify: Vec::new(),
             land_method: None,
+            builds_on_verdicts: false,
         }
     }
 }
@@ -66,6 +68,7 @@ pub enum ConfigError {
     InvalidDeclaredRule { rule: String, problem: String },
     InvalidDepth { name: String, problem: String },
     InvalidLandMethod(String),
+    InvalidReverify(String),
 }
 
 impl fmt::Display for ConfigError {
@@ -92,6 +95,10 @@ impl fmt::Display for ConfigError {
             Self::InvalidLandMethod(method) => write!(
                 formatter,
                 "[land] gives method = \"{method}\"; use merge, squash or rebase"
+            ),
+            Self::InvalidReverify(reverify) => write!(
+                formatter,
+                "[records] gives reverify = \"{reverify}\"; use everything or since-last-verdict"
             ),
             Self::InvalidForge => formatter.write_str("[forge] needs a command to run"),
             Self::InvalidOracle => {
@@ -169,6 +176,7 @@ struct RawRecords {
     prefix: Option<String>,
     #[serde(default)]
     writers: Vec<String>,
+    reverify: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -311,12 +319,18 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
             run: check.run,
         });
     }
-    let (prefix, writers) = match file.records {
+    let (prefix, writers, reverify) = match file.records {
         Some(records) => (
             records.prefix.unwrap_or_else(|| PREFIX.to_owned()),
             records.writers,
+            records.reverify,
         ),
-        None => (PREFIX.to_owned(), Vec::new()),
+        None => (PREFIX.to_owned(), Vec::new(), None),
+    };
+    let builds_on_verdicts = match reverify.as_deref() {
+        None | Some("everything") => false,
+        Some("since-last-verdict") => true,
+        Some(other) => return Err(ConfigError::InvalidReverify(other.to_owned())),
     };
     if !is_name(&prefix) {
         return Err(ConfigError::InvalidPrefix(prefix));
@@ -357,6 +371,7 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
             Some(method) => return Err(ConfigError::InvalidLandMethod(method)),
             None => None,
         },
+        builds_on_verdicts,
     })
 }
 
@@ -719,6 +734,27 @@ mod tests {
             assert!(matches!(parse(syntax).unwrap_err(), ConfigError::Syntax(_)));
         }
     }
+    #[test]
+    fn a_verdict_builds_on_an_earlier_one_only_where_the_file_says_so() {
+        assert!(!parse("").unwrap().builds_on_verdicts);
+        assert!(
+            !parse("[records]\nreverify = \"everything\"\n")
+                .unwrap()
+                .builds_on_verdicts
+        );
+        assert!(
+            parse("[records]\nreverify = \"since-last-verdict\"\n")
+                .unwrap()
+                .builds_on_verdicts
+        );
+        assert_eq!(
+            parse("[records]\nreverify = \"never\"\n")
+                .unwrap_err()
+                .to_string(),
+            "[records] gives reverify = \"never\"; use everything or since-last-verdict"
+        );
+    }
+
     #[test]
     fn the_file_may_say_how_a_pull_request_is_merged_when_it_lands() {
         assert_eq!(parse("").unwrap().land_method, None);

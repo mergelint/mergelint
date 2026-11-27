@@ -4,7 +4,7 @@ use crate::oracle;
 use mergelint_adapter_local::Local;
 use mergelint_model::Verdict;
 use mergelint_runtime::{
-    Bench, Dock, Hold, Landing, Started, land as land_change, submit as submit_change,
+    Bench, Dock, Hold, How, Landing, Started, land as land_change, submit as submit_change,
     verdict as record_verdict, verify_start,
 };
 use std::path::Path;
@@ -14,6 +14,7 @@ pub fn verdict(
     token: &str,
     by: Option<&str>,
     notes: Option<&str>,
+    whole: bool,
 ) -> Result<String, String> {
     let verdict = Verdict::parse(token).ok_or_else(|| {
         format!("{token} is not a verdict; use PASS, PASS+NOTES, FAIL, cannot-run or not-run")
@@ -38,7 +39,11 @@ pub fn verdict(
         rules: rules.as_ref().ok(),
         oracle: oracle::port(&jev),
     };
-    let recorded = record_verdict(bench, reference, verdict, by, notes.as_deref(), &config)
+    let how = How {
+        notes: notes.as_deref(),
+        whole,
+    };
+    let recorded = record_verdict(bench, reference, verdict, by, how, &config)
         .map_err(|error| error.to_string())?;
     let by = by.map(|name| format!(" by {name}")).unwrap_or_default();
     Ok(format!(
@@ -89,13 +94,27 @@ pub fn start(reference: &str, by: &str, take_over: bool) -> Result<Started, Stri
 }
 
 pub fn render_started(started: &Started, reference: &str, by: &str) -> Result<String, String> {
-    let asked = match (started.wanted.depth.as_deref(), &started.wanted.ask) {
-        (Some(depth), _) if !started.wanted.needs_verdict() => {
-            format!("depth: {depth}; no verdict is asked for this change\n")
-        }
+    let depth = |depth: Option<&str>, ask: Option<&String>| match (depth, ask) {
         (Some(depth), Some(ask)) => format!("depth: {depth} ({ask})\n"),
         (Some(depth), None) => format!("depth: {depth}\n"),
         (None, _) => String::new(),
+    };
+    let wanted = &started.wanted;
+    let asked = match &wanted.since {
+        Some(since) => format!(
+            "since: {}, where a verdict is recorded; read it, then verify what changed since ({})\n{}",
+            since.after,
+            match since.commits {
+                1 => "1 commit".to_owned(),
+                more => format!("{more} commits"),
+            },
+            depth(since.depth.as_deref(), since.ask.as_ref())
+        ),
+        None if !wanted.needs_verdict() => format!(
+            "depth: {}; no verdict is asked for this change\n",
+            wanted.depth.as_deref().unwrap_or_default()
+        ),
+        None => depth(wanted.depth.as_deref(), wanted.ask.as_ref()),
     };
     let now = started
         .standing

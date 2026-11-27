@@ -115,9 +115,29 @@ pub struct Said<'a> {
     pub wanted: &'a Wanted,
 }
 
+fn built_on(wanted: &Wanted) -> String {
+    let Some(since) = &wanted.since else {
+        return String::new();
+    };
+    let commits = match since.commits {
+        1 => "1 commit".to_owned(),
+        more => format!("{more} commits"),
+    };
+    let depth = match (since.depth.as_deref(), &since.ask) {
+        (Some(depth), Some(ask)) => format!(" It was asked for at the depth `{depth}`: {ask}"),
+        (Some(depth), None) => format!(" It was asked for at the depth `{depth}`."),
+        (None, _) => String::new(),
+    };
+    format!(
+        "This verdict is about what changed since commit `{}`, {commits}, and builds on the verdict recorded there.{depth}\n\n",
+        short(&since.after)
+    )
+}
+
 fn asked(wanted: &Wanted) -> String {
     match (wanted.depth.as_deref(), &wanted.ask) {
         (None, _) => String::new(),
+        _ if wanted.since.is_some() => String::new(),
         (Some(NO_VERDICT), _) => "No verdict is asked for this change.\n\n".to_owned(),
         (Some(depth), Some(ask)) => {
             format!("This change asks to be verified at the depth `{depth}`: {ask}\n\n")
@@ -171,9 +191,10 @@ pub fn verdict(line: String, head: &Sha, given: &Said<'_>, span: Option<&Span>) 
     };
     Card {
         main: format!(
-            "{}### {mark} Verdict: {}\n\n{said}\n\n{}{}",
+            "{}### {mark} Verdict: {}\n\n{said}\n\n{}{}{}",
             hidden(&[line]),
             verdict.token(),
+            built_on(wanted),
             asked(wanted),
             notes
                 .map(str::trim)

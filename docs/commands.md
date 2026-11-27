@@ -7,7 +7,7 @@
 | `mergelint check` | runs the checks in `mergelint.toml` on this checkout as it is; records nothing | built |
 | `mergelint check <change> [--by <name>]` | runs them on the change's head and records the result, and with `--by` who the author is | built |
 | `mergelint submit <change> --by <name>` | records who the author of the change is | built |
-| `mergelint verdict <change> <verdict> [--by <name>] [--notes <file>]` | records a verdict at the change's head, with what was verified | built |
+| `mergelint verdict <change> <verdict> [--by <name>] [--notes <file>] [--whole]` | records a verdict at the change's head, with what was verified | built |
 | `mergelint verify-start <change> --by <name> [--take-over]` | records that a verifier has started on the change's head, so that another one waits | built |
 | `mergelint land <change> [--by <name>]` | judges the change and, only when it can merge, merges it at exactly the head it judged; records that it landed | built |
 | `mergelint init [--extends <preset>]... [--check <name>=<command>]...` | writes a first `mergelint.toml` | built |
@@ -125,6 +125,46 @@ ask  = "Try what the change claims for real, and what it touches."
 A name is lowercase words joined by hyphens. A depth that could never apply,
 such as one listed after a depth with no `only`, is refused when the file is
 read.
+
+## Verifying again after a verdict
+
+A change that was verified and then got new commits is, by default, verified
+whole again. A repository can let the next verdict build on the last one:
+
+```toml
+[records]
+reverify = "since-last-verdict"
+```
+
+- It applies when the newest verdict at an earlier commit verified, `PASS`,
+  `PASS+NOTES` or `FAIL`, and the forge says that commit lies behind the
+  head: nothing was rebased away from under the verdict. A `cannot-run` or
+  `not-run` verified nothing and is not built on, and neither is a verdict
+  whose own footing is not on record or is ten verdicts deep already.
+- `next` then asks the verifier to read that verdict and verify what changed
+  since it, and how many commits that is. After a `FAIL` it asks as well
+  whether what was found is put right. The depth asked is the depth of the
+  paths that changed since, so a fix to the docs after a full verification is
+  verified as a change to the docs.
+- `verdict` writes `after=<that commit>` and the depth of what changed since.
+  `--whole` records a verdict about the whole change all the same. When the
+  forge does not answer what changed since that commit, `verdict` records
+  nothing rather than a verdict about the whole change.
+- `mergelint/verdict-covers-head` accepts a passing verdict that builds on
+  earlier ones when every one of them is on record and verified, back to one
+  that was about the whole change, and at least one of them was given at a
+  depth that covers what the change asks for. Through at most ten.
+- `pstack/author-not-verifier` looks at the verdicts the head's verdict builds
+  on as well. When one of them is the author's, someone else verifies the
+  whole change and records it with `--whole`.
+- Without the setting a verdict that says `after=` does not cover the change.
+
+What is built on is the earlier verifier's word, notes included. Whoever
+verifies what changed since reads what was not tried then, and tries it or
+says it is still not tried. mergelint cannot tell how much an earlier
+verification looked at; it tells only that one is on record, where, and that
+the head grew from there. Through a `[forge] command` nothing is built on:
+such a forge is not asked what changed since a commit.
 
 ## What a command leaves behind when it records
 
@@ -488,7 +528,7 @@ Writes `mergelint-submit sha=<head> by=<name>`: the author of the change
 is the agent of that name, not the account that opened it. Agents that share
 one account need it, or every verdict from that account is the author's own.
 
-## `mergelint verdict <change> <verdict> [--by <name>]`
+## `mergelint verdict <change> <verdict> [--by <name>] [--notes <file>] [--whole]`
 
 Run at the root of a checkout of the change's head. The verdict is
 `PASS`, `PASS+NOTES`, `FAIL`, `cannot-run` or `not-run`. Refuses, like
@@ -500,7 +540,10 @@ given, as a comment on the pull request or the commit, and prints
 `recorded <verdict> at <sha>`. A name is letters, digits, hyphens, underscores
 and dots. When the repository names depths, the record also carries the depth
 this change is asked for, `depth=<name>`, and the comment says what that depth
-asks.
+asks. Where the repository lets a verdict build on an earlier one and one is
+there to build on, the record says `after=<commit>` and the verdict is about
+what changed since; `--whole` says the whole change was verified instead. See
+"Verifying again after a verdict".
 
 `--notes <file>` puts the file's text in the same comment, under "What was
 verified": what was run and what was seen. A verdict and its evidence are then

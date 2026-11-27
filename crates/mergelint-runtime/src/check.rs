@@ -1,6 +1,6 @@
 use crate::card::{self, Card};
 use mergelint_config::Config;
-use mergelint_engine::{Next, Report, Ruleset, evaluate, next, wanted};
+use mergelint_engine::{Next, Report, Ruleset, evaluate, evaluate_since, next, wanted_since};
 use mergelint_model::{
     Actor, Change, Record, RecordKind, Scope, Severity, Sha, Verdict, Wanted, is_agent_name,
 };
@@ -75,6 +75,12 @@ pub enum Landing {
         receipt: Result<(), String>,
         warned: Report,
     },
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct How<'a> {
+    pub notes: Option<&'a str>,
+    pub whole: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -190,7 +196,7 @@ pub fn check(
     };
     let scope = Scope {
         since: before.span.as_ref().and_then(|span| span.base.clone()),
-        depth: None,
+        ..Scope::default()
     };
     let mut lines = Vec::new();
     if author.is_some() {
@@ -317,7 +323,26 @@ fn seen_again(
         ));
     };
     let answers = crate::asked(bench.oracle, rules, &after);
-    let standing = standing(&evaluate(&after, rules, &answers), reference);
+    let since = match crate::since_last_verdict(
+        bench.changes,
+        reference,
+        &after,
+        rules.builds_on_verdicts(),
+    ) {
+        Ok(since) => since,
+        Err(error) => {
+            return Ok((
+                Err(format!(
+                    "what changed since the last verdict could not be read: {error}"
+                )),
+                Some(after),
+            ));
+        }
+    };
+    let standing = standing(
+        &evaluate_since(&after, since.as_ref(), rules, &answers),
+        reference,
+    );
     if let Some(written) = written {
         let _ = bench
             .records
@@ -360,9 +385,10 @@ pub fn verdict(
     reference: &str,
     verdict: Verdict,
     by: Option<&str>,
-    notes: Option<&str>,
+    how: How<'_>,
     config: &Config,
 ) -> Result<Recorded, CheckError> {
+    let How { notes, whole } = how;
     let by = named(by)?;
     let length = notes.map_or(0, |notes| notes.chars().count());
     if length > NOTES {
@@ -370,10 +396,26 @@ pub fn verdict(
     }
     let before = at_head(bench, reference)?;
     let head = before.head.clone();
-    let wanted = wanted(&config.verify, &before.paths);
+    let since = crate::since_last_verdict(
+        bench.changes,
+        reference,
+        &before,
+        config.builds_on_verdicts && !whole,
+    )
+    .map_err(CheckError::Source)?;
+    let wanted = wanted_since(
+        &config.verify,
+        &before.paths,
+        since.as_ref(),
+        config.builds_on_verdicts,
+    );
     let scope = Scope {
         since: before.span.as_ref().and_then(|span| span.base.clone()),
-        depth: wanted.depth.clone(),
+        depth: match &wanted.since {
+            Some(since) => since.depth.clone(),
+            None => wanted.depth.clone(),
+        },
+        after: wanted.since.as_ref().map(|since| since.after.clone()),
     };
     let line = Record::compose(
         &config.prefix,
@@ -431,7 +473,15 @@ pub fn verify_start(
         .change(reference)
         .map_err(CheckError::Source)?;
     let head = before.head.clone();
-    let wanted = wanted(&config.verify, &before.paths);
+    let since =
+        crate::since_last_verdict(bench.changes, reference, &before, config.builds_on_verdicts)
+            .map_err(CheckError::Source)?;
+    let wanted = wanted_since(
+        &config.verify,
+        &before.paths,
+        since.as_ref(),
+        config.builds_on_verdicts,
+    );
     let started = |hold: Hold, standing: Option<String>| Started {
         head: head.clone(),
         hold,

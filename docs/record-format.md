@@ -48,7 +48,7 @@ and nothing else.
 mergelint-submit sha=<sha> by=<name>
 mergelint-checks sha=<sha> result=<pass|fail> since=<sha>
 mergelint-verify-start sha=<sha> by=<name> from=<name>
-mergelint-verdict sha=<sha> verdict=<verdict> by=<name> since=<sha> depth=<name>
+mergelint-verdict sha=<sha> verdict=<verdict> by=<name> since=<sha> depth=<name> after=<sha>
 mergelint-landed sha=<sha> as=<sha> by=<name>
 ```
 
@@ -79,6 +79,12 @@ mergelint-landed sha=<sha> as=<sha> by=<name>
   otherwise the record is a plain start. Whoever started first has the head
   until a `verdict` record at the same commit, or until a start that takes it
   over from them.
+- `after=<sha>` on a `verdict` record names an earlier commit of the same
+  change that carries a verdict: this verdict is about what changed since that
+  commit and builds on the verdict there. `verdict` writes it where the
+  repository lets verdicts build on earlier ones and the forge says that commit
+  lies behind the head. The `depth=` beside it is the depth of what changed
+  since. See "Verifying again after a verdict" in [commands.md](commands.md).
 - `depth=<name>` on a `verdict` record names the depth the change was to be
   verified at when the verdict was given, one of the depths `[[verify]]` lists
   in `mergelint.toml`. `verdict` writes it when a depth takes the change. A

@@ -1,4 +1,4 @@
-use mergelint_model::{Change, Likelihood, Question, Sha};
+use mergelint_model::{Change, Delta, Likelihood, Question, Sha};
 use std::error::Error;
 use std::fmt;
 
@@ -15,6 +15,15 @@ impl Error for SourceError {}
 
 pub trait ChangeSource: fmt::Debug {
     fn change(&self, reference: &str) -> Result<Change, SourceError>;
+
+    fn since(
+        &self,
+        _reference: &str,
+        _change: &Change,
+        _earlier: &Sha,
+    ) -> Result<Option<Delta>, SourceError> {
+        Ok(None)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

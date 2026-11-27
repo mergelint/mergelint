@@ -4,8 +4,8 @@ mod next;
 pub use next::{Next, next};
 
 use mergelint_model::{
-    Answers, Change, DeclaredRule, Demand, Depth, Finding, Found, Level, Options, Part, Question,
-    RuleId, SettingKind, Severity, Wanted, is_name,
+    Answers, Change, DeclaredRule, Delta, Demand, Depth, Finding, Found, Level, Options, Part,
+    Question, RuleId, SettingKind, Severity, Since, Wanted, is_name,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
@@ -272,6 +272,7 @@ impl Registry {
         Ok(Ruleset {
             rules,
             depths: Vec::new(),
+            builds_on_verdicts: false,
         })
     }
 
@@ -325,10 +326,31 @@ pub fn wanted(depths: &[Depth], paths: &[String]) -> Wanted {
     }
 }
 
+pub fn wanted_since(
+    depths: &[Depth],
+    paths: &[String],
+    delta: Option<&Delta>,
+    builds_on_verdicts: bool,
+) -> Wanted {
+    let mut whole = wanted(depths, paths);
+    whole.builds_on_verdicts = builds_on_verdicts;
+    whole.since = delta.map(|delta| {
+        let part = wanted(depths, &delta.paths);
+        Since {
+            after: delta.after.clone(),
+            commits: delta.commits,
+            depth: part.depth,
+            ask: part.ask,
+        }
+    });
+    whole
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Ruleset {
     rules: Vec<(Rule, Severity, Options)>,
     depths: Vec<Depth>,
+    builds_on_verdicts: bool,
 }
 
 impl Ruleset {
@@ -337,8 +359,22 @@ impl Ruleset {
         self
     }
 
-    pub fn wanted(&self, change: &Change) -> Wanted {
-        wanted(&self.depths, &change.paths)
+    pub fn building_on_verdicts(mut self, builds: bool) -> Self {
+        self.builds_on_verdicts = builds;
+        self
+    }
+
+    pub fn builds_on_verdicts(&self) -> bool {
+        self.builds_on_verdicts
+    }
+
+    pub fn wanted(&self, change: &Change, delta: Option<&Delta>) -> Wanted {
+        wanted_since(
+            &self.depths,
+            &change.paths,
+            delta.filter(|_| self.builds_on_verdicts),
+            self.builds_on_verdicts,
+        )
     }
 
     pub fn rules(&self) -> impl Iterator<Item = (&Rule, Severity)> {
@@ -377,7 +413,16 @@ impl Report {
 }
 
 pub fn evaluate(change: &Change, ruleset: &Ruleset, answers: &Answers) -> Report {
-    let wanted = ruleset.wanted(change);
+    evaluate_since(change, None, ruleset, answers)
+}
+
+pub fn evaluate_since(
+    change: &Change,
+    delta: Option<&Delta>,
+    ruleset: &Ruleset,
+    answers: &Answers,
+) -> Report {
+    let wanted = ruleset.wanted(change, delta);
     let mut findings = Vec::new();
     for (rule, severity, options) in &ruleset.rules {
         if !rule.applies(change) {

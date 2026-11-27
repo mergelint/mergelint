@@ -50,7 +50,7 @@ pub fn plugin() -> Plugin {
         name: "pstack",
         rules: vec![RuleDefinition {
             name: "author-not-verifier",
-            summary: "No verdict at the change's head comes from the change's author.",
+            summary: "No verdict at the change's head, and none it builds on, comes from the change's author.",
             options: &[],
             judgment: Judgment::Facts(author_not_verifier),
         }],

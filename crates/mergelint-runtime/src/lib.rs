@@ -2,13 +2,13 @@ mod card;
 mod check;
 
 pub use check::{
-    Bench, CheckError, Checked, Dock, Hold, Landing, Machine, Recorded, Run, Started, Tried, check,
-    land, rehearse, submit, verdict, verify_start,
+    Bench, CheckError, Checked, Dock, Hold, How, Landing, Machine, Recorded, Run, Started, Tried,
+    check, land, rehearse, submit, verdict, verify_start,
 };
 
 use mergelint_config::Config;
-use mergelint_engine::{Registry, RegistryError, Report, Ruleset, evaluate};
-use mergelint_model::{Answers, Change, Level, Options};
+use mergelint_engine::{Registry, RegistryError, Report, Ruleset, evaluate, evaluate_since};
+use mergelint_model::{Answers, Change, Delta, Level, Options};
 use mergelint_ports::{ChangeSource, MergedSource, Oracle, SourceError};
 use std::error::Error;
 use std::fmt;
@@ -50,7 +50,11 @@ pub fn resolve(registry: &Registry, config: &Config) -> Result<Ruleset, JudgeErr
     levels.extend(config.levels.iter().cloned());
     registry
         .ruleset(&config.extends, &levels)
-        .map(|ruleset| ruleset.verified_at(config.verify.clone()))
+        .map(|ruleset| {
+            ruleset
+                .verified_at(config.verify.clone())
+                .building_on_verdicts(config.builds_on_verdicts)
+        })
         .map_err(JudgeError::Rules)
 }
 
@@ -114,5 +118,24 @@ pub fn judge(
         .change(reference)
         .map_err(JudgeError::Source)?;
     let answers = asked(outside.oracle, &ruleset, &change);
-    Ok(evaluate(&change, &ruleset, &answers))
+    let since = since_last_verdict(
+        outside.changes,
+        reference,
+        &change,
+        config.builds_on_verdicts,
+    )
+    .map_err(JudgeError::Source)?;
+    Ok(evaluate_since(&change, since.as_ref(), &ruleset, &answers))
+}
+
+pub(crate) fn since_last_verdict(
+    changes: &dyn ChangeSource,
+    reference: &str,
+    change: &Change,
+    builds_on_verdicts: bool,
+) -> Result<Option<Delta>, SourceError> {
+    match change.last_verified().filter(|_| builds_on_verdicts) {
+        Some(earlier) => changes.since(reference, change, earlier),
+        None => Ok(None),
+    }
 }

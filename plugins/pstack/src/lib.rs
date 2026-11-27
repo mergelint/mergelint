@@ -18,7 +18,7 @@ pub fn plugin() -> Plugin {
         rules: vec![
             RuleDefinition {
                 name: "author-not-verifier",
-                summary: "No verdict at the change's head comes from the change's author.",
+                summary: "No verdict at the change's head, and none it builds on, comes from the change's author.",
                 options: &[],
                 judgment: Judgment::Facts(author_not_verifier),
             },
@@ -86,6 +86,26 @@ fn author_not_verifier(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
                 authors_account.map(ToString::to_string).unwrap_or_default()
             ),
             action,
+        ));
+    }
+    let under = change
+        .verdict_at(&change.head)
+        .and_then(|newest| change.built_on(newest).ok())
+        .unwrap_or_default();
+    for built_on in under {
+        let whose = if built_on.by == change.author {
+            "the change's author recorded"
+        } else if !built_on.names_who() && Some(&built_on.account) == authors_account {
+            "comes from the account the author uses and does not say who it is by"
+        } else {
+            continue;
+        };
+        found.push(Found::verifier(
+            format!(
+                "the verdict on the head builds on one at {} that {whose}",
+                built_on.sha
+            ),
+            "someone who did not write the change verifies the whole of it, then records it with `mergelint verdict <change> <verdict> --by <name> --whole`",
         ));
     }
     found

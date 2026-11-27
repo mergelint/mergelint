@@ -614,3 +614,59 @@ fn land_shows_the_warnings_it_landed_with_and_refuses_a_change_from_elsewhere() 
         );
     }
 }
+
+const BUILDING: &str = "extends = [\"mergelint/recommended\"]\n\n[records]\nreverify = \"since-last-verdict\"\n\n[[verify]]\nname = \"light\"\nonly = [\"docs/**\"]\nask = \"Read the diff.\"\n\n[[verify]]\nname = \"full\"\n";
+
+fn failed_earlier() -> (&'static str, String) {
+    (
+        "hubot",
+        format!(
+            "mergelint-verdict sha={} verdict=FAIL by=verifier depth=full",
+            "a".repeat(40)
+        ),
+    )
+}
+
+fn since_earlier(name: &str) {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    fs::create_dir_all(&folder).unwrap();
+    let compared = format!(
+        "{{\"status\":\"ahead\",\"ahead_by\":2,\"merge_base_commit\":{{\"sha\":\"{}\"}},\"files\":[{{\"filename\":\"docs/commands.md\"}}]}}",
+        "a".repeat(40)
+    );
+    fs::write(folder.join("compare.json"), compared).unwrap();
+}
+
+#[test]
+fn after_a_verdict_a_verifier_is_asked_for_what_changed_since_and_that_verdict_then_covers() {
+    let (head, earlier) = ("b".repeat(40), "a".repeat(40));
+    since_earlier("build-next");
+    let told = asked(
+        "build-next",
+        Some(BUILDING),
+        &[failed_earlier(), checks()],
+        &["next", "7", "--as", "verifier"],
+    );
+    assert_eq!(
+        text(told.stdout),
+        format!(
+            "do: read the FAIL at {earlier}, verify that what it found is put right and what changed since it, 2 commits at the depth `light` (Read the diff.), then record it with `mergelint verdict 7 <verdict> --by <your name>` (no verdict was recorded at head {head})\n"
+        )
+    );
+    let on_top = format!("{} depth=light after={earlier}", verdict("PASS"));
+    let records = [failed_earlier(), checks(), ("hubot", on_top)];
+    since_earlier("build-covered");
+    let covered = judged("build-covered", Some(BUILDING), &records);
+    assert_eq!(text(covered.stdout), "can merge\n");
+    let whole_only = BUILDING.replace(
+        "reverify = \"since-last-verdict\"",
+        "prefix = \"mergelint\"",
+    );
+    let refused = judged("build-refused", Some(&whole_only), &records);
+    assert_eq!(
+        text(refused.stdout),
+        format!(
+            "error  mergelint/verdict-covers-head  the newest verdict at head {head} is about what changed since {earlier}, and this repository asks for the whole change to be verified\ncannot merge\n"
+        )
+    );
+}

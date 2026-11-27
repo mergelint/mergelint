@@ -270,6 +270,7 @@ impl Error for InvalidRecord {}
 pub struct Scope {
     pub since: Option<Sha>,
     pub depth: Option<String>,
+    pub after: Option<Sha>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -285,6 +286,13 @@ pub struct Record {
 impl Record {
     pub fn names_who(&self) -> bool {
         self.by != self.account
+    }
+
+    pub fn verified(&self) -> bool {
+        matches!(
+            self.kind,
+            RecordKind::Verdict(Verdict::Pass | Verdict::PassWithNotes | Verdict::Fail)
+        )
     }
 }
 
@@ -319,7 +327,12 @@ impl Record {
             .as_ref()
             .map(|name| format!(" depth={name}"))
             .unwrap_or_default();
-        format!("{prefix}-{word} sha={sha}{field}{by}{from}{since}{depth}")
+        let after = scope
+            .after
+            .as_ref()
+            .map(|earlier| format!(" after={earlier}"))
+            .unwrap_or_default();
+        format!("{prefix}-{word} sha={sha}{field}{by}{from}{since}{depth}{after}")
     }
 
     pub fn parse(line: &str, prefix: &str, writer: &Actor) -> Option<Result<Self, InvalidRecord>> {
@@ -403,7 +416,16 @@ impl Record {
             by,
             account: writer.clone(),
             comment: None,
-            scope: Scope { since, depth },
+            scope: Scope {
+                since,
+                depth,
+                after: match fields.get("after") {
+                    Some(earlier) => {
+                        Some(Sha::parse(earlier).map_err(|invalid| format!("after is {invalid}"))?)
+                    }
+                    None => None,
+                },
+            },
         })
     }
 }
@@ -417,10 +439,29 @@ pub struct Depth {
 
 pub const NO_VERDICT: &str = "none";
 
+pub const BUILT_ON_AT_MOST: usize = 10;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Delta {
+    pub after: Sha,
+    pub paths: Vec<String>,
+    pub commits: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Since {
+    pub after: Sha,
+    pub commits: u64,
+    pub depth: Option<String>,
+    pub ask: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Wanted {
     pub depth: Option<String>,
     pub ask: Option<String>,
+    pub builds_on_verdicts: bool,
+    pub since: Option<Since>,
     covering: Vec<String>,
 }
 
@@ -434,6 +475,7 @@ impl Wanted {
             depth: Some(depth.name.clone()),
             ask: depth.ask.clone(),
             covering,
+            ..Self::default()
         }
     }
 
@@ -501,6 +543,46 @@ fn record_lines(text: &str) -> Vec<&str> {
 }
 
 impl Change {
+    pub fn last_verified(&self) -> Option<&Sha> {
+        self.records
+            .iter()
+            .rev()
+            .filter(|record| record.sha != self.head && record.verified())
+            .find(|record| {
+                let newest_there = self
+                    .verdict_at(&record.sha)
+                    .is_some_and(|newest| std::ptr::eq(newest, *record));
+                newest_there
+                    && self
+                        .built_on(record)
+                        .is_ok_and(|under| under.len() < BUILT_ON_AT_MOST)
+            })
+            .map(|record| &record.sha)
+    }
+
+    pub fn verdict_at(&self, at: &Sha) -> Option<&Record> {
+        self.records
+            .iter()
+            .rev()
+            .find(|record| record.sha == *at && matches!(record.kind, RecordKind::Verdict(_)))
+    }
+
+    pub fn built_on<'a>(&'a self, verdict: &'a Record) -> Result<Vec<&'a Record>, &'a Sha> {
+        let mut under: Vec<&Record> = Vec::new();
+        let mut earlier = verdict.scope.after.as_ref();
+        while let Some(at) = earlier {
+            let found = self
+                .verdict_at(at)
+                .filter(|record| record.verified() && under.len() < BUILT_ON_AT_MOST);
+            let Some(found) = found else {
+                return Err(at);
+            };
+            under.push(found);
+            earlier = found.scope.after.as_ref();
+        }
+        Ok(under)
+    }
+
     pub fn verifying(&self) -> Option<&Actor> {
         let mut holder: Option<&Actor> = None;
         for record in self.records.iter().filter(|record| record.sha == self.head) {
@@ -798,15 +880,16 @@ mod tests {
             Scope::default(),
             Scope {
                 since: Some(base.clone()),
-                depth: None,
+                ..Scope::default()
             },
             Scope {
-                since: None,
                 depth: Some("light".to_owned()),
+                ..Scope::default()
             },
             Scope {
                 since: Some(base.clone()),
                 depth: Some("full-and-slow".to_owned()),
+                after: Some(base.clone()),
             },
         ];
         for kind in kinds {
@@ -855,7 +938,7 @@ mod tests {
                 &scopes[3]
             ),
             format!(
-                "mergelint-verdict sha={sha} verdict=PASS by=verifier since={base} depth=full-and-slow"
+                "mergelint-verdict sha={sha} verdict=PASS by=verifier since={base} depth=full-and-slow after={base}"
             )
         );
     }
@@ -914,6 +997,10 @@ mod tests {
             (
                 format!("mergelint-verdict sha={sha} verdict=PASS depth=Light"),
                 "depth=Light is not lowercase words joined by hyphens",
+            ),
+            (
+                format!("mergelint-verdict sha={sha} verdict=PASS after=HEAD~2"),
+                "after is not a full lowercase commit hash",
             ),
             (
                 format!("mergelint-verify-start sha={sha} by=b from=a/b"),
@@ -1147,6 +1234,87 @@ mod tests {
             assert_eq!(
                 change.verifying().map(Actor::to_string).as_deref(),
                 holder,
+                "{records:?}"
+            );
+        }
+    }
+    #[test]
+    fn the_last_verified_commit_is_the_newest_other_commit_whose_verdict_can_be_built_on() {
+        let sha = |letter: &str| Sha::parse(&letter.repeat(40)).unwrap();
+        let record = |verdict: Verdict, at: &str| Record {
+            kind: RecordKind::Verdict(verdict),
+            sha: sha(at),
+            by: Actor::Agent("verifier".to_owned()),
+            account: person("octo"),
+            comment: None,
+            scope: Scope::default(),
+        };
+        let after = |mut verdict: Record, earlier: &str| {
+            verdict.scope.after = Some(sha(earlier));
+            verdict
+        };
+        let cases: Vec<(Vec<Record>, Option<&str>)> = vec![
+            (vec![], None),
+            (vec![record(Verdict::Pass, "b")], None),
+            (vec![record(Verdict::Fail, "a")], Some("a")),
+            (
+                vec![
+                    record(Verdict::Pass, "c"),
+                    record(Verdict::PassWithNotes, "a"),
+                ],
+                Some("a"),
+            ),
+            (
+                vec![record(Verdict::Pass, "c"), record(Verdict::NotRun, "a")],
+                Some("c"),
+            ),
+            (vec![record(Verdict::CannotRun, "a")], None),
+            (
+                vec![record(Verdict::Fail, "a"), record(Verdict::Pass, "b")],
+                Some("a"),
+            ),
+            (
+                vec![record(Verdict::Pass, "a"), record(Verdict::NotRun, "a")],
+                None,
+            ),
+            (
+                vec![
+                    record(Verdict::Pass, "c"),
+                    record(Verdict::Pass, "a"),
+                    record(Verdict::CannotRun, "a"),
+                ],
+                Some("c"),
+            ),
+            (
+                vec![
+                    record(Verdict::Pass, "c"),
+                    after(record(Verdict::Pass, "a"), "d"),
+                ],
+                Some("c"),
+            ),
+            (
+                vec![
+                    record(Verdict::Pass, "c"),
+                    after(record(Verdict::Pass, "a"), "c"),
+                ],
+                Some("a"),
+            ),
+        ];
+        for (records, expected) in cases {
+            let change = Change {
+                head: sha("b"),
+                author: person("octo"),
+                title: String::new(),
+                body: String::new(),
+                paths: Vec::new(),
+                ci: Vec::new(),
+                span: None,
+                records: records.clone(),
+                rejected: Vec::new(),
+            };
+            assert_eq!(
+                change.last_verified().map(Sha::as_str),
+                expected.map(|letter| letter.repeat(40)).as_deref(),
                 "{records:?}"
             );
         }

@@ -1,20 +1,41 @@
 use mergelint_config::parse;
 use mergelint_engine::{Judgment, Plugin, Registry, Report, RuleDefinition, Ruleset};
 use mergelint_model::{
-    Actor, Change, Found, Level, Options, Record, RecordKind, RuleId, Scope, Severity, Sha, Span,
-    Verdict, Wanted,
+    Actor, Change, Delta, Found, Level, Options, Record, RecordKind, RuleId, Scope, Severity, Sha,
+    Span, Verdict, Wanted,
 };
 use mergelint_ports::{
     ChangeSource, Checkout, Lander, LocalError, PassCache, Ran, RecordWriter, Runner, SourceError,
     Turn,
 };
 use mergelint_runtime::{
-    Bench, CheckError, Dock, Hold, Landing, Machine, Started, check, land, rehearse, submit,
-    verdict, verify_start,
+    Bench, CheckError, Dock, Hold, How, Landing, Machine, Recorded, Started, check, land, rehearse,
+    submit, verify_start,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
+
+fn verdict(
+    bench: Bench<'_>,
+    reference: &str,
+    verdict: Verdict,
+    by: Option<&str>,
+    notes: Option<&str>,
+    config: &mergelint_config::Config,
+) -> Result<Recorded, CheckError> {
+    mergelint_runtime::verdict(
+        bench,
+        reference,
+        verdict,
+        by,
+        How {
+            notes,
+            whole: false,
+        },
+        config,
+    )
+}
 
 fn sha(letter: &str) -> Sha {
     Sha::parse(&letter.repeat(40)).unwrap()
@@ -81,6 +102,9 @@ struct Forge {
     shows_what_was_written: bool,
     shown_first: Vec<Record>,
     shown_last: Vec<Record>,
+    changed_since: Option<Delta>,
+    cannot_say_what_changed: bool,
+    asked_since: RefCell<Vec<String>>,
     lands: bool,
     admits: bool,
     takes_records: bool,
@@ -144,6 +168,22 @@ impl ChangeSource for Forge {
             records,
             rejected,
         })
+    }
+
+    fn since(&self, _: &str, _: &Change, earlier: &Sha) -> Result<Option<Delta>, SourceError> {
+        if self.cannot_say_what_changed {
+            return Err(SourceError("the forge did not answer".to_owned()));
+        }
+        Ok(self.changed(earlier))
+    }
+}
+
+impl Forge {
+    fn changed(&self, earlier: &Sha) -> Option<Delta> {
+        self.asked_since.borrow_mut().push(earlier.to_string());
+        self.changed_since
+            .clone()
+            .filter(|delta| delta.after == *earlier)
     }
 }
 
@@ -268,6 +308,9 @@ fn forge(head: &str) -> Forge {
         shows_what_was_written: false,
         shown_first: Vec::new(),
         shown_last: Vec::new(),
+        changed_since: None,
+        cannot_say_what_changed: false,
+        asked_since: RefCell::new(Vec::new()),
         lands: true,
         admits: true,
         takes_records: true,
@@ -1417,4 +1460,153 @@ fn a_change_from_somewhere_else_is_refused_before_it_is_read_or_judged() {
         CheckError::Source(SourceError("7 is somewhere else".to_owned()))
     );
     assert!(forge.landed.borrow().is_empty());
+}
+
+const BUILDING: &str = "[records]\nreverify = \"since-last-verdict\"\n\n[[verify]]\nname = \"light\"\nonly = [\"docs/**\"]\nask = \"Read the diff.\"\n\n[[verify]]\nname = \"full\"\n";
+
+fn verified_earlier() -> Forge {
+    let mut forge = forge("b");
+    forge.paths = vec!["src/lib.rs".to_owned(), "docs/commands.md".to_owned()];
+    forge.recorded = vec![recorded(RecordKind::Verdict(Verdict::Fail), "a", "v")];
+    forge.changed_since = Some(Delta {
+        after: sha("a"),
+        paths: vec!["docs/commands.md".to_owned()],
+        commits: 2,
+    });
+    forge
+}
+
+#[test]
+fn a_verdict_after_an_earlier_one_says_which_it_builds_on_and_how_deep_the_rest_was() {
+    let (head, earlier) = ("b".repeat(40), "a".repeat(40));
+    let forge = verified_earlier();
+    let desk = desk("b", true);
+    verdict(
+        bench(&forge, &desk),
+        "7",
+        Verdict::Pass,
+        Some("verifier"),
+        None,
+        &parse(BUILDING).unwrap(),
+    )
+    .unwrap();
+    let written = forge.written.borrow();
+    assert!(
+        written[0].starts_with(&format!(
+            "7: <!--\nmergelint-verdict sha={head} verdict=PASS by=verifier depth=light after={earlier}\n-->\n### ✅ Verdict: PASS\n\n`verifier` verified commit `bbbbbbbbbbbb` and found that it holds.\n\nThis verdict is about what changed since commit `aaaaaaaaaaaa`, 2 commits, and builds on the verdict recorded there. It was asked for at the depth `light`: Read the diff.\n\n<sub>"
+        )),
+        "{}",
+        written[0]
+    );
+}
+
+#[test]
+fn a_verdict_is_not_recorded_when_the_forge_cannot_say_what_changed_since_the_last_one() {
+    let mut forge = verified_earlier();
+    forge.cannot_say_what_changed = true;
+    let desk = desk("b", true);
+    let refused = verdict(
+        bench(&forge, &desk),
+        "7",
+        Verdict::Pass,
+        Some("verifier"),
+        None,
+        &parse(BUILDING).unwrap(),
+    )
+    .unwrap_err();
+    assert_eq!(refused.to_string(), "the forge did not answer");
+    assert!(forge.written.borrow().is_empty());
+    mergelint_runtime::verdict(
+        bench(&forge, &desk),
+        "7",
+        Verdict::Pass,
+        Some("verifier"),
+        How {
+            notes: None,
+            whole: true,
+        },
+        &parse(BUILDING).unwrap(),
+    )
+    .unwrap();
+    assert!(forge.written.borrow()[0].contains("verdict=PASS by=verifier depth=full\n"));
+}
+
+#[test]
+fn a_verdict_is_about_the_whole_change_when_asked_so_or_when_nothing_was_verified_before() {
+    let head = "b".repeat(40);
+    let whole =
+        format!("7: <!--\nmergelint-verdict sha={head} verdict=PASS by=verifier depth=full\n-->\n");
+    let desk = desk("b", true);
+    let asked_whole = verified_earlier();
+    mergelint_runtime::verdict(
+        bench(&asked_whole, &desk),
+        "7",
+        Verdict::Pass,
+        Some("verifier"),
+        How {
+            notes: None,
+            whole: true,
+        },
+        &parse(BUILDING).unwrap(),
+    )
+    .unwrap();
+    assert!(asked_whole.written.borrow()[0].starts_with(&whole));
+    assert!(asked_whole.asked_since.borrow().is_empty());
+    let mut unrelated = verified_earlier();
+    unrelated.changed_since = None;
+    let mut unverified = verified_earlier();
+    unverified.recorded = vec![recorded(RecordKind::Verdict(Verdict::NotRun), "a", "v")];
+    for forge in [unrelated, unverified] {
+        verdict(
+            bench(&forge, &desk),
+            "7",
+            Verdict::Pass,
+            Some("verifier"),
+            None,
+            &parse(BUILDING).unwrap(),
+        )
+        .unwrap();
+        assert!(forge.written.borrow()[0].starts_with(&whole));
+    }
+    let off = verified_earlier();
+    let depths_only = BUILDING.replace(
+        "reverify = \"since-last-verdict\"",
+        "prefix = \"mergelint\"",
+    );
+    verdict(
+        bench(&off, &desk),
+        "7",
+        Verdict::Pass,
+        Some("verifier"),
+        None,
+        &parse(&depths_only).unwrap(),
+    )
+    .unwrap();
+    assert!(off.written.borrow()[0].starts_with(&whole));
+    assert!(off.asked_since.borrow().is_empty());
+}
+
+#[test]
+fn a_verifier_who_starts_is_told_what_changed_since_the_last_verdict() {
+    let forge = verified_earlier();
+    let desk = desk("b", true);
+    let started = verify_start(
+        bench(&forge, &desk),
+        "7",
+        "verifier-a",
+        false,
+        &parse(BUILDING).unwrap(),
+    )
+    .unwrap();
+    let since = started.wanted.since.unwrap();
+    assert_eq!(
+        (
+            since.after,
+            since.commits,
+            since.depth.as_deref(),
+            since.ask.as_deref()
+        ),
+        (sha("a"), 2, Some("light"), Some("Read the diff."))
+    );
+    assert_eq!(started.wanted.depth.as_deref(), Some("full"));
 }

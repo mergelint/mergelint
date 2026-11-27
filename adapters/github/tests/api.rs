@@ -1296,3 +1296,52 @@ fn a_change_named_by_its_own_repositorys_address_is_landed_whatever_the_letter_c
     );
     heard.join().unwrap();
 }
+
+#[test]
+fn what_changed_since_a_commit_is_asked_of_the_forge_and_told_only_when_that_commit_lies_behind() {
+    let earlier = Sha::parse(&"a".repeat(40)).unwrap();
+    let diverged = json!({
+        "status": "diverged",
+        "ahead_by": 2,
+        "behind_by": 1,
+        "merge_base_commit": { "sha": "c".repeat(40) },
+        "files": []
+    });
+    let many: Vec<String> = (0..300)
+        .map(|index| format!("src/file{index}.rs"))
+        .collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    let (url, heard) = http(vec![
+        ("200 OK", Pull::at(&head()).reply()),
+        ("200 OK", compared_moved(2, earlier.as_str(), &MOVED)),
+        ("200 OK", diverged.to_string()),
+        (
+            "404 Not Found",
+            json!({ "message": "Not Found" }).to_string(),
+        ),
+        ("200 OK", compared(2, earlier.as_str(), &many)),
+        (
+            "502 Bad Gateway",
+            json!({ "message": "Server Error" }).to_string(),
+        ),
+    ])
+    .unwrap();
+    let api = api(&url);
+    let change = api.change("7").unwrap();
+    let delta = api.since("7", &change, &earlier).unwrap().unwrap();
+    assert_eq!(delta.after, earlier);
+    assert_eq!(delta.commits, 2);
+    assert_eq!(
+        delta.paths,
+        ["docs/guide.md", "src/guide.rs", "docs/commands.md"]
+    );
+    assert_eq!(api.since("7", &change, &earlier).unwrap(), None);
+    assert_eq!(api.since("7", &change, &earlier).unwrap(), None);
+    assert_eq!(api.since("7", &change, &earlier).unwrap(), None);
+    assert!(api.since("7", &change, &earlier).is_err());
+    let heard = heard.join().unwrap();
+    assert!(heard[1].head.starts_with(&format!(
+        "get /repos/acme/widgets/compare/{earlier}...{}?per_page=1&page=1 http/1.1\r\n",
+        head()
+    )));
+}

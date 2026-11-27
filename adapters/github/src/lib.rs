@@ -4,7 +4,7 @@ mod transport;
 
 pub use transport::Endpoints;
 
-use mergelint_model::{Change, Sha};
+use mergelint_model::{Change, Delta, Sha};
 use mergelint_ports::{ChangeSource, Lander, Merged, MergedSource, RecordWriter, SourceError};
 use pull::read;
 use serde_json::{Value, json};
@@ -669,6 +669,42 @@ impl ChangeSource for Github {
             Place::Commit(at, sha) => self.commit(&at, &sha)?,
         };
         read(&pull, reference, &self.prefix, &self.writers)
+    }
+
+    fn since(
+        &self,
+        reference: &str,
+        change: &Change,
+        earlier: &Sha,
+    ) -> Result<Option<Delta>, SourceError> {
+        let (Place::Pull(at, _) | Place::Commit(at, _)) = self.place(reference)?;
+        let compared = match self.compared(&at, earlier.as_str(), &change.head) {
+            Ok(compared) => compared,
+            Err(error) if error.0.contains("(HTTP 404)") => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        if compared["status"].as_str() != Some("ahead") {
+            return Ok(None);
+        }
+        let Ok(between) = between(&compared, earlier.as_str(), &change.head) else {
+            return Ok(None);
+        };
+        let mut paths: Vec<String> = Vec::new();
+        for file in &between.files {
+            for name in [&file["path"], &file["previous"]] {
+                if let Some(path) = name
+                    .as_str()
+                    .filter(|path| !paths.iter().any(|known| known == path))
+                {
+                    paths.push(path.to_owned());
+                }
+            }
+        }
+        Ok(Some(Delta {
+            after: earlier.clone(),
+            paths,
+            commits: between.commits,
+        }))
     }
 }
 

@@ -136,6 +136,15 @@ user has said this repository works that way.
    people waiting, and the repository has already decided what this kind of
    change needs. Step 3 is then about how to do what was asked, not a reason
    to do more. When the line names no depth, step 3 is the whole of it.
+
+   When the line says "read the verdict at `<commit>` and verify what changed
+   since it", or "read the FAIL at `<commit>`", an earlier verification of
+   this change is on record and yours builds on it. Read that verdict and its notes first, on the pull request
+   or on that commit. Verify what changed since that commit
+   (`git diff <commit>..<head>`), whether what it found is put right, and
+   what its notes say was not tried. Do not verify again what it tried and
+   found to hold. If you verify the whole change all the same, record it
+   with `--whole`.
 3. Verify it yourself, all of it: every commit of the pull request, or for a
    commit everything since the default branch as the forge has it
    (`git fetch`, then `git diff origin/<default branch>...<commit>`), not only

@@ -27,11 +27,13 @@ Commands:
                             --by also records who the author is
   submit <change> --by <name>
                             Record who the author of the change is
-  verdict <change> <verdict> [--by <name>] [--notes <file>]
+  verdict <change> <verdict> [--by <name>] [--notes <file>] [--whole]
                             Record a verdict at the change's head:
                             PASS, PASS+NOTES, FAIL, cannot-run or not-run.
                             --notes puts the file's text, what was verified and
-                            how, in the same comment
+                            how, in the same comment. --whole says the whole
+                            change was verified, where the repository would let
+                            the verdict build on an earlier one
   verify-start <change> --by <name> [--take-over]
                             Record that <name> has started verifying the head,
                             so that another verifier waits; says no when someone
@@ -166,7 +168,7 @@ fn main() -> ExitCode {
             }
         }
         ["verdict", rest @ ..] => {
-            let Some((given, plain)) = options(rest, &["--by", "--notes"], &[]) else {
+            let Some((given, plain)) = options(rest, &["--by", "--notes"], &["--whole"]) else {
                 return fail(USAGE, USAGE_ERROR);
             };
             match plain.as_slice() {
@@ -181,6 +183,7 @@ fn main() -> ExitCode {
                     token,
                     given.value("--by"),
                     given.value("--notes"),
+                    given.has("--whole"),
                 )),
                 _ => fail(USAGE, USAGE_ERROR),
             }
