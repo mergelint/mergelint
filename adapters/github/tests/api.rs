@@ -1094,3 +1094,18 @@ fn a_renamed_file_the_forge_gives_no_old_path_for_stops_the_judgement() {
     );
     heard.join().unwrap();
 }
+
+#[test]
+fn the_file_a_copy_was_made_from_is_not_a_path_the_change_touches() {
+    let copied = json!({ "files": [
+        { "filename": "docs/guide.md", "previous_filename": "src/guide.rs", "status": "copied" }
+    ] });
+    let (url, heard) = http(vec![
+        ("200 OK", Commit::at(&head()).reply()),
+        ("200 OK", compared(1, &"a".repeat(40), &[])),
+        ("200 OK", copied.to_string()),
+    ])
+    .unwrap();
+    assert_eq!(api(&url).change(&head()).unwrap().paths, ["docs/guide.md"]);
+    heard.join().unwrap();
+}

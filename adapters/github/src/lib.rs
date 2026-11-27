@@ -413,7 +413,7 @@ impl Github {
                 .as_array()
                 .into_iter()
                 .flatten()
-                .map(|file| json!({ "path": file["filename"], "previous": file["previous_filename"] }))
+                .map(listed_file)
                 .collect();
             let last = names.len() < FILES_AT_ONCE;
             files.extend(names);
@@ -474,7 +474,7 @@ fn between(compared: &Value, base: &str, sha: &Sha) -> Result<Since, SourceError
         .as_array()
         .ok_or_else(|| shapeless(base, sha))?
         .iter()
-        .map(|file| json!({ "path": file["filename"], "previous": file["previous_filename"] }))
+        .map(listed_file)
         .collect();
     if files.len() >= COMPARED_AT_MOST {
         return Err(SourceError(format!(
@@ -581,6 +581,14 @@ fn comment(node: &Value) -> Value {
 
 fn nodes(connection: &Value) -> Vec<Value> {
     connection["nodes"].as_array().cloned().unwrap_or_default()
+}
+
+fn listed_file(file: &Value) -> Value {
+    let moved_from = match file["status"].as_str() {
+        Some("renamed") => file["previous_filename"].clone(),
+        _ => Value::Null,
+    };
+    json!({ "path": file["filename"], "previous": moved_from })
 }
 
 fn said(connection: &Value) -> Vec<Value> {
