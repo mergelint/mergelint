@@ -147,7 +147,10 @@ reverify = "since-last-verdict"
   already. Of the commits that are left, the one whose verdict was written
   last is taken, and the forge is asked whether that commit lies behind the
   head. When it does not, because it was rebased away from under the
-  verdict, nothing is built on: no older verdict is tried in its place.
+  verdict, nothing is built on: no older verdict is tried in its place. Nor
+  is anything built on when three hundred files or more changed since that
+  commit, which is as many as GitHub lists. An answer about it that cannot
+  be read is an error, not a reason to verify the whole change.
 - `next` then asks the verifier to read that verdict and verify what changed
   since it, and how many commits that is. After a `FAIL` it asks as well
   whether what was found is put right. The depth asked is the depth of the

@@ -657,6 +657,27 @@ fn forty_zeros_are_a_commit_hash_and_a_short_or_shouted_hash_gets_a_hint() {
 }
 
 #[test]
+fn a_commit_whose_files_github_does_not_list_is_not_taken_to_change_none() {
+    let mut commit = Commit::at(&head());
+    commit.changed_files = None;
+    let (url, heard) = http(vec![
+        ("200 OK", commit.reply()),
+        ("200 OK", alone()),
+        ("200 OK", json!({ "sha": head() }).to_string()),
+    ])
+    .unwrap();
+    let unlisted = api(&url).change(&head()).unwrap_err();
+    assert_eq!(
+        unlisted.0,
+        format!(
+            "GitHub's list of the files of the commit {} is not in a shape mergelint knows; it cannot be judged from part of its files",
+            head()
+        )
+    );
+    assert_eq!(heard.join().unwrap().len(), 3);
+}
+
+#[test]
 fn a_commit_with_more_files_than_can_be_listed_is_not_judged_from_part_of_them() {
     let names: Vec<String> = (0..100)
         .map(|index| format!("src/file{index}.rs"))
@@ -1484,6 +1505,11 @@ fn what_changed_since_a_commit_is_asked_of_the_forge_and_told_only_when_that_com
             "502 Bad Gateway",
             json!({ "message": "Server Error" }).to_string(),
         ),
+        ("200 OK", json!({ "ahead_by": 2, "files": [] }).to_string()),
+        (
+            "200 OK",
+            json!({ "status": "ahead", "ahead_by": 2 }).to_string(),
+        ),
     ])
     .unwrap();
     let api = api(&url);
@@ -1499,6 +1525,15 @@ fn what_changed_since_a_commit_is_asked_of_the_forge_and_told_only_when_that_com
     assert_eq!(api.since("7", &change, &earlier).unwrap(), None);
     assert_eq!(api.since("7", &change, &earlier).unwrap(), None);
     assert!(api.since("7", &change, &earlier).is_err());
+    for _ in ["no status", "no files"] {
+        assert_eq!(
+            api.since("7", &change, &earlier).unwrap_err().0,
+            format!(
+                "GitHub's comparison of {earlier} with {} is not in a shape mergelint knows; the commit cannot be judged",
+                head()
+            )
+        );
+    }
     let heard = heard.join().unwrap();
     assert!(heard[1].head.starts_with(&format!(
         "get /repos/acme/widgets/compare/{earlier}...{}?per_page=1&page=1 http/1.1\r\n",

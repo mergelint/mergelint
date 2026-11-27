@@ -486,8 +486,12 @@ impl Github {
             ))?;
             let names: Vec<Value> = listed["files"]
                 .as_array()
-                .into_iter()
-                .flatten()
+                .ok_or_else(|| {
+                    SourceError(format!(
+                        "GitHub's list of the files of the commit {sha} is not in a shape mergelint knows; it cannot be judged from part of its files"
+                    ))
+                })?
+                .iter()
                 .map(listed_file)
                 .collect();
             let last = names.len() < FILES_AT_ONCE;
@@ -770,12 +774,18 @@ impl ChangeSource for Github {
             Err(error) if error.0.contains("(HTTP 404)") => return Ok(None),
             Err(error) => return Err(error),
         };
-        if compared["status"].as_str() != Some("ahead") {
+        match compared["status"].as_str() {
+            Some("ahead") => {}
+            Some(_) => return Ok(None),
+            None => return Err(shapeless(earlier.as_str(), &change.head)),
+        }
+        let too_many_to_list = compared["files"]
+            .as_array()
+            .is_some_and(|files| files.len() >= COMPARED_AT_MOST);
+        if too_many_to_list {
             return Ok(None);
         }
-        let Ok(between) = between(&compared, earlier.as_str(), &change.head) else {
-            return Ok(None);
-        };
+        let between = between(&compared, earlier.as_str(), &change.head)?;
         let mut paths: Vec<String> = Vec::new();
         for file in &between.files {
             for name in [&file["path"], &file["previous"]] {
