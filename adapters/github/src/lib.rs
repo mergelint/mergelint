@@ -12,7 +12,7 @@ use transport::{Cli, Http, Transport};
 
 const HEAD: &str = "fragment head on Commit { comments(first: 100) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } pageInfo { hasNextPage endCursor } } } }";
 const MORE_OF_HEAD: &str = "query($owner: String!, $name: String!, $sha: GitObjectID!, $comments: String, $checks: String, $withComments: Boolean!, $withChecks: Boolean!) { repository(owner: $owner, name: $name) { object(oid: $sha) { ... on Commit { comments(first: 100, after: $comments) @include(if: $withComments) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } statusCheckRollup @include(if: $withChecks) { contexts(first: 100, after: $checks) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } pageInfo { hasNextPage endCursor } } } } } } }";
-const PULL: &str = "fragment pull on PullRequest { number headRefOid title body changedFiles author { login __typename } comments(first: 100, after: $comments) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } files(first: 100, after: $files) { nodes { path } pageInfo { hasNextPage endCursor } } commits(last: 1) { totalCount nodes { commit { ...head } } } }";
+const PULL: &str = "fragment pull on PullRequest { number headRefOid title body changedFiles author { login __typename } comments(first: 100, after: $comments) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } files(first: 100, after: $files) { nodes { path changeType } pageInfo { hasNextPage endCursor } } commits(last: 1) { totalCount nodes { commit { ...head } } } }";
 const ONE: &str = "query($owner: String!, $name: String!, $number: Int!, $comments: String, $files: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { ...pull } } }";
 const MINIMIZE: &str = "mutation($id: ID!) { minimizeComment(input: {subjectId: $id, classifier: OUTDATED}) { minimizedComment { isMinimized } } }";
 const BRANCH: &str = "query($owner: String!, $name: String!, $branch: String!, $after: String) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $branch, first: 100, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number isCrossRepository headRefName } pageInfo { hasNextPage endCursor } } } }";
@@ -238,7 +238,7 @@ impl Github {
                 }
             };
             if !partial(node) {
-                return Ok(in_order(gathered));
+                return self.with_old_paths(at, number, in_order(gathered));
             }
             whole = Some(gathered);
             if let Some(cursor) = node["comments"]["pageInfo"]["endCursor"].as_str() {
@@ -339,6 +339,61 @@ impl Github {
         )))
     }
 
+    fn with_old_paths(
+        &self,
+        at: &Repository,
+        number: u64,
+        mut pull: Value,
+    ) -> Result<Value, SourceError> {
+        let renamed = |file: &Value| file["changeType"].as_str() == Some("RENAMED");
+        if !pull["files"]
+            .as_array()
+            .is_some_and(|files| files.iter().any(renamed))
+        {
+            return Ok(pull);
+        }
+        let partly = || {
+            SourceError(format!(
+                "the pull request {number} renames files and GitHub does not say from what; it cannot be judged from part of its paths"
+            ))
+        };
+        let mut moved: Vec<(String, String)> = Vec::new();
+        let mut whole = false;
+        for page in 1..=FILE_PAGES {
+            let listed = self.transport.get(&format!(
+                "repos/{}/{}/pulls/{number}/files?per_page={FILES_AT_ONCE}&page={page}",
+                at.owner, at.name
+            ))?;
+            let files = listed.as_array().ok_or_else(partly)?;
+            for file in files {
+                if let (Some(now), Some(before)) = (
+                    file["filename"].as_str(),
+                    file["previous_filename"].as_str(),
+                ) {
+                    moved.push((now.to_owned(), before.to_owned()));
+                }
+            }
+            if files.len() < FILES_AT_ONCE {
+                whole = true;
+                break;
+            }
+        }
+        if !whole {
+            return Err(partly());
+        }
+        for file in pull["files"].as_array_mut().into_iter().flatten() {
+            if renamed(file) {
+                let before = moved
+                    .iter()
+                    .find(|(now, _)| file["path"].as_str() == Some(now.as_str()))
+                    .map(|(_, before)| before.clone())
+                    .ok_or_else(partly)?;
+                file["previous"] = json!(before);
+            }
+        }
+        Ok(pull)
+    }
+
     fn head_of_pull(&self, at: &Repository, node: &Value) -> Result<Head, SourceError> {
         self.head(
             at,
@@ -358,7 +413,7 @@ impl Github {
                 .as_array()
                 .into_iter()
                 .flatten()
-                .map(|file| json!({ "path": file["filename"] }))
+                .map(|file| json!({ "path": file["filename"], "previous": file["previous_filename"] }))
                 .collect();
             let last = names.len() < FILES_AT_ONCE;
             files.extend(names);
@@ -419,7 +474,7 @@ fn between(compared: &Value, base: &str, sha: &Sha) -> Result<Since, SourceError
         .as_array()
         .ok_or_else(|| shapeless(base, sha))?
         .iter()
-        .map(|file| json!({ "path": file["filename"] }))
+        .map(|file| json!({ "path": file["filename"], "previous": file["previous_filename"] }))
         .collect();
     if files.len() >= COMPARED_AT_MOST {
         return Err(SourceError(format!(

@@ -166,7 +166,7 @@ impl Github {
             self.pull(at, number)
         } else {
             self.head_of_pull(at, node)
-                .map(|head| in_order(shaped(node, head)))
+                .and_then(|head| self.with_old_paths(at, number, in_order(shaped(node, head))))
         };
         Merged {
             title: node["title"].as_str().unwrap_or_default().to_owned(),

@@ -38,6 +38,10 @@ Every command that takes a `<change>` accepts either of:
 An empty argument, or a name that cannot be a branch, is refused before the
 forge is asked anything. It is never read as "whichever change is newest".
 
+The paths of a change are every path it touches. A file that was renamed counts
+under both names, the one it has and the one it had, so moving a file out of
+the place a rule or a depth is about does not take the change out of it.
+
 A commit needs no pull request. It stands for everything between the
 repository's default branch and itself: when three commits were pushed to a
 branch, naming the last one names all three, as a pull request would. So:
@@ -101,9 +105,9 @@ ask  = "Try what the change claims for real, and what it touches."
 ```
 
 - The depths are listed lightest first. A change gets the first one whose
-  `only` takes every path it changes; a change of no paths at all is taken by
-  none of them. The last depth may leave `only` out and then takes whatever is
-  left. A change no depth takes is asked for everything.
+  `only` takes every path it touches; a depth with an `only` never takes a
+  change of no paths at all. The last depth may leave `only` out and then
+  takes whatever is left. A change no depth takes is asked for everything.
 - `ask` is one line saying what a verifier does at that depth. `next` gives it
   to the verifier, and the comment a verdict writes repeats it.
 - `verdict` works the depth out from the change and writes it into its record
@@ -115,7 +119,7 @@ ask  = "Try what the change claims for real, and what it touches."
   longer has.
 - `none` asks for no verdict: the change can merge on its checks. A verdict
   recorded all the same is read, and `FAIL` still stops the change. `none`
-  comes first and has no `ask`.
+  comes first, has an `only` and has no `ask`.
 
 A name is lowercase words joined by hyphens. A depth that could never apply,
 such as one listed after a depth with no `only`, is refused when the file is

@@ -1,7 +1,7 @@
 use mergelint_adapter_github::{Endpoints, Github, repository_of};
 use mergelint_fakes::github::{
-    Commit, Pull, branch, branches, check_run, comment, commit_files, compared, no_commit,
-    rest_of_head,
+    Commit, Pull, branch, branches, check_run, comment, commit_files, commit_files_moved, compared,
+    compared_moved, no_commit, pull_files, rest_of_head,
 };
 use mergelint_fakes::{Heard, http};
 use mergelint_model::{Actor, Outcome, RecordKind, Sha, Span, Verdict};
@@ -1024,6 +1024,73 @@ fn an_answer_with_nothing_in_it_is_an_error_not_an_absence() {
     assert_eq!(
         api.change("7").unwrap_err().0,
         "GitHub did not accept the request: Not Found (HTTP 404); a repository the token cannot see answers this way too"
+    );
+    heard.join().unwrap();
+}
+
+const MOVED: [(&str, Option<&str>); 2] = [
+    ("docs/guide.md", Some("src/guide.rs")),
+    ("docs/commands.md", None),
+];
+const TOUCHED: [&str; 3] = ["docs/guide.md", "docs/commands.md", "src/guide.rs"];
+
+#[test]
+fn the_path_a_renamed_file_had_before_is_one_of_the_paths_a_commit_touches() {
+    let mut alone = Commit::at(&head());
+    alone.changed_files = Some(2);
+    let (url, heard) = http(vec![
+        ("200 OK", alone.reply()),
+        ("200 OK", compared(1, &"a".repeat(40), &[])),
+        ("200 OK", commit_files_moved(&MOVED)),
+    ])
+    .unwrap();
+    assert_eq!(api(&url).change(&head()).unwrap().paths, TOUCHED);
+    heard.join().unwrap();
+    let (url, heard) = http(vec![
+        ("200 OK", Commit::at(&head()).reply()),
+        ("200 OK", compared_moved(3, &"a".repeat(40), &MOVED)),
+    ])
+    .unwrap();
+    assert_eq!(api(&url).change(&head()).unwrap().paths, TOUCHED);
+    heard.join().unwrap();
+}
+
+#[test]
+fn the_path_a_renamed_file_had_before_is_one_of_the_paths_a_pull_request_touches() {
+    let mut pull = Pull::at(&head());
+    pull.files = vec!["docs/commands.md".to_owned()];
+    pull.renamed = vec!["docs/guide.md".to_owned()];
+    let (url, heard) = http(vec![
+        ("200 OK", pull.reply()),
+        ("200 OK", pull_files(&MOVED)),
+    ])
+    .unwrap();
+    let mut paths = api(&url).change("7").unwrap().paths;
+    paths.sort();
+    assert_eq!(paths, ["docs/commands.md", "docs/guide.md", "src/guide.rs"]);
+    let heard = heard.join().unwrap();
+    assert!(
+        heard[1]
+            .head
+            .starts_with("get /repos/acme/widgets/pulls/7/files?per_page=100&page=1 http/1.1\r\n")
+    );
+    let asked = sent(&heard[0])["query"].as_str().unwrap().to_owned();
+    assert!(asked.contains("nodes { path changeType }"), "{asked}");
+}
+
+#[test]
+fn a_renamed_file_the_forge_gives_no_old_path_for_stops_the_judgement() {
+    let mut pull = Pull::at(&head());
+    pull.renamed = vec!["docs/guide.md".to_owned()];
+    let unnamed = [("docs/guide.md", None)];
+    let (url, heard) = http(vec![
+        ("200 OK", pull.reply()),
+        ("200 OK", pull_files(&unnamed)),
+    ])
+    .unwrap();
+    assert_eq!(
+        api(&url).change("7").unwrap_err().0,
+        "the pull request 7 renames files and GitHub does not say from what; it cannot be judged from part of its paths"
     );
     heard.join().unwrap();
 }

@@ -128,7 +128,8 @@ user has said this repository works that way.
    `light` (...)", the words in brackets are what this repository asks at that
    depth: do that and stop there. A deeper look than was asked for costs the
    people waiting, and the repository has already decided what this kind of
-   change needs. When it names no depth, verify everything as below.
+   change needs. Step 2 is then about how to do what was asked, not a reason
+   to do more. When the line names no depth, step 2 is the whole of it.
 2. Verify it yourself, all of it: every commit of the pull request, or for a
    commit everything since the default branch as the forge has it
    (`git fetch`, then `git diff origin/<default branch>...<commit>`), not only

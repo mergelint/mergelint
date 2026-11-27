@@ -1,6 +1,6 @@
 #![cfg(unix)]
 
-use mergelint_fakes::github::{Pull, check_run, comment};
+use mergelint_fakes::github::{Pull, check_run, comment, pull_files};
 use mergelint_fakes::github_cli;
 use std::fs;
 use std::path::PathBuf;
@@ -362,4 +362,40 @@ fn a_depth_that_could_never_apply_is_refused_before_anything_is_judged() {
         text(output.stderr),
         "mergelint: mergelint.toml: [[verify]] the depth \"full\" has no only, so it takes every change and the depths after it can never apply; put it last\n"
     );
+}
+
+#[test]
+fn a_file_moved_out_of_where_the_deeper_depth_applies_does_not_make_the_change_lighter() {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("depth-moved");
+    let tools = folder.join("tools");
+    github_cli(&tools, &folder).unwrap();
+    let config = "extends = [\"mergelint/recommended\"]\n\n[[verify]]\nname = \"none\"\nonly = [\"docs/**\"]\n";
+    fs::write(folder.join("mergelint.toml"), config).unwrap();
+    let mut pull = Pull::at(&"b".repeat(40));
+    let (who, checked) = checks();
+    pull.comments = vec![comment(who, "MEMBER", &checked, "00")];
+    pull.renamed = vec!["docs/guide.md".to_owned()];
+    fs::write(folder.join("graphql.json"), pull.reply()).unwrap();
+    fs::write(
+        folder.join("rest.json"),
+        pull_files(&[("docs/guide.md", Some("src/guide.rs"))]),
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_mergelint"))
+        .args(["can-merge", "7"])
+        .current_dir(&folder)
+        .env("PATH", &tools)
+        .env("GITHUB_REPOSITORY", "acme/widgets")
+        .env_remove("GITHUB_TOKEN")
+        .env_remove("GH_TOKEN")
+        .output()
+        .unwrap();
+    assert_eq!(
+        text(output.stdout),
+        format!(
+            "error  mergelint/verdict-covers-head  no verdict was recorded at head {}\ncannot merge\n",
+            "b".repeat(40)
+        )
+    );
+    assert_eq!(output.status.code(), Some(1));
 }

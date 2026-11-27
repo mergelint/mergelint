@@ -43,7 +43,7 @@ it asks.
 | `head` | the full hash of the change's newest commit |
 | `opened_by` | the account that opened the change; `agent` is true for a bot or an app |
 | `title`, `body` | the change's title and description |
-| `paths` | every path the change touches, from the root of the repository |
+| `paths` | every path the change touches, from the root of the repository; a renamed file under both its names |
 | `ci` | every CI result the forge has for `head`; `outcome` is `passed`, `failed` or `pending` |
 | `comments` | every comment on the change, oldest first, with its full text |
 

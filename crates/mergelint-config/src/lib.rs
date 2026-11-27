@@ -226,6 +226,11 @@ fn depths(raw: Vec<RawDepth>) -> Result<Vec<Depth>, ConfigError> {
                 "asks for no verdict, which is the lightest there is; put it first",
             ));
         }
+        if depth.name == NO_VERDICT && only.is_empty() {
+            return Err(invalid(
+                "asks for no verdict and has no only, so no change would ever need one; give it an only, or turn mergelint/verdict-covers-head off",
+            ));
+        }
         if depth.name == NO_VERDICT && depth.ask.is_some() {
             return Err(invalid("asks for no verdict, so it has nothing to ask"));
         }
@@ -751,6 +756,10 @@ mod tests {
             (
                 format!("{light}[[verify]]\nname = \"none\"\nonly = [\"**/*.lock\"]\n"),
                 "[[verify]] the depth \"none\" asks for no verdict, which is the lightest there is; put it first",
+            ),
+            (
+                "[[verify]]\nname = \"none\"\n".to_owned(),
+                "[[verify]] the depth \"none\" asks for no verdict and has no only, so no change would ever need one; give it an only, or turn mergelint/verdict-covers-head off",
             ),
             (
                 "[[verify]]\nname = \"none\"\nonly = [\"**/*.lock\"]\nask = \"Look.\"\n".to_owned(),

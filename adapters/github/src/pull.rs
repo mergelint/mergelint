@@ -57,6 +57,13 @@ pub fn read(
             paths.len()
         )));
     }
+    for file in pull["files"].as_array().into_iter().flatten() {
+        if let Some(moved_from) = file["previous"].as_str()
+            && !paths.iter().any(|path| path == moved_from)
+        {
+            paths.push(moved_from.to_owned());
+        }
+    }
     let mut ci = Vec::new();
     for check in pull["statusCheckRollup"]
         .as_array()

@@ -11,6 +11,7 @@ pub struct Pull {
     pub more_comments: Option<String>,
     pub commit_comments: Vec<Value>,
     pub files: Vec<String>,
+    pub renamed: Vec<String>,
     pub changed_files: Option<u64>,
     pub checks: Vec<Value>,
     pub more_checks: Option<String>,
@@ -29,6 +30,7 @@ impl Pull {
             more_comments: None,
             commit_comments: Vec::new(),
             files: Vec::new(),
+            renamed: Vec::new(),
             changed_files: None,
             checks: Vec::new(),
             more_checks: None,
@@ -37,17 +39,20 @@ impl Pull {
     }
 
     pub fn node(&self) -> Value {
-        let files: Vec<Value> = self
-            .files
-            .iter()
-            .map(|path| json!({ "path": path }))
-            .collect();
+        let listed = |paths: &[String], how: &str| -> Vec<Value> {
+            paths
+                .iter()
+                .map(|path| json!({ "path": path, "changeType": how }))
+                .collect()
+        };
+        let mut files = listed(&self.files, "MODIFIED");
+        files.extend(listed(&self.renamed, "RENAMED"));
         json!({
             "number": self.number,
             "headRefOid": self.head,
             "title": self.title,
             "body": self.body,
-            "changedFiles": self.changed_files.unwrap_or(self.files.len() as u64),
+            "changedFiles": self.changed_files.unwrap_or(files.len() as u64),
             "author": { "login": self.opened_by, "__typename": "User" },
             "comments": {
                 "nodes": self.comments,
@@ -320,6 +325,37 @@ pub fn compared(ahead: u64, base: &str, paths: &[&str]) -> String {
 
 pub fn no_commit() -> String {
     json!({ "data": { "repository": { "object": null } } }).to_string()
+}
+
+fn moved(files: &[(&str, Option<&str>)]) -> Vec<Value> {
+    files
+        .iter()
+        .map(|(now, before)| match before {
+            Some(before) => {
+                json!({ "filename": now, "previous_filename": before, "status": "renamed" })
+            }
+            None => json!({ "filename": now, "status": "modified" }),
+        })
+        .collect()
+}
+
+pub fn commit_files_moved(files: &[(&str, Option<&str>)]) -> String {
+    json!({ "files": moved(files) }).to_string()
+}
+
+pub fn compared_moved(ahead: u64, base: &str, files: &[(&str, Option<&str>)]) -> String {
+    json!({
+        "status": "ahead",
+        "ahead_by": ahead,
+        "total_commits": ahead,
+        "merge_base_commit": { "sha": base },
+        "files": moved(files)
+    })
+    .to_string()
+}
+
+pub fn pull_files(files: &[(&str, Option<&str>)]) -> String {
+    Value::Array(moved(files)).to_string()
 }
 
 pub fn commit_files(paths: &[&str]) -> String {
