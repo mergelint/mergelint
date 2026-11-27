@@ -485,6 +485,7 @@ pub fn land(
     config: &Config,
 ) -> Result<Landing, CheckError> {
     let by = named(by)?;
+    dock.lander.admits(reference).map_err(CheckError::Source)?;
     let change = dock.changes.change(reference).map_err(CheckError::Source)?;
     let answers = crate::asked(dock.oracle, dock.rules, &change);
     let report = evaluate(&change, dock.rules, &answers);

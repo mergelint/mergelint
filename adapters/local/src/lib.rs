@@ -1,6 +1,7 @@
 use mergelint_model::Sha;
 use mergelint_ports::{Checkout, LocalError, PassCache, Ran, Runner, Turn};
 use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -37,23 +38,99 @@ impl Local {
         }
     }
 
+    fn index_copied_to(&self, copy: &Path) -> std::io::Result<()> {
+        let index = self.folder.join(
+            self.git(&["rev-parse", "--git-path", "index"], None)
+                .map_err(|error| std::io::Error::other(error.0))?,
+        );
+        if !index.exists() {
+            return Ok(());
+        }
+        fs::copy(&index, copy)?;
+        File::options()
+            .write(true)
+            .open(copy)?
+            .set_modified(fs::metadata(&index)?.modified()?)
+    }
+
     fn changed_out_of_sight(&self) -> Result<bool, LocalError> {
-        let marked: Vec<String> = self
-            .git(&["ls-files", "-v", "-z"], None)?
+        let top = self.git(&["rev-parse", "--show-toplevel"], None)?;
+        let listed = self.git(&["-C", &top, "ls-files", "-v", "-z"], None)?;
+        let marked: Vec<(&str, &str)> = listed
             .split('\0')
             .filter_map(|entry| entry.split_once(' '))
-            .filter(|(tag, _)| *tag == "S" || tag.chars().all(|letter| letter.is_lowercase()))
-            .map(|(_, path)| path.to_owned())
-            .filter(|path| self.folder.join(path).is_file())
+            .filter(|(tag, _)| {
+                tag.eq_ignore_ascii_case("s") || tag.chars().all(|letter| letter.is_lowercase())
+            })
             .collect();
-        for path in marked {
-            let staged = self.git(&["ls-files", "--stage", "--", &path], None)?;
-            let on_disk = self.git(&["hash-object", "--", &path], None)?;
-            if staged.split_whitespace().nth(1) != Some(on_disk.as_str()) {
-                return Ok(true);
+        if marked.is_empty() {
+            return Ok(false);
+        }
+        let kept = self.kept()?;
+        let failed = |error: std::io::Error| {
+            LocalError(format!("{} could not be written: {error}", kept.display()))
+        };
+        fs::create_dir_all(&kept).map_err(failed)?;
+        let unmarked = kept.join(format!("index-unmarked-{}", std::process::id()));
+        self.index_copied_to(&unmarked).map_err(failed)?;
+        let seen = self.seen_unmarked(&top, &unmarked, &marked);
+        let _ = fs::remove_file(&unmarked);
+        let not_checked_out: Vec<&str> = marked
+            .iter()
+            .filter(|(tag, _)| tag.eq_ignore_ascii_case("s"))
+            .map(|(_, path)| *path)
+            .collect();
+        Ok(seen?.split('\0').any(|entry| {
+            let (how, path) = entry.split_at(entry.len().min(3));
+            !entry.is_empty() && !(how == " D " && not_checked_out.contains(&path))
+        }))
+    }
+
+    fn seen_unmarked(
+        &self,
+        top: &str,
+        index: &Path,
+        marked: &[(&str, &str)],
+    ) -> Result<String, LocalError> {
+        for unmark in ["--no-assume-unchanged", "--no-skip-worktree"] {
+            let mut update = Command::new("git")
+                .args(["-C", top, "update-index", unmark, "-z", "--stdin"])
+                .env("GIT_INDEX_FILE", index)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .map_err(|error| LocalError(format!("git did not start: {error}")))?;
+            if let Some(mut paths) = update.stdin.take() {
+                for (_, path) in marked {
+                    let _ = paths.write_all(path.as_bytes());
+                    let _ = paths.write_all(b"\0");
+                }
+            }
+            let updated = update
+                .wait()
+                .map_err(|error| LocalError(format!("git did not finish: {error}")))?;
+            if !updated.success() {
+                return Err(LocalError(format!(
+                    "git could not look at the files marked to be overlooked in {top}"
+                )));
             }
         }
-        Ok(false)
+        let seen = Command::new("git")
+            .args(["-C", top, "status", "--porcelain", "-z"])
+            .args(["--untracked-files=no", "--ignore-submodules=none"])
+            .env("GIT_INDEX_FILE", index)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|error| LocalError(format!("git did not start: {error}")))?;
+        if seen.status.success() {
+            Ok(String::from_utf8_lossy(&seen.stdout).into_owned())
+        } else {
+            Err(LocalError(format!(
+                "git status failed in {top}: {}",
+                String::from_utf8_lossy(&seen.stderr).trim()
+            )))
+        }
     }
 
     pub fn origin(&self) -> Option<String> {
@@ -105,12 +182,7 @@ impl Checkout for Local {
         };
         fs::create_dir_all(&kept).map_err(failed)?;
         let scratch = kept.join(format!("index-{}", std::process::id()));
-        let index = self
-            .folder
-            .join(self.git(&["rev-parse", "--git-path", "index"], None)?);
-        if index.exists() {
-            fs::copy(&index, &scratch).map_err(failed)?;
-        }
+        self.index_copied_to(&scratch).map_err(failed)?;
         let tree = self
             .git(&["add", "--all"], Some(&scratch))
             .and_then(|_| self.git(&["write-tree"], Some(&scratch)));

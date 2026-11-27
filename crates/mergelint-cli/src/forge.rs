@@ -50,7 +50,12 @@ fn github(config: &Config) -> Result<Github, String> {
         ),
         _ => Github::with_cli("gh", elsewhere, repository, &config.prefix, &config.writers),
     };
-    built.map_err(|error| error.to_string())
+    let host = located
+        .as_ref()
+        .map_or("github.com", |(host, _)| host.as_str());
+    built
+        .map(|github| github.on(host))
+        .map_err(|error| error.to_string())
 }
 
 impl Forge {

@@ -341,8 +341,11 @@ Run at the root of a checkout of the change's head, where
 
 1. Refuses, running nothing, when the checkout has changes that are not
    committed, or when its commit is not the change's head. Files git does not
-   track yet count, whatever git is set to show, and so does a change to a
-   file git was told to overlook with `assume-unchanged` or `skip-worktree`. A record names a commit; the checks must have
+   track yet count, whatever git is set to show. So does any change to a file
+   git was told to overlook with `assume-unchanged` or `skip-worktree`: its
+   content, its mode, what a link points at, or its being gone. One thing is
+   not a change: a `skip-worktree` file that is not in the checkout at all, as
+   in a sparse checkout. A record names a commit; the checks must have
    run on exactly that commit.
 2. Runs every `[checks.<name>]` command with `sh`, in order, without input.
    One failing does not stop the rest.
@@ -389,9 +392,12 @@ comment it writes.
 - **A change that cannot merge** is not landed. The findings are printed as by
   `can-merge`, then `nothing was landed`, and the exit code is `1`.
 - **A change in another repository** is not landed: a pull request or commit
-  named by a URL has to be in the repository `land` is run in. The rules that
-  judge it are the ones in this directory's `mergelint.toml`, and they are that
-  repository's to state.
+  named by a URL has to be on the host and in the repository `land` is run
+  in, and is refused before it is read or judged otherwise. The rules that
+  judge a change are the ones in this directory's `mergelint.toml`, and they
+  are that repository's to state. When mergelint cannot tell which repository
+  this is, nothing is landed. Through a forge given by a command, which
+  repository a reference is in is the command's to know.
 - **A commit that is the head of a pull request**, named by its hash, is
   judged as that pull request and landed as a commit: the default branch
   moves forward to it, `[land] method` is not used, and the record goes on the

@@ -82,6 +82,7 @@ struct Forge {
     shown_first: Vec<Record>,
     shown_last: Vec<Record>,
     lands: bool,
+    admits: bool,
     takes_records: bool,
     landed: RefCell<Vec<String>>,
     written: RefCell<Vec<String>>,
@@ -147,6 +148,14 @@ impl ChangeSource for Forge {
 }
 
 impl Lander for Forge {
+    fn admits(&self, reference: &str) -> Result<(), SourceError> {
+        if self.admits {
+            Ok(())
+        } else {
+            Err(SourceError(format!("{reference} is somewhere else")))
+        }
+    }
+
     fn land(&self, reference: &str, head: &Sha, method: Option<&str>) -> Result<Sha, SourceError> {
         self.landed
             .borrow_mut()
@@ -260,6 +269,7 @@ fn forge(head: &str) -> Forge {
         shown_first: Vec::new(),
         shown_last: Vec::new(),
         lands: true,
+        admits: true,
         takes_records: true,
         landed: RefCell::new(Vec::new()),
         written: RefCell::new(Vec::new()),
@@ -1395,4 +1405,16 @@ fn a_landing_the_forge_refuses_is_an_error_and_one_it_took_stands_without_its_re
         .unwrap_err(),
         CheckError::InvalidName("not a name".to_owned())
     );
+}
+
+#[test]
+fn a_change_from_somewhere_else_is_refused_before_it_is_read_or_judged() {
+    let mut forge = forge("b");
+    forge.admits = false;
+    forge.readable.set(0);
+    assert_eq!(
+        land(dock(&forge), "7", None, &parse("").unwrap()).unwrap_err(),
+        CheckError::Source(SourceError("7 is somewhere else".to_owned()))
+    );
+    assert!(forge.landed.borrow().is_empty());
 }

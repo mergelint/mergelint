@@ -1212,28 +1212,57 @@ fn a_commit_lands_by_moving_the_default_branch_forward_to_it_and_never_by_force(
 }
 
 #[test]
-fn a_change_in_another_repository_is_not_landed_from_this_one() {
+fn a_change_in_another_repository_or_on_another_host_is_not_landed_from_this_one() {
     let api = api("http://127.0.0.1:9");
+    let commit = format!("https://github.com/elsewhere/widgets/commit/{}", head());
     for (reference, there) in [
         (
             "https://github.com/elsewhere/widgets/pull/7",
-            "elsewhere/widgets",
+            "github.com/elsewhere/widgets",
         ),
-        ("https://github.com/acme/gadgets/pull/7", "acme/gadgets"),
+        (
+            "https://github.com/acme/gadgets/pull/7",
+            "github.com/acme/gadgets",
+        ),
+        (
+            "https://gitlab.com/acme/widgets/pull/7",
+            "gitlab.com/acme/widgets",
+        ),
+        (
+            "https://octo@ghe.example.com:8443/acme/widgets/pull/7",
+            "ghe.example.com/acme/widgets",
+        ),
+        (commit.as_str(), "github.com/elsewhere/widgets"),
     ] {
+        let refused = format!(
+            "{reference} is in {there}, and this is github.com/acme/widgets; a change is landed only from its own repository, by the mergelint.toml that is there"
+        );
+        assert_eq!(api.admits(reference).unwrap_err().0, refused);
         assert_eq!(
             api.land(reference, &at_head(), None).unwrap_err().0,
-            format!(
-                "{reference} is in {there}, and this is acme/widgets; a change is landed only from its own repository, by the mergelint.toml that is there"
-            )
+            refused
         );
     }
-    let commit = format!("https://github.com/elsewhere/widgets/commit/{}", head());
+    for own in ["7", "#7", "fix/flicker", &head()] {
+        assert_eq!(api.admits(own), Ok(()), "{own}");
+    }
+    let elsewhere = Github::with_token(
+        Endpoints::from(Some("http://127.0.0.1:9"), None),
+        "secret-token",
+        Some("acme/widgets"),
+        "mergelint",
+        &[],
+    )
+    .unwrap()
+    .on("ghe.example.com");
+    assert_eq!(
+        elsewhere.admits("https://GHE.example.com/Acme/widgets/pull/7"),
+        Ok(())
+    );
     assert!(
-        api.land(&commit, &at_head(), None)
-            .unwrap_err()
-            .0
-            .contains("is in elsewhere/widgets, and this is acme/widgets")
+        elsewhere
+            .admits("https://github.com/acme/widgets/pull/7")
+            .is_err()
     );
     let nowhere = Github::with_token(
         Endpoints::from(Some("http://127.0.0.1:9"), None),
@@ -1243,13 +1272,14 @@ fn a_change_in_another_repository_is_not_landed_from_this_one() {
         &[],
     )
     .unwrap();
-    assert!(
-        nowhere
-            .land("https://github.com/acme/widgets/pull/7", &at_head(), None)
-            .unwrap_err()
-            .0
-            .starts_with("mergelint cannot tell which repository this is")
-    );
+    for reference in ["7", "https://github.com/acme/widgets/pull/7"] {
+        assert_eq!(
+            nowhere.land(reference, &at_head(), None).unwrap_err().0,
+            format!(
+                "mergelint cannot tell which repository this is, so it cannot tell that {reference} is in it; set GITHUB_REPOSITORY to owner/name, or add an origin remote"
+            )
+        );
+    }
 }
 
 #[test]

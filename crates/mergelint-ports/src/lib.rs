@@ -44,6 +44,10 @@ pub trait Oracle: fmt::Debug {
 }
 
 pub trait Lander: fmt::Debug {
+    fn admits(&self, _reference: &str) -> Result<(), SourceError> {
+        Ok(())
+    }
+
     fn land(&self, reference: &str, head: &Sha, method: Option<&str>) -> Result<Sha, SourceError>;
 }
 

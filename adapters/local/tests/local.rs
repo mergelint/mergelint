@@ -162,19 +162,61 @@ fn a_change_git_was_told_to_overlook_still_makes_the_checkout_unclean() {
     for mark in ["--assume-unchanged", "--skip-worktree"] {
         let folder = repository(&format!("overlooked{mark}"));
         let local = Local::new(&folder);
+        fs::create_dir_all(folder.join("nested")).unwrap();
         fs::write(folder.join("with space.txt"), "one\n").unwrap();
+        fs::write(folder.join("nested/run.sh"), "echo\n").unwrap();
+        std::os::unix::fs::symlink("tracked.txt", folder.join("link")).unwrap();
         git(&folder, &["add", "."]);
         git(&folder, &["commit", "--quiet", "--message", "second"]);
-        git(
-            &folder,
-            &["update-index", mark, "tracked.txt", "with space.txt"],
-        );
+        let files = ["tracked.txt", "with space.txt", "nested/run.sh", "link"];
+        git(&folder, &[&["update-index", mark][..], &files[..]].concat());
         assert!(local.clean().unwrap(), "{mark}: marked and unchanged");
+        let within = Local::new(&folder.join("nested"));
         fs::write(folder.join("with space.txt"), "two\n").unwrap();
         assert_eq!(git(&folder, &["status", "--porcelain"]), "", "{mark}");
-        assert!(!local.clean().unwrap(), "{mark}: marked and changed");
+        assert!(!local.clean().unwrap(), "{mark}: content changed");
+        assert!(
+            !within.clean().unwrap(),
+            "{mark}: seen from a folder inside"
+        );
         fs::write(folder.join("with space.txt"), "one\n").unwrap();
+        assert!(local.clean().unwrap(), "{mark}: changed back");
+        git(&folder, &["config", "core.fileMode", "true"]);
+        let script = folder.join("nested/run.sh");
+        let mut mode = fs::metadata(&script).unwrap().permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut mode, 0o755);
+        fs::set_permissions(&script, mode.clone()).unwrap();
+        assert!(!local.clean().unwrap(), "{mark}: mode changed");
+        std::os::unix::fs::PermissionsExt::set_mode(&mut mode, 0o644);
+        fs::set_permissions(&script, mode).unwrap();
+        assert!(local.clean().unwrap(), "{mark}: mode changed back");
+        fs::remove_file(folder.join("link")).unwrap();
+        std::os::unix::fs::symlink("nested", folder.join("link")).unwrap();
+        assert!(!local.clean().unwrap(), "{mark}: link points elsewhere");
+        fs::remove_file(folder.join("link")).unwrap();
+        std::os::unix::fs::symlink("tracked.txt", folder.join("link")).unwrap();
         fs::remove_file(folder.join("tracked.txt")).unwrap();
-        assert!(local.clean().unwrap(), "{mark}: marked and not checked out");
+        assert_eq!(
+            local.clean().unwrap(),
+            mark == "--skip-worktree",
+            "{mark}: a file that is not there is a change unless it was said not to be checked out"
+        );
+        assert!(
+            !folder.join(".git/mergelint").exists()
+                || fs::read_dir(folder.join(".git/mergelint"))
+                    .unwrap()
+                    .flatten()
+                    .all(|entry| !entry.file_name().to_string_lossy().starts_with("index-"))
+        );
     }
+}
+
+#[test]
+fn an_edit_made_in_the_same_moment_and_of_the_same_size_still_changes_the_tree() {
+    let folder = repository("same-moment");
+    let local = Local::new(&folder);
+    let committed = local.tree().unwrap();
+    fs::write(folder.join("tracked.txt"), "two\n").unwrap();
+    assert_ne!(local.tree().unwrap(), committed);
+    assert!(!local.clean().unwrap());
 }

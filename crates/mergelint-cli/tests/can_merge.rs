@@ -586,22 +586,31 @@ fn land_shows_the_warnings_it_landed_with_and_refuses_a_change_from_elsewhere() 
     assert!(fs::read_to_string(folder.join("posted")).unwrap().contains(
         "found nothing that stops it. They gave 1 warning; `mergelint can-merge` shows it."
     ));
-    let elsewhere = asked(
-        "land-elsewhere",
-        Some(config),
-        &records,
-        &["land", "https://github.com/elsewhere/widgets/pull/7"],
-    );
-    assert_eq!(elsewhere.status.code(), Some(3));
-    assert_eq!(
-        text(elsewhere.stderr),
-        "mergelint: https://github.com/elsewhere/widgets/pull/7 is in elsewhere/widgets, and this is acme/widgets; a change is landed only from its own repository, by the mergelint.toml that is there\n"
-    );
-    let asked_of_the_forge = fs::read_to_string(
-        PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-            .join("land-elsewhere")
-            .join("asked"),
-    )
-    .unwrap();
-    assert!(!asked_of_the_forge.contains("PUT"), "{asked_of_the_forge}");
+    for (name, reference, there) in [
+        (
+            "land-elsewhere",
+            "https://github.com/elsewhere/widgets/pull/7",
+            "github.com/elsewhere/widgets",
+        ),
+        (
+            "land-other-host",
+            "https://gitlab.com/acme/widgets/pull/7",
+            "gitlab.com/acme/widgets",
+        ),
+    ] {
+        let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+        let _ = fs::remove_dir_all(&folder);
+        let refused = asked(name, Some(config), &[], &["land", reference]);
+        assert_eq!(refused.status.code(), Some(3));
+        assert_eq!(
+            text(refused.stderr),
+            format!(
+                "mergelint: {reference} is in {there}, and this is github.com/acme/widgets; a change is landed only from its own repository, by the mergelint.toml that is there\n"
+            )
+        );
+        assert!(
+            !folder.join("asked").exists(),
+            "the forge was asked nothing"
+        );
+    }
 }

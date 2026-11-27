@@ -166,7 +166,7 @@ impl Lander for CommandForge {
     fn land(&self, reference: &str, head: &Sha, method: Option<&str>) -> Result<Sha, SourceError> {
         let mut asked = vec!["land", reference, head.as_str()];
         asked.extend(method);
-        let landed = json(&self.run(&asked, None)?)?;
+        let landed = json(&self.run(&asked, None)?).unwrap_or_default();
         landed["landed_as"]
             .as_str()
             .and_then(|sha| Sha::parse(sha).ok())

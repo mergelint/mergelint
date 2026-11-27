@@ -1,8 +1,8 @@
 #![cfg(unix)]
 
 use mergelint_adapter_command::CommandForge;
-use mergelint_model::{Actor, Outcome, RecordKind, Verdict};
-use mergelint_ports::{ChangeSource, MergedSource, RecordWriter};
+use mergelint_model::{Actor, Outcome, RecordKind, Sha, Verdict};
+use mergelint_ports::{ChangeSource, Lander, MergedSource, RecordWriter};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
@@ -169,4 +169,48 @@ fn a_reply_that_leaves_something_out_is_an_error_that_names_it() {
         let error = forge(&command).change("42").unwrap_err();
         assert_eq!(error.0, format!("the forge command gave no {field}"));
     }
+}
+
+#[test]
+fn the_command_is_asked_to_land_a_change_at_one_commit_and_says_what_it_landed_as() {
+    let head = Sha::parse(&"b".repeat(40)).unwrap();
+    let merged = "e".repeat(40);
+    let asked = folder("land").join("asked");
+    let lands = script(
+        "land",
+        &format!(
+            "printf '%s ' \"$@\" > '{}'\necho '{{\"landed_as\":\"{merged}\"}}'",
+            asked.display()
+        ),
+    );
+    assert_eq!(
+        forge(&lands)
+            .land("!42", &head, Some("squash"))
+            .unwrap()
+            .as_str(),
+        merged
+    );
+    assert_eq!(
+        fs::read_to_string(&asked).unwrap(),
+        format!("land !42 {head} squash ")
+    );
+    forge(&lands).land("!42", &head, None).unwrap();
+    assert_eq!(
+        fs::read_to_string(&asked).unwrap(),
+        format!("land !42 {head} ")
+    );
+    for silent in ["true", "echo '{}'", "echo landed"] {
+        let name = format!("land-silent-{}", silent.len());
+        assert_eq!(
+            forge(&script(&name, silent))
+                .land("!42", &head, None)
+                .unwrap_err()
+                .0,
+            "the forge command did not say which commit the change landed as; it may be landed all the same, and nothing was recorded on it"
+        );
+    }
+    let refuses = script("land-refused", "echo 'the head moved' >&2; exit 1");
+    let refused = forge(&refuses).land("!42", &head, None).unwrap_err().0;
+    assert!(refused.contains("the head moved"), "{refused}");
+    assert!(!refused.contains("may be landed"), "{refused}");
 }

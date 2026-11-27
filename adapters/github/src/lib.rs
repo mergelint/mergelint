@@ -20,6 +20,7 @@ const OWN: &str = "fragment own on Commit { oid messageHeadline messageBody chan
 const COMMIT: &str = "query($owner: String!, $name: String!, $sha: GitObjectID!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } object(oid: $sha) { ... on Commit { associatedPullRequests(first: 10) { nodes { number headRefOid baseRefName isCrossRepository repository { nameWithOwner } } } ...own } } } }";
 
 const PAGES: usize = 200;
+const PUBLIC_HOST: &str = "github.com";
 const FILES_AT_ONCE: usize = 100;
 const FILE_PAGES: usize = 30;
 const COMPARED_AT_MOST: usize = 300;
@@ -66,6 +67,7 @@ struct Since {
 pub struct Github {
     transport: Box<dyn Transport>,
     repository: Option<Repository>,
+    host: String,
     prefix: String,
     writers: Vec<String>,
 }
@@ -97,6 +99,7 @@ impl Github {
         Ok(Self {
             transport: Box::new(Http::new(endpoints, token)),
             repository: named(repository)?,
+            host: PUBLIC_HOST.to_owned(),
             prefix: prefix.to_owned(),
             writers: writers.to_vec(),
         })
@@ -112,9 +115,15 @@ impl Github {
         Ok(Self {
             transport: Box::new(Cli::new(program, hostname)),
             repository: named(repository)?,
+            host: PUBLIC_HOST.to_owned(),
             prefix: prefix.to_owned(),
             writers: writers.to_vec(),
         })
+    }
+
+    pub fn on(mut self, host: &str) -> Self {
+        self.host = host.to_owned();
+        self
     }
 
     fn query(&self, query: &str, variables: Value) -> Result<Value, SourceError> {
@@ -144,7 +153,7 @@ impl Github {
         if let Ok(number) = plain.parse() {
             return Ok(Place::Pull(self.here()?, number));
         }
-        if let Some(place) = linked(reference) {
+        if let Some((_, place)) = linked(reference) {
             return Ok(place);
         }
         if !branch_like(reference) {
@@ -540,10 +549,10 @@ fn encoded(name: &str) -> String {
     text
 }
 
-fn linked(reference: &str) -> Option<Place> {
+fn linked(reference: &str) -> Option<(String, Place)> {
     let address = reference.split(['#', '?']).next()?;
     let mut parts = address.split_once("://")?.1.split('/');
-    let (_, owner, name, kind, which) = (
+    let (host, owner, name, kind, which) = (
         parts.next()?,
         parts.next()?,
         parts.next()?,
@@ -554,11 +563,13 @@ fn linked(reference: &str) -> Option<Place> {
         owner: owner.to_owned(),
         name: name.to_owned(),
     };
-    match kind {
-        "pull" => Some(Place::Pull(repository, which.parse().ok()?)),
-        "commit" => Some(Place::Commit(repository, Sha::parse(which).ok()?)),
-        _ => None,
-    }
+    let place = match kind {
+        "pull" => Place::Pull(repository, which.parse().ok()?),
+        "commit" => Place::Commit(repository, Sha::parse(which).ok()?),
+        _ => return None,
+    };
+    let host = host.rsplit('@').next()?.split(':').next()?;
+    Some((host.to_owned(), place))
 }
 
 fn partial(node: &Value) -> bool {
@@ -664,18 +675,28 @@ impl ChangeSource for Github {
 const DEFAULT_BRANCH: &str = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } } }";
 
 impl Lander for Github {
-    fn land(&self, reference: &str, head: &Sha, method: Option<&str>) -> Result<Sha, SourceError> {
-        let place = self.place(reference)?;
-        let here = self.here()?;
-        let (Place::Pull(at, _) | Place::Commit(at, _)) = &place;
+    fn admits(&self, reference: &str) -> Result<(), SourceError> {
+        let here = self.repository.as_ref().ok_or_else(|| {
+            SourceError(format!(
+                "mergelint cannot tell which repository this is, so it cannot tell that {reference} is in it; set GITHUB_REPOSITORY to owner/name, or add an origin remote"
+            ))
+        })?;
+        let Some((host, Place::Pull(at, _) | Place::Commit(at, _))) = linked(reference) else {
+            return Ok(());
+        };
         let same = |left: &str, right: &str| left.eq_ignore_ascii_case(right);
-        if !same(&at.owner, &here.owner) || !same(&at.name, &here.name) {
-            return Err(SourceError(format!(
-                "{reference} is in {}/{}, and this is {}/{}; a change is landed only from its own repository, by the mergelint.toml that is there",
-                at.owner, at.name, here.owner, here.name
-            )));
+        if same(&host, &self.host) && same(&at.owner, &here.owner) && same(&at.name, &here.name) {
+            return Ok(());
         }
-        let landed = match place {
+        Err(SourceError(format!(
+            "{reference} is in {host}/{}/{}, and this is {}/{}/{}; a change is landed only from its own repository, by the mergelint.toml that is there",
+            at.owner, at.name, self.host, here.owner, here.name
+        )))
+    }
+
+    fn land(&self, reference: &str, head: &Sha, method: Option<&str>) -> Result<Sha, SourceError> {
+        self.admits(reference)?;
+        let landed = match self.place(reference)? {
             Place::Pull(at, number) => {
                 let mut asked = json!({ "sha": head.as_str() });
                 if let Some(method) = method {
