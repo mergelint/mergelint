@@ -11,16 +11,17 @@ record at the head covers it.
 
 ## Whether a heading is found the way Markdown shows it
 
-A rule that looks for headings, `pstack/pr-body-format` or one declared with
-`require = { heading = "..." }`, takes every line that begins with `#` for
-one, including a line shown as code or hidden in a comment, so a quoted
-example can be read as part of the description's outline. Telling such
-lines apart was tried by reading the description line by line, and that
-lost headings Markdown shows: a fence can open inside a list item or a
+`pstack/pr-body-format` takes every line that begins with `## ` for a
+heading, and a rule declared with `require = { heading = "..." }` every line
+that begins with `#`, a line shown as code or hidden in a comment included,
+so a quoted example can be read as part of the outline. Some headings that
+Markdown shows are not found: one indented by up to three spaces, one
+underlined with `===` or `---`, one inside a quote or a list item. One line
+at a time cannot tell these apart: a fence can open inside a list item or a
 quote, where its indentation is counted from the item, so where a block of
-code ends cannot be told without reading the blocks that hold it. Doing it
-right means a Markdown parser, which would be the first outside dependency
-of a crate that judges. Not decided.
+code ends depends on the blocks that hold it. Finding headings as Markdown
+shows them needs a Markdown parser, which would be the first outside
+dependency of a crate that judges. Not decided.
 
 ## What `pstack/pr-body-format` requires
 
