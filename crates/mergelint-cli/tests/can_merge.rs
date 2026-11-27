@@ -861,3 +861,51 @@ fn a_person_who_names_themselves_as_the_verifier_of_their_own_change_is_not_one(
         assert_eq!(judged.status.code(), Some(1));
     }
 }
+
+#[test]
+fn a_verdict_is_offered_to_build_on_only_where_the_rules_would_take_what_is_built_on_it() {
+    let (head, earlier) = ("b".repeat(40), "a".repeat(40));
+    let whole = format!(
+        "do: verify the head at the depth `full`, then record it with `mergelint verdict 7 <verdict> --by <your name>` (no verdict was recorded at head {head})\n"
+    );
+    let built_on = format!(
+        "do: read the verdict at {earlier} and verify what changed since it, 2 commits at the depth `light` (Read the diff.), then record it with `mergelint verdict 7 <verdict> --by <your name>` (no verdict was recorded at head {head})\n"
+    );
+    let with_pstack = BUILDING.replace(
+        "extends = [\"mergelint/recommended\"]",
+        "extends = [\"mergelint/recommended\", \"pstack/recommended\"]",
+    );
+    let the_authors_own = (
+        "octo",
+        format!("mergelint-verdict sha={earlier} verdict=PASS depth=full"),
+    );
+    let only_light = (
+        "hubot",
+        format!("mergelint-verdict sha={earlier} verdict=PASS by=verifier depth=light"),
+    );
+    for (name, config, earlier_verdict, told) in [
+        (
+            "offer-authors-own-allowed",
+            BUILDING,
+            &the_authors_own,
+            &built_on,
+        ),
+        (
+            "offer-authors-own-refused",
+            with_pstack.as_str(),
+            &the_authors_own,
+            &whole,
+        ),
+        ("offer-nothing-covers", BUILDING, &only_light, &whole),
+    ] {
+        since_earlier(name);
+        let asked = asked_where_prepared(
+            name,
+            Some(config),
+            &[earlier_verdict.clone(), checks()],
+            &["next", "7", "--as", "verifier"],
+        );
+        assert_eq!(text(asked.stderr), "", "{name}");
+        assert_eq!(&text(asked.stdout), told, "{name}");
+    }
+}

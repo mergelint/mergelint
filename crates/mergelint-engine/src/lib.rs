@@ -4,8 +4,9 @@ mod next;
 pub use next::{Next, next};
 
 use mergelint_model::{
-    Answers, Change, DeclaredRule, Delta, Demand, Depth, Finding, Found, Level, Options, Part,
-    Question, RuleId, SettingKind, Severity, Since, Wanted, is_name,
+    Actor, Answers, Change, DeclaredRule, Delta, Demand, Depth, Finding, Found, Level, Options,
+    Part, Question, Record, RecordKind, RuleId, Scope, SettingKind, Severity, Sha, Since, Verdict,
+    Wanted, is_name,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
@@ -414,6 +415,33 @@ impl Report {
 
 pub fn evaluate(change: &Change, ruleset: &Ruleset, answers: &Answers) -> Report {
     evaluate_since(change, None, ruleset, answers)
+}
+
+pub fn worth_building_on(change: &Change, delta: &Delta, ruleset: &Ruleset) -> bool {
+    let stopped_by = |depth: Option<String>, after: Option<Sha>| -> BTreeSet<RuleId> {
+        let mut supposed = change.clone();
+        supposed.records.push(Record {
+            kind: RecordKind::Verdict(Verdict::Pass),
+            sha: change.head.clone(),
+            by: Actor::Agent(String::new()),
+            account: Actor::Person(String::new()),
+            comment: None,
+            scope: Scope {
+                since: None,
+                depth,
+                after,
+            },
+        });
+        evaluate(&supposed, ruleset, &Answers::new())
+            .findings
+            .into_iter()
+            .filter(|finding| finding.severity == Severity::Error)
+            .map(|finding| finding.rule)
+            .collect()
+    };
+    let about_the_whole = stopped_by(wanted(&ruleset.depths, &change.paths).depth, None);
+    let about_what_changed = wanted(&ruleset.depths, &delta.paths).depth;
+    stopped_by(about_what_changed, Some(delta.after.clone())).is_subset(&about_the_whole)
 }
 
 pub fn evaluate_since(

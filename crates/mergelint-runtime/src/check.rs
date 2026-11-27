@@ -328,6 +328,7 @@ fn seen_again(
         bench.changes,
         reference,
         &after,
+        Some(rules),
         rules.builds_on_verdicts(),
     ) {
         Ok(since) => since,
@@ -401,6 +402,7 @@ pub fn verdict(
         bench.changes,
         reference,
         &before,
+        bench.rules,
         config.builds_on_verdicts && !whole,
     )
     .map_err(CheckError::Source)?;
@@ -482,9 +484,14 @@ pub fn verify_start(
         .change(reference)
         .map_err(CheckError::Source)?;
     let head = before.head.clone();
-    let since =
-        crate::since_last_verdict(bench.changes, reference, &before, config.builds_on_verdicts)
-            .map_err(CheckError::Source)?;
+    let since = crate::since_last_verdict(
+        bench.changes,
+        reference,
+        &before,
+        bench.rules,
+        config.builds_on_verdicts,
+    )
+    .map_err(CheckError::Source)?;
     let wanted = wanted_since(
         &config.verify,
         &before.paths,

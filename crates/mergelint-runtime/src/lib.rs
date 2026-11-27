@@ -7,7 +7,9 @@ pub use check::{
 };
 
 use mergelint_config::Config;
-use mergelint_engine::{Registry, RegistryError, Report, Ruleset, evaluate, evaluate_since};
+use mergelint_engine::{
+    Registry, RegistryError, Report, Ruleset, evaluate, evaluate_since, worth_building_on,
+};
 use mergelint_model::{Answers, Change, Delta, Level, Options};
 use mergelint_ports::{ChangeSource, MergedSource, Oracle, SourceError};
 use std::error::Error;
@@ -122,6 +124,7 @@ pub fn judge(
         outside.changes,
         reference,
         &change,
+        Some(&ruleset),
         config.builds_on_verdicts,
     )
     .map_err(JudgeError::Source)?;
@@ -132,10 +135,13 @@ pub(crate) fn since_last_verdict(
     changes: &dyn ChangeSource,
     reference: &str,
     change: &Change,
+    rules: Option<&Ruleset>,
     builds_on_verdicts: bool,
 ) -> Result<Option<Delta>, SourceError> {
-    match change.last_verified().filter(|_| builds_on_verdicts) {
-        Some(earlier) => changes.since(reference, change, earlier),
-        None => Ok(None),
-    }
+    let Some(earlier) = change.last_verified().filter(|_| builds_on_verdicts) else {
+        return Ok(None);
+    };
+    Ok(changes
+        .since(reference, change, earlier)?
+        .filter(|delta| rules.is_none_or(|rules| worth_building_on(change, delta, rules))))
 }

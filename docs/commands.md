@@ -154,6 +154,11 @@ reverify = "since-last-verdict"
   is anything built on when three hundred files or more changed since that
   commit, which is as many as GitHub lists. An answer about it that cannot
   be read is an error, not a reason to verify the whole change.
+- Nor is it built on when the rules in force would turn down a verdict built
+  on it and take one about the whole change: the rules are asked about both
+  before anything is offered. So with `pstack/author-not-verifier` on, the
+  author's own verdict is not built on, and neither is a verdict when no
+  verdict it would rest on was given at a depth that covers the change.
 - `next` then asks the verifier to read that verdict and verify what changed
   since it, and how many commits that is. After a `FAIL` it asks as well
   whether what was found is put right. The depth asked is the depth of the
@@ -178,8 +183,7 @@ reverify = "since-last-verdict"
   depth that covers what the change asks for. Through at most ten.
 - `pstack/author-not-verifier` looks at the verdicts the head's verdict builds
   on as well. When one of them is the author's, someone else verifies the
-  whole change and records it with `--whole`. `next` does not look ahead for
-  this: the rule says so once the verdict that builds on it is recorded.
+  whole change and records it with `--whole`.
 - Without the setting a verdict that says `after=` does not cover the change.
 
 What is built on is the earlier verifier's word, notes included. Whoever
