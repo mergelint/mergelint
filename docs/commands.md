@@ -9,6 +9,7 @@
 | `mergelint submit <change> --by <name>` | records who the author of the change is | built |
 | `mergelint verdict <change> <verdict> [--by <name>] [--notes <file>]` | records a verdict at the change's head, with what was verified | built |
 | `mergelint verify-start <change> --by <name> [--take-over]` | records that a verifier has started on the change's head, so that another one waits | built |
+| `mergelint land <change> [--by <name>]` | judges the change and, only when it can merge, merges it at exactly the head it judged; records that it landed | built |
 | `mergelint init [--extends <preset>]... [--check <name>=<command>]...` | writes a first `mergelint.toml` | built |
 | `mergelint next <change> [--as author\|verifier] [--by <name>]` | the one next thing to do for the change | built |
 | `mergelint rules` | lists the rules and presets the installed plugins define | built |
@@ -19,7 +20,6 @@
 | `mergelint status` | where every open change stands | planned |
 | `mergelint answer` | records a verifier's answer to a question a rule asks | planned |
 | `mergelint approve` / `reject` | a person's decision, through a path only a person has | planned |
-| `mergelint land` | merges a change that may merge, and writes its receipt | planned |
 | `mergelint dashboard` | the same facts in a terminal UI | planned |
 
 ## What a change is
@@ -79,8 +79,8 @@ a commit: whoever opens one chooses its title, its description and its base. A r
 the pull request for a pull request, on the commit for a commit.
 
 To stop a change before it reaches `main` without a pull request: push the
-commit to a branch, record on the commit, and move `main` forward to exactly
-that commit once `can-merge` says yes. The hash does not change, so the records
+commit to a branch, record on the commit, and let `mergelint land` move `main`
+forward to exactly that commit once it can merge. The hash does not change, so the records
 still cover it. Pushed straight to `main`, a commit can only be judged after
 the fact.
 
@@ -198,8 +198,8 @@ the oracle's service.
 
 | Code | Meaning |
 | --- | --- |
-| `0` | done; for `can-merge`, the change can merge; for `check`, every check passed |
-| `1` | the change cannot merge; for `check`, a check failed |
+| `0` | done; for `can-merge`, the change can merge; for `check`, every check passed; for `land`, the change is landed |
+| `1` | the change cannot merge, and `land` landed nothing; for `check`, a check failed; for `verify-start`, another verifier has the head |
 | `2` | the command line was not understood, a verdict that is not one of the five included |
 | `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the change could not be read, the checkout is not clean or not at the head |
 
@@ -362,6 +362,37 @@ or `checks failed at <sha>: <names>; recorded`.
 The record is written as the account the token or the GitHub CLI belongs to.
 Nothing proves that a `checks` record was written by this command rather than
 by hand; `mergelint/ci-passes` is the evidence that does not depend on that.
+
+## `mergelint land <change> [--by <name>]`
+
+Run in a directory that holds `mergelint.toml`. Judges the change exactly as
+`can-merge` does and, only when it can merge, lands it.
+
+```text
+landed 4f0c... as 91be...; recorded
+```
+
+- **A pull request** is merged through the forge at the head that was judged.
+  When the head has moved since, the forge refuses and nothing is merged.
+  `[land] method` in `mergelint.toml` is `merge`, `squash` or `rebase`; left
+  out, the forge's own default is used.
+- **A commit without a pull request** lands by moving the default branch
+  forward to exactly that commit. It is never forced: when the default branch
+  has moved so that the commit is no longer ahead of it, the forge refuses,
+  and the change has to be rebased and verified again.
+- **A change that cannot merge** is not landed. The findings are printed as by
+  `can-merge`, then `nothing was landed`, and the exit code is `1`.
+
+After landing it writes one comment on the change with the record
+`mergelint-landed sha=<head> as=<commit>`, with `by=<name>` when given: the
+commit the change was judged at, and the commit it is in its base branch as.
+When that comment cannot be written the change is landed all the same; the
+last line then lacks `; recorded` and standard error says why.
+
+Anything else is exit code `3` with nothing landed: the rules could not be
+resolved, the change could not be read, or the forge refused. `land` needs an
+account that may merge, or push to the default branch, as the repository's own
+protections allow; mergelint asks for no more than the forge gives.
 
 ## `mergelint init [--extends <preset>]... [--check <name>=<command>]...`
 

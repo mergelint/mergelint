@@ -112,9 +112,9 @@ The same steps work on a commit. Records go to comments on the commit.
 3. `mergelint check HEAD --by <your name>` records the result on the commit.
 4. A verifier checks out that commit and records
    `mergelint verdict HEAD <verdict> --by <their name>`.
-5. `mergelint can-merge <full hash>`. Only when it says `can merge`, move `main`
-   forward to exactly that commit, as a fast-forward and never with force:
-   `git push origin <full hash>:main`. The hash stays the same, so the records
+5. `mergelint land <full hash> --by <your name>`. It judges the commit and,
+   only when it can merge, moves `main` forward to exactly that commit, as a
+   fast-forward and never with force. The hash stays the same, so the records
    still cover it.
 
 A commit pushed straight to `main` can still be checked and verified this way,
@@ -173,11 +173,20 @@ user has said this repository works that way.
    `<!--` or with a word that starts `mergelint-`: a comment that opens that way
    is read as a record.
 
-## Before merging
+## Merging
 
-Run `mergelint can-merge <change>`. Merge only when the last line is
-`can merge` and the exit code is `0`. If you were told to merge and it says
-`cannot merge`, do not merge; report the findings.
+Merge with `mergelint land <change> --by <your name>`, not by hand. It judges
+the change as `can-merge` does, lands it only when it can merge, at exactly
+the commit it judged, and records that it landed. For a commit without a pull
+request it moves the default branch forward to that commit, never by force.
+
+When its last line begins `landed`, the change is in. When it ends `nothing
+was landed`, the lines above say why: do not merge it another way; report the
+findings. Exit code `3` means it could not land for another reason, such as
+the head or the default branch having moved; read the message.
+
+If you only want to know, `mergelint can-merge <change>` judges without
+landing.
 
 `can merge` means the rules this repository turned on found nothing that stops
 the merge. It does not mean you may skip a step the user asked for.
@@ -220,6 +229,7 @@ the merge. It does not mean you may skip a step the user asked for.
 | `mergelint verify-start <change> --by <name>` | says you have started verifying the head; tells you to wait when someone else has |
 | `mergelint verdict <change> <verdict> --by <name> --notes <file>` | records a verdict at the head, with what was verified |
 | `mergelint can-merge <change>` | judges the change by the rules |
+| `mergelint land <change> --by <name>` | judges it and, only when it can merge, merges it at the commit it judged |
 | `mergelint next <change> --as <author\|verifier> --by <name>` | the one next thing to do, for you |
 | `mergelint audit` | judges the last changes that reached the default branch, with or without a pull request, by today's rules; changes nothing |
 | `mergelint init --check <name>=<command>` | writes a first `mergelint.toml` |

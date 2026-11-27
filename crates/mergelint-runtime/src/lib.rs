@@ -2,8 +2,8 @@ mod card;
 mod check;
 
 pub use check::{
-    Bench, CheckError, Checked, Hold, Machine, Recorded, Run, Started, Tried, check, rehearse,
-    submit, verdict, verify_start,
+    Bench, CheckError, Checked, Dock, Hold, Landing, Machine, Recorded, Run, Started, Tried, check,
+    land, rehearse, submit, verdict, verify_start,
 };
 
 use mergelint_config::Config;

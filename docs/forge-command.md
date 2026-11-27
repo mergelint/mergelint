@@ -83,6 +83,21 @@ Print the changes merged last, newest first, at most `limit` of them.
 `change` has the shape above. An entry the command could not read whole carries
 `error` instead and is reported as not judged.
 
+## `land <reference> <head> [<method>]`
+
+Merge the change, at exactly the commit `head`, into its base branch; refuse
+when its head is no longer that commit, and never force anything. `method` is
+`merge`, `squash` or `rebase` when `mergelint.toml` names one. Print the commit
+the change is in its base branch as:
+
+```json
+{ "landed_as": "91be..." }
+```
+
+Exit with a status other than zero, and a reason on standard error, when it
+was not landed. mergelint calls this only after it judged the change and found
+nothing that stops it.
+
 ## `record <reference>`
 
 Write a comment on the change. The text of the comment arrives on standard

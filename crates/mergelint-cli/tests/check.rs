@@ -458,6 +458,56 @@ fn starting_to_verify_is_recorded_on_the_change_and_says_what_is_asked() {
 }
 
 #[test]
+fn land_moves_the_default_branch_forward_to_a_commit_that_can_merge() {
+    let checkout = commit_checkout(
+        "land-commit",
+        "extends = [\"mergelint/recommended\"]\n",
+        Vec::new(),
+    );
+    let head = checkout.head.clone();
+    let mut commit = Commit::at(&head);
+    commit.comments = vec![
+        comment(
+            "octo",
+            "MEMBER",
+            &format!("mergelint-checks sha={head} result=pass"),
+            "10",
+        ),
+        comment(
+            "hubot",
+            "MEMBER",
+            &format!("mergelint-verdict sha={head} verdict=PASS by=verifier"),
+            "11",
+        ),
+    ];
+    fs::write(checkout.root.join("graphql.json"), commit.reply()).unwrap();
+    fs::write(checkout.root.join("graphql-after.json"), commit.reply()).unwrap();
+    fs::write(
+        checkout.root.join("moved.json"),
+        format!("{{\"object\":{{\"sha\":\"{head}\"}}}}"),
+    )
+    .unwrap();
+    let output = checkout.run(&["land", "HEAD"]);
+    assert_eq!(text(output.stderr), "");
+    assert_eq!(text(output.stdout), format!("landed {head}; recorded\n"));
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        fs::read_to_string(checkout.root.join("moved-to")).unwrap(),
+        "api\nrepos/acme/widgets/git/refs/heads/main\n--method\nPATCH\n--input\n-\n"
+    );
+    let asked_for: Value =
+        serde_json::from_str(&fs::read_to_string(checkout.root.join("moved")).unwrap()).unwrap();
+    assert_eq!(
+        asked_for,
+        serde_json::json!({ "sha": head, "force": false })
+    );
+    assert!(checkout.commented().unwrap().starts_with(&format!(
+        "<!--\nmergelint-landed sha={head} as={head}\n-->\n### 🚀 Landed\n\nThe account that wrote this comment moved the default branch forward to commit `{}`.",
+        &head[..12]
+    )));
+}
+
+#[test]
 fn a_commit_is_judged_from_the_records_in_its_own_comments() {
     let config = "extends = [\"mergelint/recommended\", \"pstack/recommended\"]\n";
     let bare = commit_checkout("judge-commit-bare", config, Vec::new());

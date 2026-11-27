@@ -5,7 +5,7 @@ mod transport;
 pub use transport::Endpoints;
 
 use mergelint_model::{Change, Sha};
-use mergelint_ports::{ChangeSource, Merged, MergedSource, RecordWriter, SourceError};
+use mergelint_ports::{ChangeSource, Lander, Merged, MergedSource, RecordWriter, SourceError};
 use pull::read;
 use serde_json::{Value, json};
 use transport::{Cli, Http, Transport};
@@ -658,6 +658,70 @@ impl ChangeSource for Github {
             Place::Commit(at, sha) => self.commit(&at, &sha)?,
         };
         read(&pull, reference, &self.prefix, &self.writers)
+    }
+}
+
+const DEFAULT_BRANCH: &str = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } } }";
+
+impl Lander for Github {
+    fn land(&self, reference: &str, head: &Sha, method: Option<&str>) -> Result<Sha, SourceError> {
+        let landed = match self.place(reference)? {
+            Place::Pull(at, number) => {
+                let mut asked = json!({ "sha": head.as_str() });
+                if let Some(method) = method {
+                    asked["merge_method"] = json!(method);
+                }
+                let merged = self.transport.put(
+                    &format!("repos/{}/{}/pulls/{number}/merge", at.owner, at.name),
+                    &asked,
+                )?;
+                if merged["merged"].as_bool() != Some(true) {
+                    return Err(SourceError(format!(
+                        "GitHub did not merge the pull request {number}: {}",
+                        merged["message"].as_str().unwrap_or("it gave no reason")
+                    )));
+                }
+                merged["sha"].clone()
+            }
+            Place::Commit(at, sha) => {
+                if sha != *head {
+                    return Err(SourceError(format!(
+                        "{reference} names the commit {sha}, and the change that was judged is at {head}"
+                    )));
+                }
+                let data = self.query(
+                    DEFAULT_BRANCH,
+                    json!({ "owner": at.owner, "name": at.name }),
+                )?;
+                let branch = data["repository"]["defaultBranchRef"]["name"]
+                    .as_str()
+                    .ok_or_else(|| {
+                        SourceError(format!(
+                            "{}/{} has no default branch to move to {head}",
+                            at.owner, at.name
+                        ))
+                    })?;
+                let moved = self.transport.patch(
+                    &format!(
+                        "repos/{}/{}/git/refs/heads/{}",
+                        at.owner,
+                        at.name,
+                        encoded(branch)
+                    ),
+                    &json!({ "sha": head.as_str(), "force": false }),
+                )?;
+                moved["object"]["sha"].clone()
+            }
+        };
+        landed
+            .as_str()
+            .and_then(|sha| Sha::parse(sha).ok())
+            .ok_or_else(|| {
+                SourceError(
+                    "GitHub took the request and did not say which commit the change landed as"
+                        .to_owned(),
+                )
+            })
     }
 }
 

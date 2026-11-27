@@ -252,6 +252,7 @@ pub enum RecordKind {
     Checks { passed: bool },
     VerifyStarted { from: Option<String> },
     Verdict(Verdict),
+    Landed { landed_as: Sha },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -305,6 +306,7 @@ impl Record {
             RecordKind::Checks { passed: true } => ("checks", " result=pass".to_owned()),
             RecordKind::Checks { passed: false } => ("checks", " result=fail".to_owned()),
             RecordKind::Verdict(verdict) => ("verdict", format!(" verdict={}", verdict.token())),
+            RecordKind::Landed { landed_as } => ("landed", format!(" as={landed_as}")),
         };
         let by = by.map(|name| format!(" by={name}")).unwrap_or_default();
         let since = scope
@@ -323,7 +325,7 @@ impl Record {
     pub fn parse(line: &str, prefix: &str, writer: &Actor) -> Option<Result<Self, InvalidRecord>> {
         let mut words = line.split(' ');
         let kind = words.next()?.strip_prefix(prefix)?.strip_prefix('-')?;
-        if !["submit", "checks", "verify-start", "verdict"].contains(&kind) {
+        if !["submit", "checks", "verify-start", "verdict", "landed"].contains(&kind) {
             return None;
         }
         Some(
@@ -366,6 +368,10 @@ impl Record {
                 "pass" => RecordKind::Checks { passed: true },
                 "fail" => RecordKind::Checks { passed: false },
                 other => return Err(format!("result={other} is not pass or fail")),
+            },
+            "landed" => RecordKind::Landed {
+                landed_as: Sha::parse(field("as")?)
+                    .map_err(|invalid| format!("as is {invalid}"))?,
             },
             _ => {
                 let token = field("verdict")?;
@@ -508,7 +514,7 @@ impl Change {
                         holder = Some(&record.by);
                     }
                 }
-                RecordKind::Submitted | RecordKind::Checks { .. } => {}
+                RecordKind::Submitted | RecordKind::Checks { .. } | RecordKind::Landed { .. } => {}
             }
         }
         holder
@@ -783,6 +789,9 @@ mod tests {
             RecordKind::Verdict(Verdict::Fail),
             RecordKind::Verdict(Verdict::CannotRun),
             RecordKind::Verdict(Verdict::NotRun),
+            RecordKind::Landed {
+                landed_as: Sha::parse(&"e".repeat(40)).unwrap(),
+            },
         ];
         let base = Sha::parse(&"a".repeat(40)).unwrap();
         let scopes = [

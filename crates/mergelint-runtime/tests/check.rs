@@ -5,10 +5,12 @@ use mergelint_model::{
     Verdict, Wanted,
 };
 use mergelint_ports::{
-    ChangeSource, Checkout, LocalError, PassCache, Ran, RecordWriter, Runner, SourceError, Turn,
+    ChangeSource, Checkout, Lander, LocalError, PassCache, Ran, RecordWriter, Runner, SourceError,
+    Turn,
 };
 use mergelint_runtime::{
-    Bench, CheckError, Hold, Machine, Started, check, rehearse, submit, verdict, verify_start,
+    Bench, CheckError, Dock, Hold, Landing, Machine, Started, check, land, rehearse, submit,
+    verdict, verify_start,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -79,6 +81,9 @@ struct Forge {
     shows_what_was_written: bool,
     shown_first: Vec<Record>,
     shown_last: Vec<Record>,
+    lands: bool,
+    takes_records: bool,
+    landed: RefCell<Vec<String>>,
     written: RefCell<Vec<String>>,
     amended: RefCell<Vec<String>>,
     retired: RefCell<Vec<String>>,
@@ -141,8 +146,24 @@ impl ChangeSource for Forge {
     }
 }
 
+impl Lander for Forge {
+    fn land(&self, reference: &str, head: &Sha, method: Option<&str>) -> Result<Sha, SourceError> {
+        self.landed
+            .borrow_mut()
+            .push(format!("{reference} at {head} by {method:?}"));
+        if self.lands {
+            Ok(sha("e"))
+        } else {
+            Err(SourceError("the head moved".to_owned()))
+        }
+    }
+}
+
 impl RecordWriter for Forge {
     fn write(&self, reference: &str, comment: &str) -> Result<Option<String>, SourceError> {
+        if !self.takes_records {
+            return Err(SourceError("comments are locked".to_owned()));
+        }
         self.written
             .borrow_mut()
             .push(format!("{reference}: {comment}"));
@@ -238,6 +259,9 @@ fn forge(head: &str) -> Forge {
         shows_what_was_written: false,
         shown_first: Vec::new(),
         shown_last: Vec::new(),
+        lands: true,
+        takes_records: true,
+        landed: RefCell::new(Vec::new()),
         written: RefCell::new(Vec::new()),
         amended: RefCell::new(Vec::new()),
         retired: RefCell::new(Vec::new()),
@@ -1282,4 +1306,91 @@ fn nothing_is_started_on_a_change_that_owes_no_verdict() {
     forge.recorded = vec![recorded(RecordKind::Verdict(Verdict::Pass), "b", "v")];
     assert_eq!(start(&forge, "verifier-a", false).hold, Hold::NothingOwed);
     assert!(forge.written.borrow().is_empty());
+}
+
+fn dock(forge: &Forge) -> Dock<'_> {
+    Dock {
+        changes: forge,
+        records: forge,
+        lander: forge,
+        oracle: None,
+        rules: &RULES,
+    }
+}
+
+fn verified_at_head() -> Vec<Record> {
+    vec![recorded(RecordKind::Verdict(Verdict::Pass), "b", "v")]
+}
+
+#[test]
+fn a_change_that_cannot_merge_is_not_landed() {
+    let forge = forge("b");
+    let landing = land(dock(&forge), "7", Some("lander"), &parse("").unwrap()).unwrap();
+    assert!(matches!(landing, Landing::Refused(report) if report.blocked()));
+    assert!(forge.landed.borrow().is_empty());
+    assert!(forge.written.borrow().is_empty());
+}
+
+#[test]
+fn a_change_that_can_merge_is_landed_at_the_head_that_was_judged_and_says_so() {
+    let mut forge = forge("b");
+    forge.recorded = verified_at_head();
+    let config = parse("[land]\nmethod = \"squash\"\n").unwrap();
+    let landing = land(dock(&forge), "7", Some("lander"), &config).unwrap();
+    assert_eq!(
+        landing,
+        Landing::Landed {
+            head: sha("b"),
+            landed_as: sha("e"),
+            receipt: Ok(())
+        }
+    );
+    assert_eq!(
+        *forge.landed.borrow(),
+        [format!("7 at {} by Some(\"squash\")", "b".repeat(40))]
+    );
+    let written = forge.written.borrow();
+    assert!(
+        written[0].starts_with(&format!(
+            "7: <!--\nmergelint-landed sha={} as={} by=lander\n-->\n### 🚀 Landed\n\n`lander` merged the change at commit `bbbbbbbbbbbb`; it is in its base branch as `eeeeeeeeeeee`. The rules in `mergelint.toml` found nothing that stops it.\n\n",
+            "b".repeat(40),
+            "e".repeat(40)
+        )),
+        "{}",
+        written[0]
+    );
+    assert_eq!(written.len(), 1);
+}
+
+#[test]
+fn a_landing_the_forge_refuses_is_an_error_and_one_it_took_stands_without_its_record() {
+    let mut refused = forge("b");
+    refused.recorded = verified_at_head();
+    refused.lands = false;
+    assert_eq!(
+        land(dock(&refused), "7", None, &parse("").unwrap()).unwrap_err(),
+        CheckError::Source(SourceError("the head moved".to_owned()))
+    );
+    assert!(refused.written.borrow().is_empty());
+    let mut unrecorded = forge("b");
+    unrecorded.recorded = verified_at_head();
+    unrecorded.takes_records = false;
+    assert_eq!(
+        land(dock(&unrecorded), "7", None, &parse("").unwrap()).unwrap(),
+        Landing::Landed {
+            head: sha("b"),
+            landed_as: sha("e"),
+            receipt: Err("comments are locked".to_owned())
+        }
+    );
+    assert_eq!(
+        land(
+            dock(&unrecorded),
+            "7",
+            Some("not a name"),
+            &parse("").unwrap()
+        )
+        .unwrap_err(),
+        CheckError::InvalidName("not a name".to_owned())
+    );
 }

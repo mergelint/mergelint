@@ -49,6 +49,7 @@ mergelint-submit sha=<sha> by=<name>
 mergelint-checks sha=<sha> result=<pass|fail> since=<sha>
 mergelint-verify-start sha=<sha> by=<name> from=<name>
 mergelint-verdict sha=<sha> verdict=<verdict> by=<name> since=<sha> depth=<name>
+mergelint-landed sha=<sha> as=<sha> by=<name>
 ```
 
 - The first word is `<prefix>-<kind>`. The prefix is `mergelint` unless
@@ -68,6 +69,11 @@ mergelint-verdict sha=<sha> verdict=<verdict> by=<name> since=<sha> depth=<name>
   newest `checks` record when the commit has no verdict. It is optional and
   says nothing on a record of another kind, but wherever it is given it has to
   be a full hash for the line to hold together.
+- `as=<sha>` on a `landed` record is required: the commit the change is in its
+  base branch as. It equals `sha` when the default branch was moved forward to
+  the commit, and is the merge commit when a pull request was merged. `land`
+  writes the record after landing. No rule reads it; it says that the change
+  landed through `mergelint land`, and where it went.
 - `from=<name>` on a `verify-start` record says whom the head is taken over
   from. It counts when that is who had the head when the record was written;
   otherwise the record is a plain start. Whoever started first has the head

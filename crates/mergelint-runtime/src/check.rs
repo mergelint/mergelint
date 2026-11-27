@@ -5,7 +5,8 @@ use mergelint_model::{
     Actor, Change, Record, RecordKind, Scope, Severity, Sha, Verdict, Wanted, is_agent_name,
 };
 use mergelint_ports::{
-    ChangeSource, Checkout, LocalError, Oracle, PassCache, RecordWriter, Runner, SourceError,
+    ChangeSource, Checkout, Lander, LocalError, Oracle, PassCache, RecordWriter, Runner,
+    SourceError,
 };
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -54,6 +55,25 @@ pub struct Checked {
 pub struct Recorded {
     pub head: Sha,
     pub standing: Result<String, String>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Dock<'a> {
+    pub changes: &'a dyn ChangeSource,
+    pub records: &'a dyn RecordWriter,
+    pub lander: &'a dyn Lander,
+    pub oracle: Option<&'a dyn Oracle>,
+    pub rules: &'a Ruleset,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Landing {
+    Refused(Report),
+    Landed {
+        head: Sha,
+        landed_as: Sha,
+        receipt: Result<(), String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -455,4 +475,46 @@ pub fn verify_start(
         (None, Ok(_)) => Hold::Unconfirmed("the change could not be read again".to_owned()),
     };
     Ok(started(hold, standing.ok()))
+}
+
+pub fn land(
+    dock: Dock<'_>,
+    reference: &str,
+    by: Option<&str>,
+    config: &Config,
+) -> Result<Landing, CheckError> {
+    let by = named(by)?;
+    let change = dock.changes.change(reference).map_err(CheckError::Source)?;
+    let answers = crate::asked(dock.oracle, dock.rules, &change);
+    let report = evaluate(&change, dock.rules, &answers);
+    if report.blocked() {
+        return Ok(Landing::Refused(report));
+    }
+    let head = change.head;
+    let landed_as = dock
+        .lander
+        .land(reference, &head, config.land_method.as_deref())
+        .map_err(CheckError::Source)?;
+    let line = Record::compose(
+        &config.prefix,
+        &RecordKind::Landed {
+            landed_as: landed_as.clone(),
+        },
+        &head,
+        by,
+        &Scope::default(),
+    );
+    let receipt = dock
+        .records
+        .write(
+            reference,
+            &card::landed(line, &head, &landed_as, by).text(None),
+        )
+        .map(|_| ())
+        .map_err(|error| error.to_string());
+    Ok(Landing::Landed {
+        head,
+        landed_as,
+        receipt,
+    })
 }

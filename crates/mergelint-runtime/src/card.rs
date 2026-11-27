@@ -213,3 +213,29 @@ pub fn started(line: String, head: &Sha, by: &str, from: Option<&str>, wanted: &
         ),
     }
 }
+
+pub fn landed(line: String, head: &Sha, landed_as: &Sha, by: Option<&str>) -> Card {
+    let who = by.map_or_else(
+        || "The account that wrote this comment".to_owned(),
+        |name| format!("`{name}`"),
+    );
+    let how = if landed_as == head {
+        format!(
+            "{who} moved the default branch forward to commit `{}`.",
+            short(head)
+        )
+    } else {
+        format!(
+            "{who} merged the change at commit `{}`; it is in its base branch as `{}`.",
+            short(head),
+            short(landed_as)
+        )
+    };
+    Card {
+        main: format!(
+            "{}### 🚀 Landed\n\n{how} The rules in `mergelint.toml` found nothing that stops it.\n\n",
+            hidden(&[line])
+        ),
+        footer: "<sub>Written by `mergelint land`, which lands only what `mergelint can-merge` lets through, and exactly the commit it judged.</sub>\n".to_owned(),
+    }
+}

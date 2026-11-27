@@ -20,6 +20,7 @@ pub struct Config {
     pub forge: Option<String>,
     pub oracle: Option<OracleConfig>,
     pub verify: Vec<Depth>,
+    pub land_method: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,6 +42,7 @@ impl Default for Config {
             forge: None,
             oracle: None,
             verify: Vec::new(),
+            land_method: None,
         }
     }
 }
@@ -63,6 +65,7 @@ pub enum ConfigError {
     InvalidOracle,
     InvalidDeclaredRule { rule: String, problem: String },
     InvalidDepth { name: String, problem: String },
+    InvalidLandMethod(String),
 }
 
 impl fmt::Display for ConfigError {
@@ -86,6 +89,10 @@ impl fmt::Display for ConfigError {
             Self::InvalidDepth { name, problem } => {
                 write!(formatter, "[[verify]] the depth \"{name}\" {problem}")
             }
+            Self::InvalidLandMethod(method) => write!(
+                formatter,
+                "[land] gives method = \"{method}\"; use merge, squash or rebase"
+            ),
             Self::InvalidForge => formatter.write_str("[forge] needs a command to run"),
             Self::InvalidOracle => {
                 formatter.write_str("[oracle] needs use, and its model and url may not be empty")
@@ -166,6 +173,12 @@ struct RawRecords {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RawLand {
+    method: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawDepth {
     name: String,
     only: Option<Vec<String>>,
@@ -188,6 +201,7 @@ struct File {
     oracle: Option<RawOracle>,
     #[serde(default)]
     verify: Vec<RawDepth>,
+    land: Option<RawLand>,
 }
 
 fn depths(raw: Vec<RawDepth>) -> Result<Vec<Depth>, ConfigError> {
@@ -336,6 +350,13 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
         forge,
         oracle,
         verify: depths(file.verify)?,
+        land_method: match file.land.and_then(|land| land.method) {
+            Some(method) if ["merge", "squash", "rebase"].contains(&method.as_str()) => {
+                Some(method)
+            }
+            Some(method) => return Err(ConfigError::InvalidLandMethod(method)),
+            None => None,
+        },
     })
 }
 
@@ -698,6 +719,22 @@ mod tests {
             assert!(matches!(parse(syntax).unwrap_err(), ConfigError::Syntax(_)));
         }
     }
+    #[test]
+    fn the_file_may_say_how_a_pull_request_is_merged_when_it_lands() {
+        assert_eq!(parse("").unwrap().land_method, None);
+        assert_eq!(parse("[land]\n").unwrap().land_method, None);
+        for method in ["merge", "squash", "rebase"] {
+            let config = parse(&format!("[land]\nmethod = \"{method}\"\n")).unwrap();
+            assert_eq!(config.land_method.as_deref(), Some(method));
+        }
+        assert_eq!(
+            parse("[land]\nmethod = \"fast-forward\"\n")
+                .unwrap_err()
+                .to_string(),
+            "[land] gives method = \"fast-forward\"; use merge, squash or rebase"
+        );
+    }
+
     #[test]
     fn the_file_may_say_how_deep_each_kind_of_change_is_to_be_verified() {
         let config = parse(concat!(

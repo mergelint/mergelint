@@ -4,7 +4,8 @@ use crate::oracle;
 use mergelint_adapter_local::Local;
 use mergelint_model::Verdict;
 use mergelint_runtime::{
-    Bench, Hold, Started, submit as submit_change, verdict as record_verdict, verify_start,
+    Bench, Dock, Hold, Landing, Started, land as land_change, submit as submit_change,
+    verdict as record_verdict, verify_start,
 };
 use std::path::Path;
 
@@ -119,4 +120,20 @@ pub fn render_started(started: &Started, reference: &str, by: &str) -> Result<St
             "the start is written, but whether it holds could not be read back: {why}; ask `mergelint next {reference} --as verifier --by {by}`"
         )),
     }
+}
+
+pub fn land(reference: &str, by: Option<&str>) -> Result<Landing, String> {
+    let config = config()?;
+    let rules = rules(&config)?;
+    let forge = Forge::of(&config)?;
+    let reference = &crate::forge::resolved(reference)?;
+    let jev = oracle::of(&config)?;
+    let dock = Dock {
+        changes: forge.changes(),
+        records: forge.records(),
+        lander: forge.lander(),
+        oracle: oracle::port(&jev),
+        rules: &rules,
+    };
+    land_change(dock, reference, by, &config).map_err(|error| error.to_string())
 }

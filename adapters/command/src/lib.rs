@@ -1,5 +1,5 @@
 use mergelint_model::{Actor, Change, CiCheck, Comment, Outcome, Pull, Sha, Span};
-use mergelint_ports::{ChangeSource, Merged, MergedSource, RecordWriter, SourceError};
+use mergelint_ports::{ChangeSource, Lander, Merged, MergedSource, RecordWriter, SourceError};
 use serde_json::Value;
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -159,6 +159,22 @@ impl MergedSource for CommandForge {
                 },
             })
             .collect())
+    }
+}
+
+impl Lander for CommandForge {
+    fn land(&self, reference: &str, head: &Sha, method: Option<&str>) -> Result<Sha, SourceError> {
+        let mut asked = vec!["land", reference, head.as_str()];
+        asked.extend(method);
+        let landed = json(&self.run(&asked, None)?)?;
+        landed["landed_as"]
+            .as_str()
+            .and_then(|sha| Sha::parse(sha).ok())
+            .ok_or_else(|| {
+                SourceError(
+                    "the forge command did not say which commit the change landed as".to_owned(),
+                )
+            })
     }
 }
 

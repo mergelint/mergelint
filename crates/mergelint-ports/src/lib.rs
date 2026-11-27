@@ -43,6 +43,10 @@ pub trait Oracle: fmt::Debug {
     fn likelihood(&self, question: &Question) -> Result<Likelihood, OracleError>;
 }
 
+pub trait Lander: fmt::Debug {
+    fn land(&self, reference: &str, head: &Sha, method: Option<&str>) -> Result<Sha, SourceError>;
+}
+
 pub trait RecordWriter: fmt::Debug {
     fn write(&self, reference: &str, comment: &str) -> Result<Option<String>, SourceError>;
     fn amend(&self, reference: &str, written: &str, comment: &str) -> Result<(), SourceError>;

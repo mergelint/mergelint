@@ -37,6 +37,11 @@ Commands:
                             so that another verifier waits; says no when someone
                             else already has
   can-merge <change>        Judge a change by the rules in mergelint.toml
+  land <change> [--by <name>]
+                            Judge it the same way and, only when it can merge,
+                            merge it: a pull request at exactly the head that
+                            was judged, a commit by moving the default branch
+                            forward to it. Records that it landed
   next <change> [--as author|verifier] [--by <name>]
                             The one next thing to do for the change; --by is
                             who asks, for a verifier who has started
@@ -98,6 +103,45 @@ fn main() -> ExitCode {
                     can_merge::render_next(&report, reference, role, given.value("--by"))
                 })),
                 _ => fail(USAGE, USAGE_ERROR),
+            }
+        }
+        ["land", rest @ ..] => {
+            let Some((given, plain)) = options(rest, &["--by"], &[]) else {
+                return fail(USAGE, USAGE_ERROR);
+            };
+            let [reference] = plain.as_slice() else {
+                return fail(USAGE, USAGE_ERROR);
+            };
+            match record::land(reference, given.value("--by")) {
+                Ok(mergelint_runtime::Landing::Refused(report)) => {
+                    say(&format!(
+                        "{}nothing was landed\n",
+                        can_merge::render(&report)
+                    ));
+                    ExitCode::from(NO)
+                }
+                Ok(mergelint_runtime::Landing::Landed {
+                    head,
+                    landed_as,
+                    receipt,
+                }) => {
+                    let recorded = match receipt {
+                        Ok(()) => "; recorded",
+                        Err(why) => {
+                            note(&format!(
+                                "mergelint: the change is landed, but that could not be recorded on it: {why}\n"
+                            ));
+                            ""
+                        }
+                    };
+                    let landed = if landed_as == head {
+                        format!("landed {head}{recorded}\n")
+                    } else {
+                        format!("landed {head} as {landed_as}{recorded}\n")
+                    };
+                    say(&landed)
+                }
+                Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
             }
         }
         ["verify-start", rest @ ..] => {

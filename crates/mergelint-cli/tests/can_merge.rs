@@ -494,3 +494,65 @@ fn starting_on_a_change_that_can_merge_already_writes_nothing_and_says_so() {
         .join("posted");
     assert!(!posted.exists());
 }
+
+#[test]
+fn land_merges_a_pull_request_that_can_merge_and_nothing_else() {
+    let head = "b".repeat(40);
+    let merged = "e".repeat(40);
+    let config = "extends = [\"mergelint/recommended\"]\n\n[land]\nmethod = \"squash\"\n";
+    let folder = |name: &str| PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    for name in ["land-refused", "land-done"] {
+        let _ = fs::remove_dir_all(folder(name));
+        fs::create_dir_all(folder(name)).unwrap();
+        fs::write(
+            folder(name).join("merge.json"),
+            format!("{{\"sha\":\"{merged}\",\"merged\":true}}"),
+        )
+        .unwrap();
+    }
+    let refused = asked(
+        "land-refused",
+        Some(config),
+        &[checks()],
+        &["land", "7", "--by", "lander"],
+    );
+    assert_eq!(
+        text(refused.stdout),
+        format!(
+            "error  mergelint/verdict-covers-head  no verdict was recorded at head {head}\ncannot merge\nnothing was landed\n"
+        )
+    );
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(!folder("land-refused").join("merged").exists());
+    assert!(!folder("land-refused").join("posted").exists());
+    let done = asked(
+        "land-done",
+        Some(config),
+        &[checks(), ("hubot", verdict("PASS"))],
+        &["land", "7", "--by", "lander"],
+    );
+    assert_eq!(text(done.stderr), "");
+    assert_eq!(
+        text(done.stdout),
+        format!("landed {head} as {merged}; recorded\n")
+    );
+    assert_eq!(done.status.code(), Some(0));
+    assert_eq!(
+        fs::read_to_string(folder("land-done").join("merged-to")).unwrap(),
+        "api\nrepos/acme/widgets/pulls/7/merge\n--method\nPUT\n--input\n-\n"
+    );
+    let asked_for: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(folder("land-done").join("merged")).unwrap())
+            .unwrap();
+    assert_eq!(
+        asked_for,
+        serde_json::json!({ "sha": head, "merge_method": "squash" })
+    );
+    assert!(
+        fs::read_to_string(folder("land-done").join("posted"))
+            .unwrap()
+            .contains(&format!(
+                "<!--\\nmergelint-landed sha={head} as={merged} by=lander\\n-->"
+            ))
+    );
+}

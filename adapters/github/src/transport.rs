@@ -10,6 +10,7 @@ pub trait Transport: fmt::Debug {
     fn get(&self, path: &str) -> Result<Value, SourceError>;
     fn post(&self, path: &str, body: &Value) -> Result<Value, SourceError>;
     fn patch(&self, path: &str, body: &Value) -> Result<Value, SourceError>;
+    fn put(&self, path: &str, body: &Value) -> Result<Value, SourceError>;
 }
 
 const PUBLIC: &str = "https://api.github.com";
@@ -134,6 +135,17 @@ impl Transport for Http {
             .map_err(|error| Self::unreached(&error))
             .and_then(Self::read)
     }
+
+    fn put(&self, path: &str, body: &Value) -> Result<Value, SourceError> {
+        self.agent
+            .put(format!("{}/{path}", self.endpoints.rest))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "mergelint")
+            .send_json(body)
+            .map_err(|error| Self::unreached(&error))
+            .and_then(Self::read)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -227,6 +239,14 @@ impl Transport for Cli {
     fn patch(&self, path: &str, body: &Value) -> Result<Value, SourceError> {
         self.run(
             &[path, "--method", "PATCH", "--input", "-"],
+            Some(body),
+            false,
+        )
+    }
+
+    fn put(&self, path: &str, body: &Value) -> Result<Value, SourceError> {
+        self.run(
+            &[path, "--method", "PUT", "--input", "-"],
             Some(body),
             false,
         )

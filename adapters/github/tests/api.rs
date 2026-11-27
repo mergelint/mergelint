@@ -5,7 +5,7 @@ use mergelint_fakes::github::{
 };
 use mergelint_fakes::{Heard, http};
 use mergelint_model::{Actor, Outcome, RecordKind, Sha, Span, Verdict};
-use mergelint_ports::{ChangeSource, RecordWriter};
+use mergelint_ports::{ChangeSource, Lander, RecordWriter};
 use serde_json::{Value, json};
 
 fn head() -> String {
@@ -1108,4 +1108,105 @@ fn the_file_a_copy_was_made_from_is_not_a_path_the_change_touches() {
     .unwrap();
     assert_eq!(api(&url).change(&head()).unwrap().paths, ["docs/guide.md"]);
     heard.join().unwrap();
+}
+
+fn at_head() -> Sha {
+    Sha::parse(&head()).unwrap()
+}
+
+#[test]
+fn a_pull_request_is_merged_at_exactly_the_head_that_was_judged() {
+    let merged = "e".repeat(40);
+    let done =
+        json!({ "sha": merged, "merged": true, "message": "Pull Request successfully merged" });
+    let (url, heard) = http(vec![
+        ("200 OK", done.to_string()),
+        ("200 OK", done.to_string()),
+    ])
+    .unwrap();
+    let api = api(&url);
+    assert_eq!(
+        api.land("7", &at_head(), Some("squash")).unwrap().as_str(),
+        merged
+    );
+    assert_eq!(api.land("#7", &at_head(), None).unwrap().as_str(), merged);
+    let heard = heard.join().unwrap();
+    assert!(
+        heard[0]
+            .head
+            .starts_with("put /repos/acme/widgets/pulls/7/merge http/1.1\r\n")
+    );
+    assert_eq!(
+        sent(&heard[0]),
+        json!({ "sha": head(), "merge_method": "squash" })
+    );
+    assert_eq!(sent(&heard[1]), json!({ "sha": head() }));
+}
+
+#[test]
+fn a_pull_request_the_forge_does_not_merge_is_not_reported_as_landed() {
+    let moved = json!({ "message": "Head branch was modified. Review and try the merge again." });
+    let unmerged = json!({ "merged": false, "message": "Pull Request is not mergeable" });
+    let unnamed = json!({ "merged": true });
+    let (url, heard) = http(vec![
+        ("409 Conflict", moved.to_string()),
+        ("200 OK", unmerged.to_string()),
+        ("200 OK", unnamed.to_string()),
+    ])
+    .unwrap();
+    let api = api(&url);
+    assert_eq!(
+        api.land("7", &at_head(), None).unwrap_err().0,
+        "GitHub did not accept the request: Head branch was modified. Review and try the merge again. (HTTP 409)"
+    );
+    assert_eq!(
+        api.land("7", &at_head(), None).unwrap_err().0,
+        "GitHub did not merge the pull request 7: Pull Request is not mergeable"
+    );
+    assert_eq!(
+        api.land("7", &at_head(), None).unwrap_err().0,
+        "GitHub took the request and did not say which commit the change landed as"
+    );
+    heard.join().unwrap();
+}
+
+#[test]
+fn a_commit_lands_by_moving_the_default_branch_forward_to_it_and_never_by_force() {
+    let branch =
+        json!({ "data": { "repository": { "defaultBranchRef": { "name": "release/2" } } } });
+    let moved = json!({ "ref": "refs/heads/release/2", "object": { "sha": head() } });
+    let behind = json!({ "message": "Update is not a fast forward" });
+    let (url, heard) = http(vec![
+        ("200 OK", branch.to_string()),
+        ("200 OK", moved.to_string()),
+        ("200 OK", branch.to_string()),
+        ("422 Unprocessable Entity", behind.to_string()),
+    ])
+    .unwrap();
+    let api = api(&url);
+    assert_eq!(
+        api.land(&head(), &at_head(), Some("squash")).unwrap(),
+        at_head()
+    );
+    assert_eq!(
+        api.land(&head(), &at_head(), None).unwrap_err().0,
+        "GitHub did not accept the request: Update is not a fast forward (HTTP 422)"
+    );
+    let other = Sha::parse(&"c".repeat(40)).unwrap();
+    assert_eq!(
+        api.land(&head(), &other, None).unwrap_err().0,
+        format!(
+            "{} names the commit {}, and the change that was judged is at {other}",
+            head(),
+            head()
+        )
+    );
+    let heard = heard.join().unwrap();
+    assert!(
+        heard[1]
+            .head
+            .starts_with("patch /repos/acme/widgets/git/refs/heads/release/2 http/1.1\r\n")
+    );
+    assert_eq!(sent(&heard[1]), json!({ "sha": head(), "force": false }));
+    assert_eq!(heard.len(), 4);
 }
