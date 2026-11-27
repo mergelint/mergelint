@@ -206,6 +206,11 @@ fn a_commit_without_a_pull_request_is_read_from_its_message_files_and_comments()
         sent(&heard[0])["variables"],
         json!({ "owner": "acme", "name": "widgets", "sha": head() })
     );
+    let asked = sent(&heard[0])["query"].as_str().unwrap().to_owned();
+    assert!(
+        asked.contains("parents(first: 1) { nodes { oid } }"),
+        "{asked}"
+    );
     assert!(heard[1].head.starts_with(&format!(
         "get /repos/acme/widgets/compare/main...{}?per_page=1&page=1 http/1.1\r\n",
         head()
