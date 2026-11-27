@@ -882,3 +882,42 @@ fn a_verdict_says_whether_it_is_about_the_whole_change_or_what_changed_since_an_
         );
     }
 }
+
+#[test]
+fn where_git_cannot_work_out_the_tree_of_the_files_every_check_runs_and_it_says_why() {
+    let checkout = checkout(
+        "check-old-git",
+        "[checks.files]\nrun = \"ls mergelint.toml\"\n",
+    );
+    let real = std::env::var("PATH")
+        .unwrap()
+        .split(':')
+        .map(|folder| Path::new(folder).join("git"))
+        .find(|git| git.is_file())
+        .unwrap();
+    mergelint_fakes::script(
+        &checkout.tools,
+        "git",
+        &format!(
+            "for word in \"$@\"; do [ \"$word\" = --sparse ] && {{ echo \"error: unknown option sparse\" >&2; exit 129; }}; done\nexec '{}' \"$@\"",
+            real.display()
+        ),
+    )
+    .unwrap();
+    for _ in 0..2 {
+        let output = checkout.run(&["check"]);
+        assert_eq!(
+            text(output.stdout),
+            "ran and passed: files\nchecks passed; nothing was recorded\n"
+        );
+        let said = text(output.stderr);
+        assert!(
+            said.starts_with(
+                "mergelint: passes are not remembered here, so every check runs each time: git could not work out the tree of these files, which needs git 2.34 or newer: "
+            ),
+            "{said}"
+        );
+        assert!(said.contains("unknown option sparse"), "{said}");
+        assert_eq!(output.status.code(), Some(0));
+    }
+}

@@ -235,7 +235,12 @@ impl Checkout for Local {
         let mut asked = vec!["-C", &overlooked.top];
         asked.extend(NOTHING_ASSUMED);
         asked.extend(["add", "--all", "--sparse"]);
-        self.git(&asked, Some(&index))?;
+        self.git(&asked, Some(&index)).map_err(|error| {
+            LocalError(format!(
+                "git could not work out the tree of these files, which needs git 2.34 or newer: {}",
+                error.0
+            ))
+        })?;
         self.git(&["write-tree"], Some(&index))
     }
 }

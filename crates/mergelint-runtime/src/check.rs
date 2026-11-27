@@ -42,6 +42,7 @@ pub struct Tried {
     pub passed: Vec<Run>,
     pub failed: Vec<Run>,
     pub reused: Vec<String>,
+    pub unremembered: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -146,8 +147,14 @@ pub fn rehearse(machine: Machine<'_>, config: &Config, fresh: bool) -> Result<Tr
     if config.checks.is_empty() {
         return Err(CheckError::NoChecks);
     }
-    let tree = machine.checkout.tree().ok();
     let mut tried = Tried::default();
+    let tree = match machine.checkout.tree() {
+        Ok(tree) => Some(tree),
+        Err(why) => {
+            tried.unremembered = Some(why.0);
+            None
+        }
+    };
     for check in &config.checks {
         let _turn = tree
             .as_deref()

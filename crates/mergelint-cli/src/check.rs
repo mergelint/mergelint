@@ -61,6 +61,11 @@ fn printed(text: &mut String, run: &Run, passed: bool) {
 }
 
 fn shown(tried: &Tried, show: bool) -> String {
+    if let Some(why) = &tried.unremembered {
+        note(&format!(
+            "mergelint: passes are not remembered here, so every check runs each time: {why}\n"
+        ));
+    }
     let mut text = String::new();
     if show {
         for run in &tried.passed {

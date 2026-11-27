@@ -418,7 +418,8 @@ While it runs, a command keeps copies of git's index under
 stopped midway left there is removed by the next run.
 
 Remembering needs git 2.34 or newer. With an older git nothing is remembered
-and every check runs every time.
+and every check runs every time, and `check` says so on standard error, with
+what git said.
 
 ## `mergelint check <change>`
 
