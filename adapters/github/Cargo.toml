@@ -1,6 +1,6 @@
 [package]
 name = "mergelint-adapter-github"
-description = "Reads a pull request and its records through the GitHub CLI."
+description = "Reads changes and their records from GitHub, writes records and lands changes, with a token over HTTP or through the GitHub CLI."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
