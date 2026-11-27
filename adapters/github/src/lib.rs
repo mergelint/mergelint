@@ -263,7 +263,7 @@ impl Github {
             }
             whole = Some(gathered);
             for connection in ["comments", "files"] {
-                continued(&node[connection])?;
+                continued(&node[connection], connection)?;
             }
             if let Some(cursor) = node["comments"]["pageInfo"]["endCursor"].as_str() {
                 comments = json!(cursor);
@@ -382,8 +382,8 @@ impl Github {
         let mut comments = said(&commit["comments"]);
         let mut checks = nodes(&contexts(commit));
         let mut further = (
-            continued(&commit["comments"])?,
-            continued(&contexts(commit))?,
+            continued(&commit["comments"], "comments")?,
+            continued(&contexts(commit), "CI checks")?,
         );
         for _ in 0..PAGES {
             if further.0.is_none() && further.1.is_none() {
@@ -404,12 +404,12 @@ impl Github {
             let page = &data["repository"]["object"];
             if further.0.is_some() {
                 comments.extend(said(listed(&page["comments"], sha)?));
-                further.0 = continued(&page["comments"])?;
+                further.0 = continued(&page["comments"], "comments")?;
             }
             if further.1.is_some() {
                 let contexts = contexts(page);
                 checks.extend(nodes(listed(&contexts, sha)?));
-                further.1 = continued(&contexts)?;
+                further.1 = continued(&contexts, "CI checks")?;
             }
         }
         Err(SourceError(format!(
@@ -706,7 +706,7 @@ fn listed<'a>(connection: &'a Value, sha: &str) -> Result<&'a Value, SourceError
     }
 }
 
-fn continued(connection: &Value) -> Result<Option<String>, SourceError> {
+fn continued(connection: &Value, what: &str) -> Result<Option<String>, SourceError> {
     let page = &connection["pageInfo"];
     if page["hasNextPage"].as_bool() != Some(true) {
         return Ok(None);
@@ -715,10 +715,9 @@ fn continued(connection: &Value) -> Result<Option<String>, SourceError> {
         .as_str()
         .map(|cursor| Some(cursor.to_owned()))
         .ok_or_else(|| {
-            SourceError(
-                "GitHub says the head has more comments or CI checks and not where they go on; it cannot be judged from part of them"
-                    .to_owned(),
-            )
+            SourceError(format!(
+                "GitHub says there are more {what} and not where they go on; the change cannot be judged from part of them"
+            ))
         })
 }
 

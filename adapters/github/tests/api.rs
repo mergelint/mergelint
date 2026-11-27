@@ -92,15 +92,19 @@ fn a_pull_request_is_read_with_one_query_and_the_token() {
 
 #[test]
 fn a_page_that_says_more_follows_and_not_where_is_not_asked_for_again() {
-    let mut first = Pull::at(&head());
-    first.comments = vec![comment("octo", "OWNER", "Ready.", "01")];
-    first.more_comments = Some("c1".to_owned());
-    let mut reply: Value = serde_json::from_str(&first.reply()).unwrap();
-    reply["data"]["repository"]["pullRequest"]["comments"]["pageInfo"]["endCursor"] = Value::Null;
-    let (url, heard) = http(vec![("200 OK", reply.to_string())]).unwrap();
-    let lost = api(&url).change("7").unwrap_err();
-    assert!(lost.0.contains("not where they go on"), "{}", lost.0);
-    assert_eq!(heard.join().unwrap().len(), 1);
+    for connection in ["comments", "files"] {
+        let mut reply: Value = serde_json::from_str(&Pull::at(&head()).reply()).unwrap();
+        reply["data"]["repository"]["pullRequest"][connection]["pageInfo"] =
+            json!({ "hasNextPage": true, "endCursor": null });
+        let (url, heard) = http(vec![("200 OK", reply.to_string())]).unwrap();
+        assert_eq!(
+            api(&url).change("7").unwrap_err().0,
+            format!(
+                "GitHub says there are more {connection} and not where they go on; the change cannot be judged from part of them"
+            )
+        );
+        assert_eq!(heard.join().unwrap().len(), 1);
+    }
 }
 
 #[test]
@@ -462,7 +466,7 @@ fn a_head_whose_rest_cannot_be_read_is_not_judged_from_part_of_it() {
     let (url, heard) = http(vec![("200 OK", reply)]).unwrap();
     assert_eq!(
         api(&url).change("7").unwrap_err().0,
-        "GitHub says the head has more comments or CI checks and not where they go on; it cannot be judged from part of them"
+        "GitHub says there are more CI checks and not where they go on; the change cannot be judged from part of them"
     );
     heard.join().unwrap();
 }
