@@ -29,7 +29,12 @@ pub fn resolved(reference: &str) -> Result<String, String> {
 fn github(config: &Config) -> Result<Github, String> {
     let rest = set("GITHUB_API_URL");
     let located = match set("GITHUB_REPOSITORY") {
-        Some(repository) => Some(("github.com".to_owned(), repository)),
+        Some(repository) => {
+            let server =
+                set("GITHUB_SERVER_URL").unwrap_or_else(|| "https://github.com".to_owned());
+            repository_of(&format!("{}/{repository}", server.trim_end_matches('/')))
+                .or(Some(("github.com".to_owned(), repository)))
+        }
         None => Local::new(Path::new("."))
             .origin()
             .and_then(|origin| repository_of(&origin)),
@@ -38,7 +43,7 @@ fn github(config: &Config) -> Result<Github, String> {
     let elsewhere = located
         .as_ref()
         .map(|(host, _)| host.as_str())
-        .filter(|host| *host != "github.com");
+        .filter(|host| !host.eq_ignore_ascii_case("github.com"));
     let token = set("GITHUB_TOKEN").or_else(|| set("GH_TOKEN"));
     let built = match token {
         Some(token) if elsewhere.is_none() || rest.is_some() => Github::with_token(

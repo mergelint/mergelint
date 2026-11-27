@@ -775,3 +775,51 @@ fn a_change_opened_by_a_bot_is_not_verified_by_that_bot_under_its_own_account() 
     );
     assert_eq!(judged.status.code(), Some(1));
 }
+
+#[test]
+fn land_takes_its_own_host_from_the_server_the_environment_names() {
+    let head = "b".repeat(40);
+    let merged = "e".repeat(40);
+    let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "land-own-server").unwrap();
+    github_cli(&folder.join("tools"), &folder).unwrap();
+    fs::write(
+        folder.join("mergelint.toml"),
+        "extends = [\"mergelint/recommended\"]\n",
+    )
+    .unwrap();
+    fs::write(
+        folder.join("merge.json"),
+        format!("{{\"sha\":\"{merged}\",\"merged\":true}}"),
+    )
+    .unwrap();
+    let mut pull = Pull::at(&head);
+    pull.comments = vec![
+        comment("hubot", "MEMBER", &checks().1, "00"),
+        comment("hubot", "MEMBER", &verdict("PASS"), "01"),
+    ];
+    fs::write(folder.join("graphql.json"), pull.reply()).unwrap();
+    let server = [("GITHUB_SERVER_URL", "https://GHE.example.com/")];
+    let elsewhere = at(
+        &folder,
+        &server,
+        &["land", "https://github.com/acme/widgets/pull/7"],
+    );
+    assert_eq!(
+        text(elsewhere.stderr),
+        "mergelint: https://github.com/acme/widgets/pull/7 is in github.com/acme/widgets, and this is GHE.example.com/acme/widgets; a change is landed only from its own repository, by the mergelint.toml that is there\n"
+    );
+    assert_eq!(elsewhere.status.code(), Some(3));
+    assert!(!folder.join("asked").exists());
+    let here = at(
+        &folder,
+        &server,
+        &["land", "https://ghe.example.com/acme/widgets/pull/7"],
+    );
+    assert_eq!(text(here.stderr), "");
+    assert_eq!(
+        text(here.stdout),
+        format!("landed {head} as {merged}; recorded\n")
+    );
+    let asked = fs::read_to_string(folder.join("asked")).unwrap();
+    assert!(asked.contains("--hostname\nGHE.example.com\n"), "{asked}");
+}
