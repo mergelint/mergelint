@@ -209,17 +209,21 @@ fn main() -> ExitCode {
             if plain.is_empty() && given.value("--replaces").is_some() {
                 return fail(USAGE, USAGE_ERROR);
             }
-            if let Some(earlier) = given
+            let replaces = match given
                 .value("--replaces")
-                .filter(|earlier| Sha::parse(earlier).is_err())
+                .map(|earlier| (earlier, Sha::parse(earlier)))
             {
-                return fail(
-                    &format!(
-                        "mergelint: --replaces takes the full hash of the commit this one replaces, not \"{earlier}\"\n"
-                    ),
-                    USAGE_ERROR,
-                );
-            }
+                Some((earlier, Err(_))) => {
+                    return fail(
+                        &format!(
+                            "mergelint: --replaces takes the full hash of the commit this one replaces, not \"{earlier}\"\n"
+                        ),
+                        USAGE_ERROR,
+                    );
+                }
+                Some((_, Ok(earlier))) => Some(earlier),
+                None => None,
+            };
             match (plain.as_slice(), given.value("--by")) {
                 ([], None) => match check::try_out(given.has("--fresh")) {
                     Ok(tried) => answer(
@@ -229,12 +233,8 @@ fn main() -> ExitCode {
                     Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
                 },
                 ([reference], author) => {
-                    match check::record(
-                        reference,
-                        given.has("--fresh"),
-                        author,
-                        given.value("--replaces"),
-                    ) {
+                    match check::record(reference, given.has("--fresh"), author, replaces.as_ref())
+                    {
                         Ok(checked) => answer(
                             &check::render_recorded(&checked, given.has("--show")),
                             checked.tried.failed.is_empty(),

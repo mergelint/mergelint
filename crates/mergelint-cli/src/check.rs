@@ -39,16 +39,8 @@ pub fn record(
     reference: &str,
     fresh: bool,
     author: Option<&str>,
-    replaces: Option<&str>,
+    replaces: Option<&Sha>,
 ) -> Result<Checked, String> {
-    let replaces = match replaces {
-        Some(earlier) => Some(Sha::parse(earlier).map_err(|_| {
-            format!(
-                "--replaces takes the full hash of the commit this one replaces, not \"{earlier}\""
-            )
-        })?),
-        None => None,
-    };
     let config = config()?;
     let forge = Forge::of(&config)?;
     let reference = &crate::forge::resolved(reference)?;
@@ -62,10 +54,7 @@ pub fn record(
         rules: rules.as_ref().ok(),
         oracle: oracle::port(&jev),
     };
-    let told = Told {
-        author,
-        replaces: replaces.as_ref(),
-    };
+    let told = Told { author, replaces };
     check(bench, reference, &config, fresh, told).map_err(|error| error.to_string())
 }
 
