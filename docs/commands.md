@@ -241,6 +241,8 @@ nothing is recorded as replaced. Asked with `--replaces`, `check` says why on
 the line `not recorded as replacing <commit>: ...` and records the checks all
 the same.
 
+`can-merge` takes a `replaces=` it reads as written, as it takes every record
+from an account that may write records; it does not replay the change again.
 Carrying takes the verifier's word for the change and git's word that it is
 the same change. It does not take anyone's word that the change still works on
 its new base: that is what the checks at the new head are for.

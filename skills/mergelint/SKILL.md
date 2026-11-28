@@ -109,8 +109,12 @@ Ask it instead of working out the state yourself from the pull request.
    request add `--replaces <full hash of the head before the rebase>`. When
    the output says `the same change as ..., replayed on a new base`, the head
    was recorded as replacing that commit. When it says `not recorded as
-   replacing`, something differs and the change needs a verdict again; do not
-   try to make it say otherwise. A rebase that needed a hand, or one of the
+   replacing`, it says why. When the replay `does not give the files of this
+   head`, or `could not be replayed` because it does not apply cleanly,
+   something differs and the change needs a verdict again; do not try to make
+   it say otherwise. When the commits are not in this checkout, run it where
+   you rebased; when the forge does not say the base, or the verdict does not,
+   the verdict cannot carry. A rebase that needed a hand, or one of the
    repository's own merge drivers, to apply is never the same change. Then ask
    `mergelint can-merge`. Never assume a verdict carried.
 
