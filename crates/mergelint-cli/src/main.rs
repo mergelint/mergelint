@@ -7,6 +7,7 @@ mod oracle;
 mod plugins;
 mod record;
 
+use mergelint_model::Sha;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
@@ -207,6 +208,17 @@ fn main() -> ExitCode {
             };
             if plain.is_empty() && given.value("--replaces").is_some() {
                 return fail(USAGE, USAGE_ERROR);
+            }
+            if let Some(earlier) = given
+                .value("--replaces")
+                .filter(|earlier| Sha::parse(earlier).is_err())
+            {
+                return fail(
+                    &format!(
+                        "mergelint: --replaces takes the full hash of the commit this one replaces, not \"{earlier}\"\n"
+                    ),
+                    USAGE_ERROR,
+                );
             }
             match (plain.as_slice(), given.value("--by")) {
                 ([], None) => match check::try_out(given.has("--fresh")) {
