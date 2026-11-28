@@ -112,9 +112,10 @@ Ask it instead of working out the state yourself from the pull request.
    replacing`, it says why. When the replay `does not give the files of this
    head`, or `does not apply cleanly`, something differs and the change needs
    a verdict again; do not try to make it say otherwise. When a commit `is not
-   in this checkout`, run it where you rebased. When there is no verdict
-   there, or neither the forge nor the verdict says what the change was based
-   on, the verdict cannot carry. A rebase that needed a hand, or one of the
+   in this checkout`, or git says why it `could not replay it`, run it where
+   you rebased, in a full clone. When there is no verdict there, or neither
+   the forge nor the verdict says what the change was based on, the verdict
+   cannot carry. A rebase that needed a hand, or one of the
    repository's own merge drivers, to apply is never the same change. Then ask
    `mergelint can-merge`. Never assume a verdict carried.
 

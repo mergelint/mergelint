@@ -486,3 +486,36 @@ fn a_rebase_that_only_the_repositorys_or_the_users_merge_settings_made_clean_is_
         assert_eq!(left_in_scratch(&folder), Vec::<String>::new(), "{name}");
     }
 }
+
+#[test]
+fn a_replay_that_git_cannot_finish_is_not_taken_for_a_change_that_conflicts() {
+    let folder = repository("replay-unreadable");
+    let local = Local::new(&folder);
+    let commit = |text: &str, message: &str| {
+        fs::write(folder.join("tracked.txt"), text).unwrap();
+        git(&folder, &["add", "--all"]);
+        git(&folder, &["commit", "--quiet", "--message", message]);
+        local.head().unwrap()
+    };
+    let lines = |first: &str, last: &str| format!("{first}\nb\nc\nd\ne\nf\ng\n{last}\n");
+    let base = commit(&lines("a", "h"), "eight lines");
+    git(&folder, &["checkout", "--quiet", "-b", "work"]);
+    let verified = commit(&lines("a", "H"), "the last line");
+    git(&folder, &["checkout", "--quiet", "-"]);
+    let moved = commit(&lines("A", "h"), "the first line");
+    assert!(local.replayed(&base, &verified, &moved).is_ok());
+    let blob = git(&folder, &["rev-parse", &format!("{verified}:tracked.txt")]);
+    let blob = blob.trim();
+    fs::remove_file(
+        folder
+            .join(".git/objects")
+            .join(&blob[..2])
+            .join(&blob[2..]),
+    )
+    .unwrap();
+    let unreadable = local.replayed(&base, &verified, &moved);
+    assert!(
+        matches!(&unreadable, Err(Unreplayed::Failed(why)) if why.starts_with("git could not replay it: ")),
+        "{unreadable:?}"
+    );
+}

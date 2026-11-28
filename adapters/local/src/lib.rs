@@ -278,9 +278,7 @@ impl Checkout for Local {
                 return Err(Unreplayed::Missing(commit.clone()));
             }
         }
-        apart
-            .merged(base_then, head_then, onto)
-            .ok_or(Unreplayed::Conflicts)
+        apart.merged(base_then, head_then, onto)
     }
 }
 
@@ -356,7 +354,7 @@ impl Apart {
         there.status().is_ok_and(|status| status.success())
     }
 
-    fn merged(&self, base_then: &Sha, head_then: &Sha, onto: &Sha) -> Option<String> {
+    fn merged(&self, base_then: &Sha, head_then: &Sha, onto: &Sha) -> Result<String, Unreplayed> {
         let mut merge = self.git();
         merge
             .arg(format!("--attr-source={}", self.no_attributes))
@@ -375,8 +373,24 @@ impl Apart {
                 "--write-tree",
             ])
             .arg(format!("--merge-base={base_then}"))
-            .args([onto.as_str(), head_then.as_str()]);
-        Self::printed(merge)
+            .args([onto.as_str(), head_then.as_str()])
+            .stderr(Stdio::piped());
+        let output = merge
+            .output()
+            .map_err(|error| Unreplayed::Failed(format!("git did not start: {error}")))?;
+        let tree = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .next()
+            .filter(|line| Sha::parse(line).is_ok())
+            .map(str::to_owned);
+        match (output.status.code(), tree) {
+            (Some(0), Some(tree)) => Ok(tree),
+            (Some(1), _) => Err(Unreplayed::Conflicts),
+            _ => Err(Unreplayed::Failed(format!(
+                "git could not replay it: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ))),
+        }
     }
 }
 
