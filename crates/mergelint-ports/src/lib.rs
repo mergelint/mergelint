@@ -86,7 +86,14 @@ pub trait Checkout: fmt::Debug {
     fn clean(&self) -> Result<bool, LocalError>;
     fn tree(&self) -> Result<String, LocalError>;
     fn tree_at(&self, commit: &Sha) -> Result<String, LocalError>;
-    fn replayed(&self, base_then: &Sha, head_then: &Sha, onto: &Sha) -> Option<String>;
+    fn replayed(&self, base_then: &Sha, head_then: &Sha, onto: &Sha) -> Result<String, Unreplayed>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unreplayed {
+    Missing(Sha),
+    Conflicts,
+    Failed(String),
 }
 
 pub trait Turn: fmt::Debug {}

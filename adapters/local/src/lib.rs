@@ -1,5 +1,5 @@
 use mergelint_model::Sha;
-use mergelint_ports::{Checkout, LocalError, PassCache, Ran, Runner, Turn};
+use mergelint_ports::{Checkout, LocalError, PassCache, Ran, Runner, Turn, Unreplayed};
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::Write;
@@ -256,13 +256,31 @@ impl Checkout for Local {
         )
     }
 
-    fn replayed(&self, base_then: &Sha, head_then: &Sha, onto: &Sha) -> Option<String> {
-        let scratch = self.scratch().ok()?;
-        let common = self.git(&["rev-parse", "--git-common-dir"], None).ok()?;
-        let objects = fs::canonicalize(self.folder.join(common).join("objects")).ok()?;
-        let apart = scratch.folder.join("apart");
-        Apart::over(&objects, &apart, onto)
-            .and_then(|apart| apart.merged(base_then, head_then, onto))
+    fn replayed(&self, base_then: &Sha, head_then: &Sha, onto: &Sha) -> Result<String, Unreplayed> {
+        let scratch = self
+            .scratch()
+            .map_err(|error| Unreplayed::Failed(error.0))?;
+        let common = self
+            .git(&["rev-parse", "--git-common-dir"], None)
+            .map_err(|error| Unreplayed::Failed(error.0))?;
+        let objects =
+            fs::canonicalize(self.folder.join(common).join("objects")).map_err(|error| {
+                Unreplayed::Failed(format!("git's objects could not be found: {error}"))
+            })?;
+        let apart =
+            Apart::over(&objects, &scratch.folder.join("apart"), onto).ok_or_else(|| {
+                Unreplayed::Failed(
+                    "a git directory of its own could not be made to replay it in".to_owned(),
+                )
+            })?;
+        for commit in [base_then, head_then, onto] {
+            if !apart.has(commit) {
+                return Err(Unreplayed::Missing(commit.clone()));
+            }
+        }
+        apart
+            .merged(base_then, head_then, onto)
+            .ok_or(Unreplayed::Conflicts)
     }
 }
 
@@ -330,6 +348,12 @@ impl Apart {
         empty_tree.args(["hash-object", "-t", "tree", "-w", "--stdin"]);
         made.no_attributes = Self::printed(empty_tree)?;
         Some(made)
+    }
+
+    fn has(&self, commit: &Sha) -> bool {
+        let mut there = self.git();
+        there.args(["cat-file", "-e", &format!("{commit}^{{commit}}")]);
+        there.status().is_ok_and(|status| status.success())
     }
 
     fn merged(&self, base_then: &Sha, head_then: &Sha, onto: &Sha) -> Option<String> {

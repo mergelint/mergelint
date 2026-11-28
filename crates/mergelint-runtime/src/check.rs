@@ -7,7 +7,7 @@ use mergelint_model::{
 };
 use mergelint_ports::{
     ChangeSource, Checkout, Lander, LocalError, Oracle, PassCache, RecordWriter, Runner,
-    SourceError,
+    SourceError, Unreplayed,
 };
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -265,9 +265,13 @@ fn replays(
         .machine
         .checkout
         .replayed(&base_then, &verified, onto)
-        .ok_or(format!(
-            "{verified} could not be replayed on {onto} here: its commits are not in this checkout, or it does not apply cleanly"
-        ))?;
+        .map_err(|unreplayed| match unreplayed {
+            Unreplayed::Missing(commit) => {
+                format!("{verified} could not be replayed here: {commit} is not in this checkout")
+            }
+            Unreplayed::Conflicts => format!("{verified} does not apply cleanly on {onto}"),
+            Unreplayed::Failed(why) => format!("{verified} could not be replayed here: {why}"),
+        })?;
     let committed = bench
         .machine
         .checkout

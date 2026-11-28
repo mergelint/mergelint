@@ -110,11 +110,11 @@ Ask it instead of working out the state yourself from the pull request.
    the output says `the same change as ..., replayed on a new base`, the head
    was recorded as replacing that commit. When it says `not recorded as
    replacing`, it says why. When the replay `does not give the files of this
-   head`, or `could not be replayed` because it does not apply cleanly,
-   something differs and the change needs a verdict again; do not try to make
-   it say otherwise. When the commits are not in this checkout, run it where
-   you rebased; when the forge does not say the base, or the verdict does not,
-   the verdict cannot carry. A rebase that needed a hand, or one of the
+   head`, or `does not apply cleanly`, something differs and the change needs
+   a verdict again; do not try to make it say otherwise. When a commit `is not
+   in this checkout`, run it where you rebased. When there is no verdict
+   there, or neither the forge nor the verdict says what the change was based
+   on, the verdict cannot carry. A rebase that needed a hand, or one of the
    repository's own merge drivers, to apply is never the same change. Then ask
    `mergelint can-merge`. Never assume a verdict carried.
 

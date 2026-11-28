@@ -1,7 +1,7 @@
 #![cfg(unix)]
 
 use mergelint_adapter_local::Local;
-use mergelint_ports::{Checkout, PassCache, Runner};
+use mergelint_ports::{Checkout, PassCache, Runner, Unreplayed};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -430,10 +430,19 @@ fn a_change_that_does_not_apply_cleanly_or_is_not_here_is_not_replayed() {
     let verified = commit("ours\n", "our line");
     git(&folder, &["checkout", "--quiet", "-"]);
     let moved = commit("theirs\n", "their line");
-    assert_eq!(local.replayed(&base, &verified, &moved), None);
+    assert_eq!(
+        local.replayed(&base, &verified, &moved),
+        Err(Unreplayed::Conflicts)
+    );
     let missing = mergelint_model::Sha::parse(&"0".repeat(40)).unwrap();
-    assert_eq!(local.replayed(&base, &missing, &moved), None);
-    assert_eq!(local.replayed(&missing, &verified, &moved), None);
+    assert_eq!(
+        local.replayed(&base, &missing, &moved),
+        Err(Unreplayed::Missing(missing.clone()))
+    );
+    assert_eq!(
+        local.replayed(&missing, &verified, &moved),
+        Err(Unreplayed::Missing(missing.clone()))
+    );
 }
 
 #[test]
@@ -468,7 +477,11 @@ fn a_rebase_that_only_the_repositorys_or_the_users_merge_settings_made_clean_is_
         git(&folder, &["checkout", "--quiet", "work"]);
         git(&folder, &["rebase", "--quiet", moved.as_str()]);
         assert_ne!(local.head().unwrap(), verified, "{name}");
-        assert_eq!(local.replayed(&base, &verified, &moved), None, "{name}");
+        assert_eq!(
+            local.replayed(&base, &verified, &moved),
+            Err(Unreplayed::Conflicts),
+            "{name}"
+        );
         assert!(local.clean().unwrap(), "{name}");
         assert_eq!(left_in_scratch(&folder), Vec::<String>::new(), "{name}");
     }

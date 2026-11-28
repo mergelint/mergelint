@@ -6,7 +6,7 @@ use mergelint_model::{
 };
 use mergelint_ports::{
     ChangeSource, Checkout, Lander, LocalError, PassCache, Ran, RecordWriter, Runner, SourceError,
-    Turn,
+    Turn, Unreplayed,
 };
 use mergelint_runtime::{
     Bench, CheckError, Checked, Dock, Hold, How, Landing, Machine, Recorded, Started, Told, check,
@@ -242,7 +242,7 @@ struct Desk {
     waited: RefCell<Vec<String>>,
     passes_elsewhere_meanwhile: RefCell<Vec<(String, String, String)>>,
     committed: String,
-    replayed: Option<String>,
+    replayed: Result<String, Unreplayed>,
     replays_asked: RefCell<Vec<String>>,
 }
 
@@ -275,7 +275,7 @@ impl Checkout for Desk {
         }
     }
 
-    fn replayed(&self, base_then: &Sha, head_then: &Sha, onto: &Sha) -> Option<String> {
+    fn replayed(&self, base_then: &Sha, head_then: &Sha, onto: &Sha) -> Result<String, Unreplayed> {
         self.replays_asked
             .borrow_mut()
             .push(format!("{head_then} since {base_then} onto {onto}"));
@@ -349,7 +349,7 @@ fn desk(head: &str, clean: bool) -> Desk {
         waited: RefCell::new(Vec::new()),
         passes_elsewhere_meanwhile: RefCell::new(Vec::new()),
         committed: "tree-one".to_owned(),
-        replayed: None,
+        replayed: Err(Unreplayed::Conflicts),
         replays_asked: RefCell::new(Vec::new()),
     }
 }
@@ -1733,7 +1733,7 @@ fn rebased() -> Forge {
 
 fn replays_to(tree: &str) -> Desk {
     let mut desk = desk("b", true);
-    desk.replayed = Some(tree.to_owned());
+    desk.replayed = Ok(tree.to_owned());
     desk
 }
 
@@ -1812,8 +1812,18 @@ fn a_head_that_is_not_the_change_replayed_is_not_recorded_as_replacing_anything(
             .replaced,
         Some(Err((
             earlier.clone(),
+            format!("{earlier} does not apply cleanly on {base}")
+        )))
+    );
+    let mut elsewhere = desk("b", true);
+    elsewhere.replayed = Err(Unreplayed::Missing(sha("d")));
+    assert_eq!(
+        replacing(&rebased(), &elsewhere, Some(&earlier)).0.replaced,
+        Some(Err((
+            earlier.clone(),
             format!(
-                "{earlier} could not be replayed on {base} here: its commits are not in this checkout, or it does not apply cleanly"
+                "{earlier} could not be replayed here: {} is not in this checkout",
+                sha("d")
             )
         )))
     );
