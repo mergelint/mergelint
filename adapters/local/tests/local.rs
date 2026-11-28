@@ -407,6 +407,10 @@ fn the_tree_of_a_commit_is_its_own_whatever_is_on_disk_or_staged() {
     fs::write(folder.join("untracked.txt"), "new\n").unwrap();
     git(&folder, &["add", "untracked.txt"]);
     assert_eq!(local.tree_at(&head).unwrap(), committed.trim());
+    git(&folder, &["commit", "--quiet", "--message", "another"]);
+    let other = git(&folder, &["rev-parse", "HEAD"]);
+    git(&folder, &["replace", head.as_str(), other.trim()]);
+    assert_eq!(local.tree_at(&head).unwrap(), committed.trim());
     let missing = mergelint_model::Sha::parse(&"0".repeat(40)).unwrap();
     assert!(local.tree_at(&missing).is_err());
 }

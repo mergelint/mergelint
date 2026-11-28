@@ -246,7 +246,12 @@ impl Checkout for Local {
 
     fn tree_at(&self, commit: &Sha) -> Result<String, LocalError> {
         self.git(
-            &["rev-parse", "--verify", &format!("{commit}^{{tree}}")],
+            &[
+                "--no-replace-objects",
+                "rev-parse",
+                "--verify",
+                &format!("{commit}^{{tree}}"),
+            ],
             None,
         )
     }
