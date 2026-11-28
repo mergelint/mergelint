@@ -222,7 +222,10 @@ the merge. It does not mean you may skip a step the user asked for.
 - A check that passed is remembered for the exact files it ran on. Running
   `mergelint check` again without changing a file skips it and says so. After
   a passing `mergelint check`, commit and push without editing anything, and
-  `mergelint check <change>` records the pass without running anything.
+  `mergelint check <change>` records the pass without running anything. When
+  it says on standard error that passes are not remembered here, every check
+  runs every time, because git could not work out the files' tree (it needs
+  2.34 or newer); tell the user rather than working around it.
 - Run the checks through `mergelint check`, not by calling the test command
   yourself first. Calling it yourself is a second run that nothing remembers.
 - Do not run `mergelint check` in a loop while nothing changes.
