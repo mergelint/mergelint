@@ -65,6 +65,7 @@ pub fn checks(
     tried: &Tried,
     author: Option<&str>,
     span: Option<&Span>,
+    replaces: Option<&Sha>,
 ) -> Card {
     let failed = tried.failed.len();
     let all = config.checks.len();
@@ -97,6 +98,12 @@ pub fn checks(
         text.push_str(
             "The output is not posted here, because logs can hold secrets. To see it, run `mergelint check` in a checkout of this commit.\n\n",
         );
+    }
+    if let Some(earlier) = replaces {
+        text.push_str(&format!(
+            "This commit is the change at `{}` replayed on a new base, nothing added and nothing taken away, so a verdict recorded there can carry to it where the repository lets verdicts carry.\n\n",
+            short(earlier)
+        ));
     }
     if let Some(author) = author {
         text.push_str(&format!("The author of this change is `{author}`.\n\n"));

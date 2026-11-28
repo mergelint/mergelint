@@ -243,6 +243,112 @@ impl Checkout for Local {
         })?;
         self.git(&["write-tree"], Some(&index))
     }
+
+    fn tree_at(&self, commit: &Sha) -> Result<String, LocalError> {
+        self.git(
+            &["rev-parse", "--verify", &format!("{commit}^{{tree}}")],
+            None,
+        )
+    }
+
+    fn replayed(&self, base_then: &Sha, head_then: &Sha, onto: &Sha) -> Option<String> {
+        let scratch = self.scratch().ok()?;
+        let common = self.git(&["rev-parse", "--git-common-dir"], None).ok()?;
+        let objects = fs::canonicalize(self.folder.join(common).join("objects")).ok()?;
+        let apart = scratch.folder.join("apart");
+        Apart::over(&objects, &apart, onto)
+            .and_then(|apart| apart.merged(base_then, head_then, onto))
+    }
+}
+
+#[derive(Debug)]
+struct Apart {
+    git_dir: String,
+    no_attributes: String,
+}
+
+impl Apart {
+    fn git(&self) -> Command {
+        let mut git = Command::new("git");
+        for (name, _) in std::env::vars_os() {
+            if name.to_string_lossy().starts_with("GIT_") {
+                git.env_remove(name);
+            }
+        }
+        git.env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_ATTR_NOSYSTEM", "1")
+            .stdin(Stdio::null())
+            .stderr(Stdio::null());
+        if !self.git_dir.is_empty() {
+            git.args(["--git-dir", &self.git_dir]);
+        }
+        git
+    }
+
+    fn printed(mut git: Command) -> Option<String> {
+        let output = git.output().ok().filter(|output| output.status.success())?;
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .next()
+            .filter(|line| Sha::parse(line).is_ok())
+            .map(str::to_owned)
+    }
+
+    fn over(objects: &Path, apart: &Path, like: &Sha) -> Option<Self> {
+        let format = if like.as_str().len() == 64 {
+            "sha256"
+        } else {
+            "sha1"
+        };
+        let mut made = Self {
+            git_dir: String::new(),
+            no_attributes: String::new(),
+        };
+        let started = made
+            .git()
+            .args(["init", "--quiet", "--bare"])
+            .arg(format!("--object-format={format}"))
+            .arg(apart)
+            .status()
+            .ok()?;
+        if !started.success() {
+            return None;
+        }
+        fs::write(
+            apart.join("objects").join("info").join("alternates"),
+            format!("{}\n", objects.display()),
+        )
+        .ok()?;
+        made.git_dir = apart.to_str()?.to_owned();
+        let mut empty_tree = made.git();
+        empty_tree.args(["hash-object", "-t", "tree", "-w", "--stdin"]);
+        made.no_attributes = Self::printed(empty_tree)?;
+        Some(made)
+    }
+
+    fn merged(&self, base_then: &Sha, head_then: &Sha, onto: &Sha) -> Option<String> {
+        let mut merge = self.git();
+        merge
+            .arg(format!("--attr-source={}", self.no_attributes))
+            .args([
+                "-c",
+                "core.attributesFile=/dev/null",
+                "-c",
+                "merge.default=text",
+                "-c",
+                "merge.renormalize=false",
+                "-c",
+                "merge.renames=false",
+                "-c",
+                "merge.directoryRenames=false",
+                "merge-tree",
+                "--write-tree",
+            ])
+            .arg(format!("--merge-base={base_then}"))
+            .args([onto.as_str(), head_then.as_str()]);
+        Self::printed(merge)
+    }
 }
 
 impl Runner for Local {

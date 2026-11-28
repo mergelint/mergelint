@@ -2,7 +2,8 @@ use crate::card::{self, Card};
 use mergelint_config::Config;
 use mergelint_engine::{Next, Report, Ruleset, evaluate, evaluate_since, next, wanted_since};
 use mergelint_model::{
-    Actor, Change, Record, RecordKind, Scope, Severity, Sha, Verdict, Wanted, is_agent_name,
+    Actor, Change, REPLACED_AT_MOST, Record, RecordKind, Scope, Severity, Sha, Verdict, Wanted,
+    is_agent_name,
 };
 use mergelint_ports::{
     ChangeSource, Checkout, Lander, LocalError, Oracle, PassCache, RecordWriter, Runner,
@@ -50,6 +51,13 @@ pub struct Checked {
     pub head: Sha,
     pub tried: Tried,
     pub standing: Result<String, String>,
+    pub replaced: Option<Result<Sha, (Sha, String)>>,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Told<'a> {
+    pub author: Option<&'a str>,
+    pub replaces: Option<&'a Sha>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -185,25 +193,150 @@ pub fn rehearse(machine: Machine<'_>, config: &Config, fresh: bool) -> Result<Tr
     Ok(tried)
 }
 
+fn reach(bench: Bench<'_>, reference: &str, change: &Change, config: &Config) -> Option<Sha> {
+    change
+        .span
+        .as_ref()
+        .and_then(|span| span.base.clone())
+        .or_else(|| {
+            config
+                .carries
+                .then(|| bench.changes.base(reference, change))
+                .flatten()
+        })
+}
+
+fn verdict_to_carry(
+    bench: Bench<'_>,
+    before: &Change,
+    earlier: &Sha,
+) -> Result<(Sha, Sha), String> {
+    let read_there = if before.records.iter().any(|record| record.sha == *earlier) {
+        None
+    } else {
+        Some(
+            bench
+                .changes
+                .change(earlier.as_str())
+                .map_err(|error| format!("its records could not be read: {error}"))?,
+        )
+    };
+    let mut at = earlier.clone();
+    let mut followed = vec![before.head.clone()];
+    while followed.len() <= REPLACED_AT_MOST + 1 {
+        let verdict = before
+            .verdict_at(&at)
+            .or_else(|| read_there.as_ref().and_then(|there| there.verdict_at(&at)));
+        if let Some(verdict) = verdict {
+            return match &verdict.scope.since {
+                Some(base_then) => Ok((at.clone(), base_then.clone())),
+                None => Err(format!(
+                    "the verdict at {at} does not say what the change was based on"
+                )),
+            };
+        }
+        let replaced = before
+            .replaced_at(&at)
+            .or_else(|| read_there.as_ref().and_then(|there| there.replaced_at(&at)))
+            .cloned();
+        match replaced {
+            Some(next) if !followed.contains(&next) && next != at => {
+                followed.push(at);
+                at = next;
+            }
+            _ => break,
+        }
+    }
+    Err("no verdict was recorded there, nor at a commit it replaces".to_owned())
+}
+
+fn replays(
+    bench: Bench<'_>,
+    before: &Change,
+    onto: Option<&Sha>,
+    earlier: &Sha,
+) -> Result<Sha, String> {
+    if *earlier == before.head {
+        return Err("that is this head itself".to_owned());
+    }
+    let onto = onto.ok_or("the forge does not say what this change is based on")?;
+    let (verified, base_then) = verdict_to_carry(bench, before, earlier)?;
+    let replayed = bench
+        .machine
+        .checkout
+        .replayed(&base_then, &verified, onto)
+        .ok_or(format!(
+            "{verified} could not be replayed on {onto} here: its commits are not in this checkout, or it does not apply cleanly"
+        ))?;
+    let committed = bench
+        .machine
+        .checkout
+        .tree_at(&before.head)
+        .map_err(|error| error.to_string())?;
+    if replayed == committed {
+        Ok(verified)
+    } else {
+        Err(format!(
+            "{verified} replayed on {onto} does not give the files of this head"
+        ))
+    }
+}
+
+fn same_change(
+    bench: Bench<'_>,
+    before: &Change,
+    onto: Option<&Sha>,
+    named: Option<&Sha>,
+) -> Option<Result<Sha, (Sha, String)>> {
+    let earlier = match named {
+        Some(earlier) => earlier.clone(),
+        None => before
+            .records
+            .iter()
+            .rev()
+            .find(|record| {
+                record.sha != before.head
+                    && matches!(record.kind, RecordKind::Verdict(_))
+                    && record.scope.since.is_some()
+            })?
+            .sha
+            .clone(),
+    };
+    match replays(bench, before, onto, &earlier) {
+        Ok(verified) => Some(Ok(verified)),
+        Err(why) if named.is_some() => Some(Err((earlier, why))),
+        Err(_) => None,
+    }
+}
+
 pub fn check(
     bench: Bench<'_>,
     reference: &str,
     config: &Config,
     fresh: bool,
-    author: Option<&str>,
+    told: Told<'_>,
 ) -> Result<Checked, CheckError> {
     if config.checks.is_empty() {
         return Err(CheckError::NoChecks);
     }
-    let author = named(author)?;
+    let author = named(told.author)?;
     let before = at_head(bench, reference)?;
     let checkout = before.head.clone();
     let tried = rehearse(bench.machine, config, fresh)?;
     let kind = RecordKind::Checks {
         passed: tried.failed.is_empty(),
     };
+    let since = reach(bench, reference, &before, config);
+    let replaced = if config.carries || told.replaces.is_some() {
+        same_change(bench, &before, since.as_ref(), told.replaces)
+    } else {
+        None
+    };
     let scope = Scope {
-        since: before.span.as_ref().and_then(|span| span.base.clone()),
+        since,
+        replaces: replaced
+            .as_ref()
+            .and_then(|replaced| replaced.as_ref().ok().cloned()),
         ..Scope::default()
     };
     let mut lines = Vec::new();
@@ -230,12 +363,14 @@ pub fn check(
         &tried,
         author,
         before.span.as_ref(),
+        scope.replaces.as_ref(),
     );
     let standing = settle(bench, reference, &card, &before)?;
     Ok(Checked {
         head: checkout,
         tried,
         standing,
+        replaced,
     })
 }
 
@@ -357,7 +492,7 @@ fn seen_again(
             .records
             .amend(reference, &written, &card.text(Some(&standing)));
     }
-    let outdated = outdated(&after);
+    let outdated = outdated(&rules.as_judged(&after));
     if !outdated.is_empty() {
         let _ = bench.records.retire(&outdated);
     }
@@ -420,12 +555,13 @@ pub fn verdict(
         config.builds_on_verdicts,
     );
     let scope = Scope {
-        since: before.span.as_ref().and_then(|span| span.base.clone()),
+        since: reach(bench, reference, &before, config),
         depth: match &wanted.since {
             Some(since) => since.depth.clone(),
             None => wanted.depth.clone(),
         },
         after: wanted.since.as_ref().map(|since| since.after.clone()),
+        ..Scope::default()
     };
     let line = Record::compose(
         &config.prefix,

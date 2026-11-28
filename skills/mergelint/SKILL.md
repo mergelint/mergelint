@@ -102,6 +102,17 @@ Ask it instead of working out the state yourself from the pull request.
    line before the last is a finding: the rule, and what is missing. Fix what an
    `error` names, then run it again. After a new commit, the checks and the
    verdict are needed again at the new head.
+6. After a rebase that changed nothing of your own, a repository may let the
+   verdict you already had carry over (`[records] carry = "same-patch"` in
+   `mergelint.toml`). Run `mergelint check <change> --by <your name>` at the
+   new head, in the checkout where you rebased. For a commit without a pull
+   request add `--replaces <full hash of the head before the rebase>`. When
+   the output says `the same change as ..., replayed on a new base`, the head
+   was recorded as replacing that commit. When it says `not recorded as
+   replacing`, something differs and the change needs a verdict again; do not
+   try to make it say otherwise. A rebase that needed a hand, or one of the
+   repository's own merge drivers, to apply is never the same change. Then ask
+   `mergelint can-merge`. Never assume a verdict carried.
 
 ## If there is no pull request
 
@@ -239,7 +250,7 @@ the merge. It does not mean you may skip a step the user asked for.
 | Command | Does |
 | --- | --- |
 | `mergelint check` | runs the checks on the files as they are; records nothing |
-| `mergelint check <change> --by <name>` | runs them at the head; records the result and the author |
+| `mergelint check <change> --by <name> [--replaces <commit>]` | runs them at the head; records the result and the author, and after a rebase whether the head is the same change as that commit |
 | `mergelint submit <change> --by <name>` | records who the author is, on its own |
 | `mergelint verify-start <change> --by <name>` | says you have started verifying the head; tells you to wait when someone else has |
 | `mergelint verdict <change> <verdict> --by <name> --notes <file>` | records a verdict at the head, with what was verified |

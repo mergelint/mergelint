@@ -45,7 +45,7 @@ it asks.
 | `title`, `body` | the change's title and description |
 | `paths` | every path the change touches, from the root of the repository; a renamed file under both its names |
 | `ci` | every CI result the forge has for `head`; `outcome` is `passed`, `failed` or `pending` |
-| `comments` | every comment on the change, oldest first, with its full text |
+| `comments` | every comment on the change, oldest first, with its full text; for a commit that replaces an earlier one after a rebase, that commit's comments too, since mergelint follows `replaces=` only on GitHub |
 
 Every field above is required. Use an empty list, not a missing one. An outcome
 that is not one of the three counts as failed.

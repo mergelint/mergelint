@@ -181,7 +181,9 @@ impl Github {
         sha: &Sha,
         commit: &Value,
     ) -> Result<(Result<Change, SourceError>, Option<Sha>), SourceError> {
-        let head = self.head(at, sha.as_str(), commit);
+        let head = self
+            .head(at, sha.as_str(), commit)
+            .and_then(|head| self.with_replaced(at, sha, head));
         let sheet = |since: Since| {
             head.clone().and_then(|head| {
                 read(

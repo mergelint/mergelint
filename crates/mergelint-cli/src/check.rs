@@ -4,7 +4,8 @@ use crate::{note, oracle};
 use mergelint_adapter_local::Local;
 use mergelint_config::Config;
 use mergelint_engine::Ruleset;
-use mergelint_runtime::{Bench, Checked, Machine, Run, Tried, check, rehearse, resolve};
+use mergelint_model::Sha;
+use mergelint_runtime::{Bench, Checked, Machine, Run, Told, Tried, check, rehearse, resolve};
 use std::fs;
 use std::path::Path;
 
@@ -34,7 +35,20 @@ pub fn try_out(fresh: bool) -> Result<Tried, String> {
     rehearse(machine(&local), &config()?, fresh).map_err(|error| error.to_string())
 }
 
-pub fn record(reference: &str, fresh: bool, author: Option<&str>) -> Result<Checked, String> {
+pub fn record(
+    reference: &str,
+    fresh: bool,
+    author: Option<&str>,
+    replaces: Option<&str>,
+) -> Result<Checked, String> {
+    let replaces = match replaces {
+        Some(earlier) => Some(Sha::parse(earlier).map_err(|_| {
+            format!(
+                "--replaces takes the full hash of the commit this one replaces, not \"{earlier}\""
+            )
+        })?),
+        None => None,
+    };
     let config = config()?;
     let forge = Forge::of(&config)?;
     let reference = &crate::forge::resolved(reference)?;
@@ -48,7 +62,11 @@ pub fn record(reference: &str, fresh: bool, author: Option<&str>) -> Result<Chec
         rules: rules.as_ref().ok(),
         oracle: oracle::port(&jev),
     };
-    check(bench, reference, &config, fresh, author).map_err(|error| error.to_string())
+    let told = Told {
+        author,
+        replaces: replaces.as_ref(),
+    };
+    check(bench, reference, &config, fresh, told).map_err(|error| error.to_string())
 }
 
 fn printed(text: &mut String, run: &Run, passed: bool) {
@@ -114,7 +132,14 @@ pub fn render_recorded(checked: &Checked, show: bool) -> String {
             names(&checked.tried.failed)
         )
     };
-    shown(&checked.tried, show) + &now(&checked.standing) + &last
+    let replaced = match &checked.replaced {
+        Some(Ok(earlier)) => format!(
+            "the same change as {earlier}, replayed on a new base; recorded as replacing it\n"
+        ),
+        Some(Err((earlier, why))) => format!("not recorded as replacing {earlier}: {why}\n"),
+        None => String::new(),
+    };
+    shown(&checked.tried, show) + &replaced + &now(&checked.standing) + &last
 }
 
 pub fn now(standing: &Result<String, String>) -> String {

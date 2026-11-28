@@ -274,6 +274,7 @@ impl Registry {
             rules,
             depths: Vec::new(),
             builds_on_verdicts: false,
+            carries: false,
         })
     }
 
@@ -352,12 +353,26 @@ pub struct Ruleset {
     rules: Vec<(Rule, Severity, Options)>,
     depths: Vec<Depth>,
     builds_on_verdicts: bool,
+    carries: bool,
 }
 
 impl Ruleset {
     pub fn verified_at(mut self, depths: Vec<Depth>) -> Self {
         self.depths = depths;
         self
+    }
+
+    pub fn carrying(mut self, carries: bool) -> Self {
+        self.carries = carries;
+        self
+    }
+
+    pub fn as_judged(&self, change: &Change) -> Change {
+        if self.carries {
+            change.clone().carrying()
+        } else {
+            change.clone()
+        }
     }
 
     pub fn building_on_verdicts(mut self, builds: bool) -> Self {
@@ -427,9 +442,9 @@ pub fn worth_building_on(change: &Change, delta: &Delta, ruleset: &Ruleset) -> b
             account: Actor::Person(String::new()),
             comment: None,
             scope: Scope {
-                since: None,
                 depth,
                 after,
+                ..Scope::default()
             },
         });
         evaluate(&supposed, ruleset, &Answers::new())
@@ -450,6 +465,7 @@ pub fn evaluate_since(
     ruleset: &Ruleset,
     answers: &Answers,
 ) -> Report {
+    let change = &ruleset.as_judged(change);
     let wanted = ruleset.wanted(change, delta);
     let mut findings = Vec::new();
     for (rule, severity, options) in &ruleset.rules {

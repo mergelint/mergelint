@@ -3,12 +3,6 @@
 Undecided. An entry leaves this page when it is decided and its page under
 `docs/` says so.
 
-## Whether a record carries across a rebase
-
-A verdict at an earlier commit could still cover the head when replaying the
-same patch on the new base gives exactly the head. Not built; today only a
-record at the head covers it.
-
 ## Whether a heading is found the way Markdown shows it
 
 `pstack/pr-body-format` takes every line that begins with `## ` for a

@@ -9,8 +9,8 @@ use mergelint_ports::{
     Turn,
 };
 use mergelint_runtime::{
-    Bench, CheckError, Dock, Hold, How, Landing, Machine, Recorded, Started, check, land, rehearse,
-    submit, verify_start,
+    Bench, CheckError, Checked, Dock, Hold, How, Landing, Machine, Recorded, Started, Told, check,
+    land, rehearse, submit, verify_start,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -241,6 +241,9 @@ struct Desk {
     remembered: RefCell<BTreeSet<(String, String, String)>>,
     waited: RefCell<Vec<String>>,
     passes_elsewhere_meanwhile: RefCell<Vec<(String, String, String)>>,
+    committed: String,
+    replayed: Option<String>,
+    replays_asked: RefCell<Vec<String>>,
 }
 
 #[derive(Debug)]
@@ -262,6 +265,21 @@ impl Checkout for Desk {
             .borrow()
             .clone()
             .ok_or_else(|| LocalError("not a checkout".to_owned()))
+    }
+
+    fn tree_at(&self, commit: &Sha) -> Result<String, LocalError> {
+        if *commit == self.head {
+            Ok(self.committed.clone())
+        } else {
+            Err(LocalError(format!("{commit} is not checked out here")))
+        }
+    }
+
+    fn replayed(&self, base_then: &Sha, head_then: &Sha, onto: &Sha) -> Option<String> {
+        self.replays_asked
+            .borrow_mut()
+            .push(format!("{head_then} since {base_then} onto {onto}"));
+        self.replayed.clone()
     }
 }
 
@@ -330,6 +348,9 @@ fn desk(head: &str, clean: bool) -> Desk {
         remembered: RefCell::new(BTreeSet::new()),
         waited: RefCell::new(Vec::new()),
         passes_elsewhere_meanwhile: RefCell::new(Vec::new()),
+        committed: "tree-one".to_owned(),
+        replayed: None,
+        replays_asked: RefCell::new(Vec::new()),
     }
 }
 
@@ -362,7 +383,7 @@ fn every_declared_check_runs_and_a_pass_is_recorded_at_the_head() {
         "7",
         &parse(PASSING).unwrap(),
         false,
-        None,
+        Told::default(),
     )
     .unwrap();
     assert!(checked.tried.failed.is_empty());
@@ -389,7 +410,7 @@ fn a_failing_check_does_not_stop_the_others_and_a_fail_is_recorded_with_their_na
         "7",
         &parse(FAILING).unwrap(),
         false,
-        None,
+        Told::default(),
     )
     .unwrap();
     assert_eq!(desk.ran.borrow().len(), 3);
@@ -426,7 +447,7 @@ fn a_failing_check_does_not_stop_the_others_and_a_fail_is_recorded_with_their_na
 fn the_configured_prefix_starts_the_record() {
     let (forge, desk) = (forge("b"), desk("b", true));
     let config = parse(&format!("{PASSING}\n[records]\nprefix = \"acme\"\n")).unwrap();
-    check(bench(&forge, &desk), "7", &config, false, None).unwrap();
+    check(bench(&forge, &desk), "7", &config, false, Told::default()).unwrap();
     assert!(forge.written.borrow()[0].starts_with("7: <!--\nacme-checks sha="));
 }
 
@@ -439,7 +460,7 @@ fn nothing_runs_or_is_recorded_on_a_checkout_with_changes_outside_its_commit() {
             "7",
             &parse(PASSING).unwrap(),
             false,
-            None
+            Told::default()
         )
         .unwrap_err(),
         CheckError::Dirty(sha("b"))
@@ -457,7 +478,7 @@ fn nothing_runs_or_is_recorded_on_a_checkout_that_is_not_the_pull_requests_head(
             "7",
             &parse(PASSING).unwrap(),
             false,
-            None
+            Told::default()
         )
         .unwrap_err(),
         CheckError::NotAtHead {
@@ -473,7 +494,14 @@ fn nothing_runs_or_is_recorded_on_a_checkout_that_is_not_the_pull_requests_head(
 fn a_file_that_declares_no_checks_is_an_error_not_a_pass() {
     let (forge, desk) = (forge("b"), desk("b", true));
     assert_eq!(
-        check(bench(&forge, &desk), "7", &parse("").unwrap(), false, None).unwrap_err(),
+        check(
+            bench(&forge, &desk),
+            "7",
+            &parse("").unwrap(),
+            false,
+            Told::default()
+        )
+        .unwrap_err(),
         CheckError::NoChecks
     );
     assert!(forge.written.borrow().is_empty());
@@ -513,7 +541,7 @@ fn a_pass_recorded_after_a_rehearsal_on_the_same_files_runs_nothing_and_still_re
     let (forge, desk) = (forge("b"), desk("b", true));
     let config = parse(PASSING).unwrap();
     rehearse(machine(&desk), &config, false).unwrap();
-    let checked = check(bench(&forge, &desk), "7", &config, false, None).unwrap();
+    let checked = check(bench(&forge, &desk), "7", &config, false, Told::default()).unwrap();
     assert_eq!(checked.tried.reused, ["lint", "test"]);
     assert_eq!(desk.ran.borrow().len(), 2);
     assert_eq!(forge.written.borrow().len(), 1);
@@ -672,7 +700,17 @@ fn a_check_recorded_with_the_authors_name_says_both_in_one_comment() {
     let (forge, desk) = (forge("b"), desk("b", true));
     let config = parse(PASSING).unwrap();
     rehearse(machine(&desk), &config, false).unwrap();
-    check(bench(&forge, &desk), "7", &config, false, Some("worker")).unwrap();
+    check(
+        bench(&forge, &desk),
+        "7",
+        &config,
+        false,
+        Told {
+            author: Some("worker"),
+            ..Told::default()
+        },
+    )
+    .unwrap();
     let head = "b".repeat(40);
     let written = forge.written.borrow();
     assert!(
@@ -688,7 +726,17 @@ fn a_check_recorded_with_the_authors_name_says_both_in_one_comment() {
     assert!(written[0].contains("The author of this change is `worker`.\n"));
     drop(written);
     assert_eq!(
-        check(bench(&forge, &desk), "7", &config, false, Some("two words")).unwrap_err(),
+        check(
+            bench(&forge, &desk),
+            "7",
+            &config,
+            false,
+            Told {
+                author: Some("two words"),
+                ..Told::default()
+            }
+        )
+        .unwrap_err(),
         CheckError::InvalidName("two words".to_owned())
     );
 }
@@ -701,7 +749,7 @@ fn what_is_written_is_then_completed_with_where_the_change_stands() {
         "7",
         &parse(PASSING).unwrap(),
         false,
-        None,
+        Told::default(),
     )
     .unwrap();
     let standing = "it cannot merge yet. Next, the verifier: record a verdict with `mergelint verdict 7 PASS`.";
@@ -764,7 +812,7 @@ fn a_record_stays_written_when_the_forge_cannot_be_read_again() {
         "7",
         &parse(PASSING).unwrap(),
         false,
-        None,
+        Told::default(),
     )
     .unwrap();
     assert!(
@@ -956,7 +1004,14 @@ fn a_record_is_written_even_when_the_rules_cannot_be_resolved() {
         rules: None,
         ..bench(&forge, &desk)
     };
-    let checked = check(unruled, "7", &parse(PASSING).unwrap(), false, None).unwrap();
+    let checked = check(
+        unruled,
+        "7",
+        &parse(PASSING).unwrap(),
+        false,
+        Told::default(),
+    )
+    .unwrap();
     assert_eq!(
         checked.standing.unwrap_err(),
         "the rules in mergelint.toml could not be resolved"
@@ -1023,7 +1078,7 @@ fn a_comment_says_how_many_commits_the_change_is_when_it_is_more_than_one() {
         "7",
         &parse(PASSING).unwrap(),
         false,
-        None,
+        Told::default(),
     )
     .unwrap();
     verdict(
@@ -1128,7 +1183,10 @@ fn a_checks_or_verdict_record_names_the_commit_its_change_runs_since_whenever_th
             "7",
             &parse(PASSING).unwrap(),
             false,
-            Some("worker"),
+            Told {
+                author: Some("worker"),
+                ..Told::default()
+            },
         )
         .unwrap();
         verdict(
@@ -1619,5 +1677,222 @@ fn a_verifier_who_starts_is_told_what_changed_since_the_last_verdict() {
         ),
         "{}",
         written[0]
+    );
+}
+
+const CARRYING: &str = "[checks.lint]\nrun = \"lint .\"\n\n[records]\ncarry = \"same-patch\"\n";
+
+fn based(record: Record, base: &str) -> Record {
+    Record {
+        scope: Scope {
+            since: Some(sha(base)),
+            ..record.scope.clone()
+        },
+        ..record
+    }
+}
+
+fn replacing_record(record: Record, earlier: &str) -> Record {
+    Record {
+        scope: Scope {
+            replaces: Some(sha(earlier)),
+            ..record.scope.clone()
+        },
+        ..record
+    }
+}
+
+fn replacing(forge: &Forge, desk: &Desk, replaces: Option<&Sha>) -> (Checked, String) {
+    let checked = check(
+        bench(forge, desk),
+        "7",
+        &parse(CARRYING).unwrap(),
+        false,
+        Told {
+            author: None,
+            replaces,
+        },
+    )
+    .unwrap();
+    let written = forge.written.borrow()[0].lines().nth(1).unwrap().to_owned();
+    (checked, written)
+}
+
+fn rebased() -> Forge {
+    let mut forge = forge("b");
+    forge.span = Some(Span {
+        base: Some(sha("a")),
+        commits: 2,
+    });
+    forge.recorded = vec![based(
+        recorded(RecordKind::Verdict(Verdict::Pass), "c", "v"),
+        "d",
+    )];
+    forge
+}
+
+fn replays_to(tree: &str) -> Desk {
+    let mut desk = desk("b", true);
+    desk.replayed = Some(tree.to_owned());
+    desk
+}
+
+#[test]
+fn a_head_is_recorded_as_replacing_a_commit_only_when_that_change_replays_to_exactly_its_commit() {
+    let (head, base, earlier, base_then) = (
+        "b".repeat(40),
+        "a".repeat(40),
+        "c".repeat(40),
+        "d".repeat(40),
+    );
+    let desk = replays_to("tree-one");
+    let (checked, written) = replacing(&rebased(), &desk, Some(&sha("c")));
+    assert_eq!(checked.replaced, Some(Ok(sha("c"))));
+    assert_eq!(
+        written,
+        format!("mergelint-checks sha={head} result=pass since={base} replaces={earlier}")
+    );
+    assert_eq!(
+        *desk.replays_asked.borrow(),
+        [format!("{earlier} since {base_then} onto {base}")]
+    );
+    let (found_alone, written) = replacing(&rebased(), &desk, None);
+    assert_eq!(found_alone.replaced, Some(Ok(sha("c"))));
+    assert!(
+        written.ends_with(&format!(" replaces={earlier}")),
+        "{written}"
+    );
+}
+
+#[test]
+fn what_a_replay_is_compared_with_is_the_head_commit_and_not_the_files_on_disk() {
+    let earlier = sha("c");
+    let mut on_disk_only = replays_to("tree-one");
+    on_disk_only.committed = "tree-committed".to_owned();
+    assert_eq!(
+        replacing(&rebased(), &on_disk_only, Some(&earlier))
+            .0
+            .replaced,
+        Some(Err((
+            earlier.clone(),
+            format!(
+                "{earlier} replayed on {} does not give the files of this head",
+                sha("a")
+            )
+        )))
+    );
+    let mut committed = replays_to("tree-committed");
+    committed.committed = "tree-committed".to_owned();
+    assert_eq!(
+        replacing(&rebased(), &committed, Some(&earlier)).0.replaced,
+        Some(Ok(earlier))
+    );
+}
+
+#[test]
+fn a_head_that_is_not_the_change_replayed_is_not_recorded_as_replacing_anything() {
+    let (head, base, earlier) = ("b".repeat(40), "a".repeat(40), sha("c"));
+    let plain = format!("mergelint-checks sha={head} result=pass since={base}");
+    let differs = replays_to("another-tree");
+    let (checked, written) = replacing(&rebased(), &differs, Some(&earlier));
+    assert_eq!(
+        checked.replaced,
+        Some(Err((
+            earlier.clone(),
+            format!("{earlier} replayed on {base} does not give the files of this head")
+        )))
+    );
+    assert_eq!(written, plain);
+    let (unasked, written) = replacing(&rebased(), &differs, None);
+    assert_eq!(unasked.replaced, None);
+    assert_eq!(written, plain);
+    assert_eq!(
+        replacing(&rebased(), &desk("b", true), Some(&earlier))
+            .0
+            .replaced,
+        Some(Err((
+            earlier.clone(),
+            format!(
+                "{earlier} could not be replayed on {base} here: its commits are not in this checkout, or it does not apply cleanly"
+            )
+        )))
+    );
+    let same = replays_to("tree-one");
+    let mut baseless = rebased();
+    baseless.span = None;
+    assert_eq!(
+        replacing(&baseless, &same, Some(&earlier)).0.replaced,
+        Some(Err((
+            earlier.clone(),
+            "the forge does not say what this change is based on".to_owned()
+        )))
+    );
+    assert_eq!(
+        replacing(&rebased(), &same, Some(&sha("b"))).0.replaced,
+        Some(Err((sha("b"), "that is this head itself".to_owned())))
+    );
+    let off = check(
+        bench(&rebased(), &same),
+        "7",
+        &parse(PASSING).unwrap(),
+        false,
+        Told::default(),
+    )
+    .unwrap();
+    assert_eq!(off.replaced, None);
+}
+
+#[test]
+fn the_base_of_a_replay_is_the_one_the_verdict_names_and_no_other_record_is_asked() {
+    let earlier = sha("c");
+    let same = replays_to("tree-one");
+    let mut unsaid = rebased();
+    unsaid.recorded = vec![
+        based(recorded(RecordKind::Checks { passed: true }, "c", "k"), "d"),
+        recorded(RecordKind::Verdict(Verdict::Pass), "c", "v"),
+    ];
+    assert_eq!(
+        replacing(&unsaid, &same, Some(&earlier)).0.replaced,
+        Some(Err((
+            earlier.clone(),
+            format!("the verdict at {earlier} does not say what the change was based on")
+        )))
+    );
+    let mut unverified = rebased();
+    unverified.recorded = vec![based(
+        recorded(RecordKind::Checks { passed: true }, "c", "k"),
+        "d",
+    )];
+    assert_eq!(
+        replacing(&unverified, &same, Some(&earlier)).0.replaced,
+        Some(Err((
+            earlier,
+            "no verdict was recorded there, nor at a commit it replaces".to_owned()
+        )))
+    );
+    assert!(same.replays_asked.borrow().is_empty());
+}
+
+#[test]
+fn a_head_rebased_twice_is_found_to_replace_the_commit_that_was_verified() {
+    let (base, verified, base_then) = ("a".repeat(40), "e".repeat(40), "d".repeat(40));
+    let mut twice = rebased();
+    twice.recorded = vec![
+        based(recorded(RecordKind::Verdict(Verdict::Pass), "e", "v"), "d"),
+        replacing_record(
+            based(recorded(RecordKind::Checks { passed: true }, "c", "k"), "f"),
+            "e",
+        ),
+    ];
+    let desk = replays_to("tree-one");
+    let (checked, written) = replacing(&twice, &desk, Some(&sha("c")));
+    assert_eq!(checked.replaced, Some(Ok(sha("e"))));
+    assert!(
+        written.ends_with(&format!(" replaces={verified}")),
+        "{written}"
+    );
+    assert_eq!(
+        *desk.replays_asked.borrow(),
+        [format!("{verified} since {base_then} onto {base}")]
     );
 }

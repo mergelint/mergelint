@@ -5,7 +5,7 @@
 | `mergelint audit [--limit <n>]` | judges the last changes that reached the default branch, with or without a pull request, by today's rules and counts what stops them | built |
 | `mergelint can-merge <change>` | judges one change by the rules in `mergelint.toml` | built |
 | `mergelint check` | runs the checks in `mergelint.toml` on this checkout as it is; records nothing | built |
-| `mergelint check <change> [--by <name>]` | runs them on the change's head and records the result, and with `--by` who the author is | built |
+| `mergelint check <change> [--by <name>] [--replaces <commit>]` | runs them on the change's head and records the result, and with `--by` who the author is | built |
 | `mergelint submit <change> --by <name>` | records who the author of the change is | built |
 | `mergelint verdict <change> <verdict> [--by <name>] [--notes <file>] [--whole]` | records a verdict at the change's head, with what was verified | built |
 | `mergelint verify-start <change> --by <name> [--take-over]` | records that a verifier has started on the change's head, so that another one waits | built |
@@ -192,6 +192,58 @@ says it is still not tried. mergelint cannot tell how much an earlier
 verification looked at; it tells only that one is on record, where, and that
 the head grew from there. Through a `[forge] command`, `next` and `verdict`
 build on nothing: such a forge is not asked what changed since a commit.
+
+## Carrying a verdict across a rebase
+
+A record is about one commit. Rebasing a change gives it new commits, so the
+verdict it had no longer covers its head, even when nothing about the change
+itself is different. A repository can let such a verdict carry:
+
+```toml
+[records]
+carry = "same-patch"
+```
+
+- `check <change>` looks for the commit the change was last verified at and
+  replays that change on the base the head has now: a three-way merge by git,
+  from the commit the verdict there says the change was based on. Only the
+  verdict is asked that; a verdict that names no base cannot be replayed from,
+  whatever another record says. When the replay gives exactly the files of the
+  head commit, and only then, the `checks` record says `replaces=<that
+  commit>`: this head is that change, nothing added, nothing taken away. One
+  character of difference, an indentation included, and it is not said. What
+  is compared is the commit, never the files on disk.
+- With `carry = "same-patch"`, a verdict recorded at a commit the head
+  replaces counts as recorded at the head, as long as the newest checks at the
+  head passed. Every rule then sees it at the head: a `FAIL` carries as a
+  `PASS` does, the depth it was given at still has to cover the change, the
+  author's own verdict is still the author's own, and a verdict that builds on
+  an earlier one still has to have that one on record. A head that replaces a
+  commit that replaced another carries from that one too, through at most ten.
+- On a pull request the earlier verdict is in its comments, so `check` finds
+  the commit by itself. A commit without a pull request has its records in its
+  own comments, so it has to be told: `mergelint check <change> --replaces
+  <full hash of the head before the rebase>`. When that commit carries no
+  verdict because it was itself recorded as replacing another, the one it
+  replaces is followed until a verdict is found, and that commit is replayed
+  and named in the record. The records of a commit named by `replaces=`, and
+  where verdicts build on earlier ones those of the commits it grew from, are
+  then read with the change, by `can-merge` and `audit` alike.
+- Without `carry`, a record may still say `replaces=`, and nothing is carried.
+
+The replay is done by git as it comes, with nothing of this repository's or
+this user's merge settings, merge drivers or attributes: a rebase that only
+those made clean is not the same change to anyone else, and is not recorded as
+one. It needs both commits and the bases they had in the checkout; they are
+there, where the rebase was done. When they are not, when the change does not
+apply cleanly, or when the forge does not say what the head is based on,
+nothing is recorded as replaced. Asked with `--replaces`, `check` says why on
+the line `not recorded as replacing <commit>: ...` and records the checks all
+the same.
+
+Carrying takes the verifier's word for the change and git's word that it is
+the same change. It does not take anyone's word that the change still works on
+its new base: that is what the checks at the new head are for.
 
 ## What a command leaves behind when it records
 
@@ -446,6 +498,12 @@ Run at the root of a checkout of the change's head, where
 With `--by <name>`, the same comment also records that the author of the change
 is the agent of that name, as `mergelint submit` would. Agents that share an
 account use it, so the author's side is one comment for each commit.
+
+With `--replaces <commit>`, `check` tests whether this head is exactly the
+change at that earlier commit, replayed on a new base, and says so in the
+record when it is. It takes a full hash. Where the repository lets verdicts
+carry, it looks for such a commit by itself as well. See "Carrying a verdict
+across a rebase".
 
 Prints `ran and passed: <names>` for the checks that passed, and what they
 printed only with `--show`. For one that failed, prints its name,

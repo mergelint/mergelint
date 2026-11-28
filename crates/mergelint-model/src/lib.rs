@@ -273,6 +273,7 @@ pub struct Scope {
     pub since: Option<Sha>,
     pub depth: Option<String>,
     pub after: Option<Sha>,
+    pub replaces: Option<Sha>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -334,7 +335,12 @@ impl Record {
             .as_ref()
             .map(|earlier| format!(" after={earlier}"))
             .unwrap_or_default();
-        format!("{prefix}-{word} sha={sha}{field}{by}{from}{since}{depth}{after}")
+        let replaces = scope
+            .replaces
+            .as_ref()
+            .map(|earlier| format!(" replaces={earlier}"))
+            .unwrap_or_default();
+        format!("{prefix}-{word} sha={sha}{field}{by}{from}{since}{depth}{after}{replaces}")
     }
 
     pub fn parse(line: &str, prefix: &str, writer: &Actor) -> Option<Result<Self, InvalidRecord>> {
@@ -432,6 +438,12 @@ impl Record {
                     }
                     None => None,
                 },
+                replaces: match fields.get("replaces") {
+                    Some(earlier) => Some(
+                        Sha::parse(earlier).map_err(|invalid| format!("replaces is {invalid}"))?,
+                    ),
+                    None => None,
+                },
             },
         })
     }
@@ -447,6 +459,8 @@ pub struct Depth {
 pub const NO_VERDICT: &str = "none";
 
 pub const BUILT_ON_AT_MOST: usize = 10;
+
+pub const REPLACED_AT_MOST: usize = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unfounded<'a> {
@@ -594,6 +608,48 @@ impl Change {
             earlier = found.scope.after.as_ref();
         }
         Ok(under)
+    }
+
+    pub fn replaced_at(&self, at: &Sha) -> Option<&Sha> {
+        self.records
+            .iter()
+            .rev()
+            .filter(|record| record.sha == *at && matches!(record.kind, RecordKind::Checks { .. }))
+            .find_map(|record| record.scope.replaces.as_ref())
+    }
+
+    fn checks_passed(&self) -> bool {
+        self.records
+            .iter()
+            .rev()
+            .find_map(|record| match record.kind {
+                RecordKind::Checks { passed } if record.sha == self.head => Some(passed),
+                _ => None,
+            })
+            .unwrap_or(false)
+    }
+
+    pub fn carrying(mut self) -> Self {
+        if !self.checks_passed() {
+            return self;
+        }
+        let mut replayed: Vec<Sha> = Vec::new();
+        let mut newest = self.head.clone();
+        while replayed.len() < REPLACED_AT_MOST {
+            match self.replaced_at(&newest).cloned() {
+                Some(earlier) if earlier != self.head && !replayed.contains(&earlier) => {
+                    replayed.push(earlier.clone());
+                    newest = earlier;
+                }
+                _ => break,
+            }
+        }
+        for record in &mut self.records {
+            if matches!(record.kind, RecordKind::Verdict(_)) && replayed.contains(&record.sha) {
+                record.sha = self.head.clone();
+            }
+        }
+        self
     }
 
     pub fn verifying(&self) -> Option<&Actor> {
@@ -905,6 +961,7 @@ mod tests {
                 since: Some(base.clone()),
                 depth: Some("full-and-slow".to_owned()),
                 after: Some(base.clone()),
+                replaces: Some(base.clone()),
             },
         ];
         for kind in kinds {
@@ -953,7 +1010,7 @@ mod tests {
                 &scopes[3]
             ),
             format!(
-                "mergelint-verdict sha={sha} verdict=PASS by=verifier since={base} depth=full-and-slow after={base}"
+                "mergelint-verdict sha={sha} verdict=PASS by=verifier since={base} depth=full-and-slow after={base} replaces={base}"
             )
         );
     }
@@ -1016,6 +1073,10 @@ mod tests {
             (
                 format!("mergelint-verdict sha={sha} verdict=PASS after=HEAD~2"),
                 "after is not a full lowercase commit hash",
+            ),
+            (
+                format!("mergelint-checks sha={sha} result=pass replaces=HEAD~1"),
+                "replaces is not a full lowercase commit hash",
             ),
             (
                 format!("mergelint-verdict sha={sha} verdict=PASS by=a/b"),
@@ -1297,6 +1358,118 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn a_verdict_is_carried_onto_a_head_that_passed_its_checks_and_replaces_its_commit() {
+        let sha = |letter: &str| Sha::parse(&letter.repeat(40)).unwrap();
+        let (head, second, first) = (sha("b"), sha("c"), sha("d"));
+        let record = |kind: RecordKind, at: &Sha, replaces: Option<&Sha>| Record {
+            kind,
+            sha: at.clone(),
+            by: Actor::Agent("someone".to_owned()),
+            account: person("octo"),
+            comment: None,
+            scope: Scope {
+                replaces: replaces.cloned(),
+                ..Scope::default()
+            },
+        };
+        let verdict = |at: &Sha| record(RecordKind::Verdict(Verdict::Pass), at, None);
+        let checks = |passed: bool, at: &Sha, replaces: Option<&Sha>| {
+            record(RecordKind::Checks { passed }, at, replaces)
+        };
+        let cases: Vec<(Vec<Record>, bool)> = vec![
+            (
+                vec![verdict(&first), checks(true, &head, Some(&first))],
+                true,
+            ),
+            (vec![verdict(&first), checks(true, &head, None)], false),
+            (
+                vec![verdict(&first), checks(true, &head, Some(&second))],
+                false,
+            ),
+            (
+                vec![verdict(&first), checks(false, &head, Some(&first))],
+                false,
+            ),
+            (vec![verdict(&first)], false),
+            (
+                vec![
+                    verdict(&first),
+                    checks(true, &head, Some(&first)),
+                    checks(true, &head, None),
+                ],
+                true,
+            ),
+            (
+                vec![
+                    verdict(&first),
+                    checks(true, &head, Some(&first)),
+                    checks(false, &head, None),
+                ],
+                false,
+            ),
+            (
+                vec![
+                    verdict(&first),
+                    checks(false, &second, Some(&first)),
+                    checks(true, &head, Some(&second)),
+                ],
+                true,
+            ),
+            (
+                vec![
+                    verdict(&first),
+                    checks(true, &second, None),
+                    checks(true, &head, Some(&second)),
+                ],
+                false,
+            ),
+            (
+                vec![
+                    verdict(&first),
+                    checks(true, &first, Some(&head)),
+                    checks(true, &head, Some(&first)),
+                ],
+                true,
+            ),
+        ];
+        for (records, carried) in cases {
+            let change = Change {
+                head: head.clone(),
+                author: person("octo"),
+                title: String::new(),
+                body: String::new(),
+                paths: Vec::new(),
+                ci: Vec::new(),
+                span: None,
+                records: records.clone(),
+                rejected: Vec::new(),
+            }
+            .carrying();
+            assert_eq!(change.records[0].sha == head, carried, "{records:?}");
+            assert_eq!(change.records[1..], records[1..]);
+        }
+        let mut long: Vec<Record> = vec![verdict(&sha("0"))];
+        let chain: Vec<Sha> = "0123456789a".chars().map(|c| sha(&c.to_string())).collect();
+        for pair in chain.windows(2) {
+            long.push(checks(true, &pair[1], Some(&pair[0])));
+        }
+        long.push(checks(true, &head, Some(&chain[10])));
+        let too_far = Change {
+            head: head.clone(),
+            author: person("octo"),
+            title: String::new(),
+            body: String::new(),
+            paths: Vec::new(),
+            ci: Vec::new(),
+            span: None,
+            records: long,
+            rejected: Vec::new(),
+        }
+        .carrying();
+        assert_ne!(too_far.records[0].sha, head);
+    }
+
     #[test]
     fn the_last_verified_commit_is_the_newest_other_commit_whose_verdict_can_be_built_on() {
         let sha = |letter: &str| Sha::parse(&letter.repeat(40)).unwrap();

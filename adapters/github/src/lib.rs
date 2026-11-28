@@ -5,9 +5,9 @@ mod transport;
 pub use transport::Endpoints;
 
 use landed::{LOOKED_AT_ONCE, each};
-use mergelint_model::{Change, Delta, Sha};
+use mergelint_model::{Change, Delta, REPLACED_AT_MOST, Sha};
 use mergelint_ports::{ChangeSource, Lander, Merged, MergedSource, RecordWriter, SourceError};
-use pull::read;
+use pull::{read, replaced};
 use serde_json::{Value, json};
 use transport::{Cli, Http, Transport};
 
@@ -75,6 +75,7 @@ pub struct Github {
     prefix: String,
     writers: Vec<String>,
     builds_on_verdicts: bool,
+    carries: bool,
 }
 
 fn named(repository: Option<&str>) -> Result<Option<Repository>, SourceError> {
@@ -108,6 +109,7 @@ impl Github {
             prefix: prefix.to_owned(),
             writers: writers.to_vec(),
             builds_on_verdicts: false,
+            carries: false,
         })
     }
 
@@ -125,7 +127,13 @@ impl Github {
             prefix: prefix.to_owned(),
             writers: writers.to_vec(),
             builds_on_verdicts: false,
+            carries: false,
         })
+    }
+
+    pub fn carrying(mut self, carries: bool) -> Self {
+        self.carries = carries;
+        self
     }
 
     pub fn building_on_verdicts(mut self, builds: bool) -> Self {
@@ -319,7 +327,69 @@ impl Github {
         };
         let head = self.head(at, sha.as_str(), object)?;
         let head = self.with_what_was_said_before(at, sha, head, &since.before)?;
+        let head = self.with_replaced(at, sha, head)?;
         Ok(commit_sheet(object, head, since))
+    }
+
+    pub(crate) fn with_replaced(
+        &self,
+        at: &Repository,
+        sha: &Sha,
+        mut head: Head,
+    ) -> Result<Head, SourceError> {
+        if !self.carries {
+            return Ok(head);
+        }
+        let mut followed = vec![sha.clone()];
+        let mut newest = head.comments.clone();
+        while followed.len() <= REPLACED_AT_MOST {
+            let Some(last) = followed.last() else {
+                break;
+            };
+            let Some(earlier) = replaced(&newest, last, &self.prefix, &self.writers)? else {
+                break;
+            };
+            if followed.contains(&earlier) {
+                break;
+            }
+            let Some(there) = self.said_on_replaced(at, &earlier)? else {
+                break;
+            };
+            head.comments.extend(there.iter().cloned());
+            newest = there;
+            followed.push(earlier);
+        }
+        head.comments = as_written(head.comments);
+        Ok(head)
+    }
+
+    fn said_on_replaced(
+        &self,
+        at: &Repository,
+        earlier: &Sha,
+    ) -> Result<Option<Vec<Value>>, SourceError> {
+        let data = self.query(
+            &format!("{COMMIT} {OWN} {HEAD}"),
+            json!({ "owner": at.owner, "name": at.name, "sha": earlier.as_str() }),
+        )?;
+        let object = &data["repository"]["object"];
+        if object["oid"].as_str() != Some(earlier.as_str()) {
+            return Ok(None);
+        }
+        let before = match data["repository"]["defaultBranchRef"]["name"].as_str() {
+            Some(default) if self.builds_on_verdicts => {
+                let compared = self.compared(at, default, earlier, BEFORE_AT_MOST)?;
+                grew_from(&compared, earlier, ahead_in(&compared, default, earlier)?)
+            }
+            _ => Vec::new(),
+        };
+        let mut there = self.head(at, earlier.as_str(), object)?;
+        for comment in &mut there.comments {
+            comment["id"] = Value::Null;
+            comment["on"] = json!(earlier.as_str());
+        }
+        let there = self.with_what_was_said_before(at, earlier, there, &before)?;
+        Ok(Some(there.comments))
     }
 
     fn listed_between(&self) -> usize {
@@ -569,6 +639,15 @@ fn between(compared: &Value, base: &str, sha: &Sha) -> Result<Since, SourceError
             "the {ahead} commits up to {sha} change {COMPARED_AT_MOST} files or more, which is as many as GitHub lists between two commits; open a pull request to have all of them judged"
         )));
     }
+    Ok(Since {
+        files,
+        base: compared["merge_base_commit"]["sha"].clone(),
+        commits: ahead,
+        before: grew_from(compared, sha, ahead),
+    })
+}
+
+fn grew_from(compared: &Value, sha: &Sha, ahead: u64) -> Vec<Sha> {
     let mut before: Vec<Sha> = compared["commits"]
         .as_array()
         .into_iter()
@@ -579,12 +658,7 @@ fn between(compared: &Value, base: &str, sha: &Sha) -> Result<Since, SourceError
     if before.len() as u64 != ahead || before.pop().as_ref() != Some(sha) {
         before.clear();
     }
-    Ok(Since {
-        files,
-        base: compared["merge_base_commit"]["sha"].clone(),
-        commits: ahead,
-        before,
-    })
+    before
 }
 
 fn commit_sheet(object: &Value, head: Head, since: Since) -> Value {
@@ -756,6 +830,23 @@ fn in_order(mut pull: Value) -> Value {
 }
 
 impl ChangeSource for Github {
+    fn base(&self, reference: &str, change: &Change) -> Option<Sha> {
+        if let Some(base) = change.span.as_ref().and_then(|span| span.base.clone()) {
+            return Some(base);
+        }
+        let Ok(Place::Pull(at, number)) = self.place(reference) else {
+            return None;
+        };
+        let pull = self
+            .transport
+            .get(&format!("repos/{}/{}/pulls/{number}", at.owner, at.name))
+            .ok()?;
+        let compared = self
+            .compared(&at, pull["base"]["ref"].as_str()?, &change.head, 1)
+            .ok()?;
+        Sha::parse(compared["merge_base_commit"]["sha"].as_str()?).ok()
+    }
+
     fn change(&self, reference: &str) -> Result<Change, SourceError> {
         let pull = match self.place(reference)? {
             Place::Pull(at, number) => self.pull(&at, number)?,

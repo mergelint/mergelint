@@ -2,8 +2,8 @@ mod card;
 mod check;
 
 pub use check::{
-    Bench, CheckError, Checked, Dock, Hold, How, Landing, Machine, Recorded, Run, Started, Tried,
-    check, land, rehearse, submit, verdict, verify_start,
+    Bench, CheckError, Checked, Dock, Hold, How, Landing, Machine, Recorded, Run, Started, Told,
+    Tried, check, land, rehearse, submit, verdict, verify_start,
 };
 
 use mergelint_config::Config;
@@ -56,6 +56,7 @@ pub fn resolve(registry: &Registry, config: &Config) -> Result<Ruleset, JudgeErr
             ruleset
                 .verified_at(config.verify.clone())
                 .building_on_verdicts(config.builds_on_verdicts)
+                .carrying(config.carries)
         })
         .map_err(JudgeError::Rules)
 }

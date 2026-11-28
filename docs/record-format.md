@@ -46,7 +46,7 @@ and nothing else.
 
 ```text
 mergelint-submit sha=<sha> by=<name>
-mergelint-checks sha=<sha> result=<pass|fail> since=<sha>
+mergelint-checks sha=<sha> result=<pass|fail> since=<sha> replaces=<sha>
 mergelint-verify-start sha=<sha> by=<name> from=<name>
 mergelint-verdict sha=<sha> verdict=<verdict> by=<name> since=<sha> depth=<name> after=<sha>
 mergelint-landed sha=<sha> as=<sha> by=<name>
@@ -63,12 +63,23 @@ mergelint-landed sha=<sha> as=<sha> by=<name>
   everything after that commit up to `sha`. `check` and `verdict` write it on
   their `checks` and `verdict` records whenever the forge says what the change
   is based on, so a record says by itself how far back it reaches. GitHub says
-  it for a commit, where a commit judged alone runs since its first parent,
-  and not for a pull request, which says itself where the change begins.
+  it for a commit, where a commit judged alone runs since its first parent.
+  For a pull request it is where the head left the base branch, and it is
+  asked for only where the repository lets verdicts carry across a rebase,
+  which replays a change from it.
   `audit` reads it from the newest `verdict` record at a commit, or from the
   newest `checks` record when the commit has no verdict. It is optional and
   says nothing on a record of another kind, but wherever it is given it has to
   be a full hash for the line to hold together.
+- `replaces=<sha>` on a `checks` record names an earlier commit that this one
+  is exactly the same change as: replaying that commit's change, from the base
+  its verdict names, on the base this one has gives this commit's files.
+  `check <change>` writes it after doing that replay, and never otherwise. It
+  is what lets a verdict carry across a rebase; see "Carrying a verdict across
+  a rebase" in [commands.md](commands.md). The newest `checks` record at a
+  commit that names one decides. For a commit without a pull request, the
+  records of the commit named are read together with this one's, and so on
+  back through at most ten commits.
 - `as=<sha>` on a `landed` record is required: the commit the change is in its
   base branch as. It equals `sha` when the default branch was moved forward to
   the commit, and is the merge commit when a pull request was merged. `land`

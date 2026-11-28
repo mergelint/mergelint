@@ -22,9 +22,11 @@ Commands:
                             A check that passed on these exact files is not run
                             again unless --fresh is given. --show prints what
                             the passing checks printed too
-  check <change> [--by <name>] [--fresh] [--show]
+  check <change> [--by <name>] [--replaces <commit>] [--fresh] [--show]
                             Run them on the change's head and record the result;
-                            --by also records who the author is
+                            --by also records who the author is, --replaces which
+                            earlier commit this one is the same change as, after
+                            a rebase
   submit <change> --by <name>
                             Record who the author of the change is
   verdict <change> <verdict> [--by <name>] [--notes <file>] [--whole]
@@ -198,9 +200,14 @@ fn main() -> ExitCode {
             }
         }
         ["check", rest @ ..] => {
-            let Some((given, plain)) = options(rest, &["--by"], &["--fresh", "--show"]) else {
+            let Some((given, plain)) =
+                options(rest, &["--by", "--replaces"], &["--fresh", "--show"])
+            else {
                 return fail(USAGE, USAGE_ERROR);
             };
+            if plain.is_empty() && given.value("--replaces").is_some() {
+                return fail(USAGE, USAGE_ERROR);
+            }
             match (plain.as_slice(), given.value("--by")) {
                 ([], None) => match check::try_out(given.has("--fresh")) {
                     Ok(tried) => answer(
@@ -210,7 +217,12 @@ fn main() -> ExitCode {
                     Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
                 },
                 ([reference], author) => {
-                    match check::record(reference, given.has("--fresh"), author) {
+                    match check::record(
+                        reference,
+                        given.has("--fresh"),
+                        author,
+                        given.value("--replaces"),
+                    ) {
                         Ok(checked) => answer(
                             &check::render_recorded(&checked, given.has("--show")),
                             checked.tried.failed.is_empty(),

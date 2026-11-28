@@ -72,6 +72,7 @@ fn github(config: &Config) -> Result<Github, String> {
             github
                 .on(host)
                 .building_on_verdicts(config.builds_on_verdicts)
+                .carrying(config.carries)
         })
         .map_err(|error| error.to_string())
 }

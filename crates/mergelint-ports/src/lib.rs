@@ -16,6 +16,10 @@ impl Error for SourceError {}
 pub trait ChangeSource: fmt::Debug {
     fn change(&self, reference: &str) -> Result<Change, SourceError>;
 
+    fn base(&self, _reference: &str, change: &Change) -> Option<Sha> {
+        change.span.as_ref().and_then(|span| span.base.clone())
+    }
+
     fn since(
         &self,
         _reference: &str,
@@ -81,6 +85,8 @@ pub trait Checkout: fmt::Debug {
     fn head(&self) -> Result<Sha, LocalError>;
     fn clean(&self) -> Result<bool, LocalError>;
     fn tree(&self) -> Result<String, LocalError>;
+    fn tree_at(&self, commit: &Sha) -> Result<String, LocalError>;
+    fn replayed(&self, base_then: &Sha, head_then: &Sha, onto: &Sha) -> Option<String>;
 }
 
 pub trait Turn: fmt::Debug {}

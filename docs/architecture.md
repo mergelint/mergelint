@@ -130,7 +130,8 @@ Ports that exist: `ChangeSource` (a change and its records, by reference),
 `RecordWriter` (a comment onto a change, completing the comment just written,
 folding comments that are outdated), `Lander` (a change onto the default
 branch, at exactly one commit), `Checkout` (the commit checked out,
-whether it is clean, the tree of its files), `Runner` (a command and whether it
+whether it is clean, the tree of its files or of a commit, and a change
+replayed on another base), `Runner` (a command and whether it
 passed), `PassCache` (which checks passed on which tree) and `Oracle`
 (the likelihood that a question's answer is yes). Ports are added when
 a command needs them, and each new outside system is one more folder under
@@ -166,6 +167,8 @@ run = "pnpm vitest run"
   write to the repository.
 - `[records] reverify`: `since-last-verdict` lets a verdict build on an
   earlier one and cover what changed since.
+- `[records] carry`: `same-patch` lets a verdict carry across a rebase that
+  leaves the change exactly the same.
 - `[[verify]]`: the depths a change can be verified at, lightest first, each
   with the paths it is for and what it asks of the verifier.
 - `[land] method`: how `mergelint land` merges a pull request.

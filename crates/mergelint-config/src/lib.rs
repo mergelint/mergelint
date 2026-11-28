@@ -22,6 +22,7 @@ pub struct Config {
     pub verify: Vec<Depth>,
     pub land_method: Option<String>,
     pub builds_on_verdicts: bool,
+    pub carries: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +46,7 @@ impl Default for Config {
             verify: Vec::new(),
             land_method: None,
             builds_on_verdicts: false,
+            carries: false,
         }
     }
 }
@@ -69,6 +71,7 @@ pub enum ConfigError {
     InvalidDepth { name: String, problem: String },
     InvalidLandMethod(String),
     InvalidReverify(String),
+    InvalidCarry(String),
 }
 
 impl fmt::Display for ConfigError {
@@ -95,6 +98,10 @@ impl fmt::Display for ConfigError {
             Self::InvalidLandMethod(method) => write!(
                 formatter,
                 "[land] gives method = \"{method}\"; use merge, squash or rebase"
+            ),
+            Self::InvalidCarry(carry) => write!(
+                formatter,
+                "[records] gives carry = \"{carry}\"; use never or same-patch"
             ),
             Self::InvalidReverify(reverify) => write!(
                 formatter,
@@ -177,6 +184,7 @@ struct RawRecords {
     #[serde(default)]
     writers: Vec<String>,
     reverify: Option<String>,
+    carry: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -319,13 +327,19 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
             run: check.run,
         });
     }
-    let (prefix, writers, reverify) = match file.records {
+    let (prefix, writers, reverify, carry) = match file.records {
         Some(records) => (
             records.prefix.unwrap_or_else(|| PREFIX.to_owned()),
             records.writers,
             records.reverify,
+            records.carry,
         ),
-        None => (PREFIX.to_owned(), Vec::new(), None),
+        None => (PREFIX.to_owned(), Vec::new(), None, None),
+    };
+    let carries = match carry.as_deref() {
+        None | Some("never") => false,
+        Some("same-patch") => true,
+        Some(other) => return Err(ConfigError::InvalidCarry(other.to_owned())),
     };
     let builds_on_verdicts = match reverify.as_deref() {
         None | Some("everything") => false,
@@ -372,6 +386,7 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
             None => None,
         },
         builds_on_verdicts,
+        carries,
     })
 }
 
@@ -752,6 +767,23 @@ mod tests {
                 .unwrap_err()
                 .to_string(),
             "[records] gives reverify = \"never\"; use everything or since-last-verdict"
+        );
+    }
+
+    #[test]
+    fn a_verdict_carries_across_a_rebase_only_where_the_file_says_so() {
+        assert!(!parse("").unwrap().carries);
+        assert!(!parse("[records]\ncarry = \"never\"\n").unwrap().carries);
+        assert!(
+            parse("[records]\ncarry = \"same-patch\"\n")
+                .unwrap()
+                .carries
+        );
+        assert_eq!(
+            parse("[records]\ncarry = \"always\"\n")
+                .unwrap_err()
+                .to_string(),
+            "[records] gives carry = \"always\"; use never or same-patch"
         );
     }
 

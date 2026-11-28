@@ -4,6 +4,48 @@ use serde_json::Value;
 
 const WRITERS: [&str; 3] = ["OWNER", "MEMBER", "COLLABORATOR"];
 
+fn said(comments: &[Value], writers: &[String]) -> Result<Vec<Comment>, SourceError> {
+    let missing = |field: &str| SourceError(format!("GitHub gave no {field}"));
+    let mut said = Vec::new();
+    for comment in comments {
+        let writer = comment["author"]["login"]
+            .as_str()
+            .ok_or_else(|| missing("comment author"))?;
+        let body = comment["body"]
+            .as_str()
+            .ok_or_else(|| missing("comment body"))?;
+        let association = comment["authorAssociation"].as_str().unwrap_or_default();
+        said.push(Comment {
+            writer: Actor::Person(writer.to_owned()),
+            may_record: WRITERS.contains(&association)
+                || writers.iter().any(|allowed| allowed == writer),
+            text: body.to_owned(),
+            id: comment["id"].as_str().map(str::to_owned),
+            on: comment["on"].as_str().and_then(|on| Sha::parse(on).ok()),
+        });
+    }
+    Ok(said)
+}
+
+pub fn replaced(
+    comments: &[Value],
+    at: &Sha,
+    prefix: &str,
+    writers: &[String],
+) -> Result<Option<Sha>, SourceError> {
+    let on_commit = Pull {
+        head: at.clone(),
+        opened_by: Actor::Person(String::new()),
+        title: String::new(),
+        body: String::new(),
+        paths: Vec::new(),
+        ci: Vec::new(),
+        span: None,
+        comments: said(comments, writers)?,
+    };
+    Ok(Change::assemble(on_commit, prefix).replaced_at(at).cloned())
+}
+
 pub fn read(
     pull: &Value,
     reference: &str,
@@ -23,27 +65,12 @@ pub fn read(
     } else {
         Actor::Person(login)
     };
-    let mut comments = Vec::new();
-    for comment in pull["comments"]
-        .as_array()
-        .ok_or_else(|| missing("comments"))?
-    {
-        let writer = comment["author"]["login"]
-            .as_str()
-            .ok_or_else(|| missing("comment author"))?;
-        let body = comment["body"]
-            .as_str()
-            .ok_or_else(|| missing("comment body"))?;
-        let association = comment["authorAssociation"].as_str().unwrap_or_default();
-        comments.push(Comment {
-            writer: Actor::Person(writer.to_owned()),
-            may_record: WRITERS.contains(&association)
-                || writers.iter().any(|allowed| allowed == writer),
-            text: body.to_owned(),
-            id: comment["id"].as_str().map(str::to_owned),
-            on: comment["on"].as_str().and_then(|on| Sha::parse(on).ok()),
-        });
-    }
+    let comments = said(
+        pull["comments"]
+            .as_array()
+            .ok_or_else(|| missing("comments"))?,
+        writers,
+    )?;
     let mut paths = Vec::new();
     for file in pull["files"].as_array().ok_or_else(|| missing("files"))? {
         let path = file["path"].as_str().ok_or_else(|| missing("file path"))?;

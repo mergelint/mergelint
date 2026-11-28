@@ -362,3 +362,110 @@ fn what_a_run_stopped_midway_left_behind_is_removed_by_the_next_and_a_running_on
     local.tree().unwrap();
     assert_eq!(left_in_scratch(&folder), Vec::<String>::new());
 }
+
+#[test]
+fn a_change_replayed_on_a_moved_base_gives_exactly_the_tree_of_a_clean_rebase_of_it() {
+    let folder = repository("replay");
+    let local = Local::new(&folder);
+    let commit = |file: &str, text: &str, message: &str| {
+        fs::write(folder.join(file), text).unwrap();
+        git(&folder, &["add", "--all"]);
+        git(&folder, &["commit", "--quiet", "--message", message]);
+        local.head().unwrap()
+    };
+    let nested = "def f(request):\n    if admin:\n        allow(request)\n";
+    let base = commit("guard.py", &format!("{nested}    done()\n"), "the base");
+    git(&folder, &["checkout", "--quiet", "-b", "work"]);
+    let audited = format!("{nested}    audit(request)\n    done()\n");
+    let verified = commit("guard.py", &audited, "audit every request");
+    git(&folder, &["checkout", "--quiet", "-"]);
+    let moved = commit("elsewhere.txt", "upstream\n", "the base moves");
+    git(&folder, &["checkout", "--quiet", "work"]);
+    git(&folder, &["rebase", "--quiet", moved.as_str()]);
+    let head = local.head().unwrap();
+    assert_ne!(head, verified);
+    let replayed = local.replayed(&base, &verified, &moved).unwrap();
+    assert_eq!(replayed, local.tree_at(&head).unwrap());
+    assert_eq!(
+        local.replayed(&base, &verified, &base).unwrap(),
+        local.tree_at(&verified).unwrap()
+    );
+    let indented = format!("{nested}        audit(request)\n    done()\n");
+    let changed = commit("guard.py", &indented, "audit admins only");
+    assert_ne!(local.tree_at(&changed).unwrap(), replayed);
+    assert_eq!(local.replayed(&base, &verified, &moved).unwrap(), replayed);
+    assert_eq!(left_in_scratch(&folder), Vec::<String>::new());
+}
+
+#[test]
+fn the_tree_of_a_commit_is_its_own_whatever_is_on_disk_or_staged() {
+    let folder = repository("tree-at");
+    let local = Local::new(&folder);
+    let head = local.head().unwrap();
+    let committed = git(&folder, &["rev-parse", "HEAD^{tree}"]);
+    fs::write(folder.join("tracked.txt"), "changed on disk\n").unwrap();
+    fs::write(folder.join("untracked.txt"), "new\n").unwrap();
+    git(&folder, &["add", "untracked.txt"]);
+    assert_eq!(local.tree_at(&head).unwrap(), committed.trim());
+    let missing = mergelint_model::Sha::parse(&"0".repeat(40)).unwrap();
+    assert!(local.tree_at(&missing).is_err());
+}
+
+#[test]
+fn a_change_that_does_not_apply_cleanly_or_is_not_here_is_not_replayed() {
+    let folder = repository("replay-conflict");
+    let local = Local::new(&folder);
+    let commit = |text: &str, message: &str| {
+        fs::write(folder.join("tracked.txt"), text).unwrap();
+        git(&folder, &["add", "--all"]);
+        git(&folder, &["commit", "--quiet", "--message", message]);
+        local.head().unwrap()
+    };
+    let base = local.head().unwrap();
+    git(&folder, &["checkout", "--quiet", "-b", "work"]);
+    let verified = commit("ours\n", "our line");
+    git(&folder, &["checkout", "--quiet", "-"]);
+    let moved = commit("theirs\n", "their line");
+    assert_eq!(local.replayed(&base, &verified, &moved), None);
+    let missing = mergelint_model::Sha::parse(&"0".repeat(40)).unwrap();
+    assert_eq!(local.replayed(&base, &missing, &moved), None);
+    assert_eq!(local.replayed(&missing, &verified, &moved), None);
+}
+
+#[test]
+fn a_rebase_that_only_the_repositorys_or_the_users_merge_settings_made_clean_is_not_a_replay() {
+    for (name, attribute, setting) in [
+        ("replay-union", "tracked.txt merge=union\n", None),
+        (
+            "replay-ours",
+            "tracked.txt merge=ours\n",
+            Some(("merge.ours.driver", "true")),
+        ),
+        ("replay-default", "", Some(("merge.default", "union"))),
+    ] {
+        let folder = repository(name);
+        let local = Local::new(&folder);
+        let commit = |text: &str, message: &str| {
+            fs::write(folder.join("tracked.txt"), text).unwrap();
+            git(&folder, &["add", "--all"]);
+            git(&folder, &["commit", "--quiet", "--message", message]);
+            local.head().unwrap()
+        };
+        let base = local.head().unwrap();
+        git(&folder, &["checkout", "--quiet", "-b", "work"]);
+        let verified = commit("ours\n", "our line");
+        git(&folder, &["checkout", "--quiet", "-"]);
+        let moved = commit("theirs\n", "their line");
+        fs::create_dir_all(folder.join(".git/info")).unwrap();
+        fs::write(folder.join(".git/info/attributes"), attribute).unwrap();
+        if let Some((key, value)) = setting {
+            git(&folder, &["config", key, value]);
+        }
+        git(&folder, &["checkout", "--quiet", "work"]);
+        git(&folder, &["rebase", "--quiet", moved.as_str()]);
+        assert_ne!(local.head().unwrap(), verified, "{name}");
+        assert_eq!(local.replayed(&base, &verified, &moved), None, "{name}");
+        assert!(local.clean().unwrap(), "{name}");
+        assert_eq!(left_in_scratch(&folder), Vec::<String>::new(), "{name}");
+    }
+}
