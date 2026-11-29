@@ -504,6 +504,18 @@ fn a_failure_is_counted_among_the_checks_that_ran_for_these_paths() {
 }
 
 #[test]
+fn a_rehearsal_knows_no_change_and_runs_every_check_whatever_paths_it_names() {
+    let config = parse(
+        "[checks.lint]\nrun = \"lint .\"\n\n[checks.screens]\nrun = \"screens\"\nwhen = { paths = [\"ui/**\"] }\n",
+    )
+    .unwrap();
+    let anywhere = desk("b", true);
+    let tried = rehearse(machine(&anywhere), &config, false).unwrap();
+    assert!(tried.skipped.is_empty());
+    assert_eq!(*anywhere.ran.borrow(), ["lint .", "screens"]);
+}
+
+#[test]
 fn a_failing_check_does_not_stop_the_others_and_a_fail_is_recorded_with_their_names() {
     let (forge, desk) = (forge("b"), desk("b", true));
     let checked = check(
