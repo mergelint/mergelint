@@ -2153,7 +2153,10 @@ fn land_runs_the_commands_rules_name_and_lands_nothing_they_stop() {
             summary: "It compiles merged.".to_owned(),
             severity: Severity::Error,
             when: Vec::new(),
-            demand: mergelint_model::Demand::Command("judge".to_owned()),
+            demand: mergelint_model::Demand::Command {
+                run: "judge".to_owned(),
+                runs: mergelint_model::Runs::EveryJudgment,
+            },
         })
         .unwrap();
     let on = |rule: &str| Level {

@@ -26,6 +26,29 @@ branch, under `[checks]`, whose passes are remembered for the files they ran
 on. A command may also remember its own answers, by the head and the base it
 is given.
 
+A command that has to judge the change as it is about to merge, and costs
+too much to run on every judgment, can be left for `land`:
+
+```toml
+[rule."team/merged-compiles"]
+summary = "The change compiles merged onto the default branch."
+run     = "scripts/merged-compile"
+at      = "land"
+```
+
+It then runs only when `land` judges the change, just before it merges, and
+its findings stand at the rule's level there: an error stops the landing.
+Everywhere else, `can-merge`, `next`, `ready`, the `now:` lines and `audit`,
+it is not run, and the rule gives a warning instead:
+
+```text
+warn   team/merged-compiles  not judged yet: `scripts/merged-compile` runs when the change lands
+```
+
+So `can merge` before landing means that what is judged before landing found
+nothing; `land` can still refuse, and prints why. `at` takes `land` only, and
+only on a rule with `run`.
+
 The command line is taken from the `mergelint.toml` that judges, the default
 branch's once it has one, so a change does not choose which commands judge it
 by editing its own. It runs in the checkout, though, so a script it names is

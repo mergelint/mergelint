@@ -1344,3 +1344,74 @@ fn a_draft_is_verified_first_and_marked_ready_last_and_never_while_something_is_
             .contains("\"id\":\"PR_7\"")
     );
 }
+
+#[test]
+fn a_rule_whose_command_runs_at_land_is_left_until_then_and_judges_the_change_as_it_lands() {
+    let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "rule-at-land").unwrap();
+    let finds = mergelint_fakes::script(
+        &folder,
+        "finds",
+        "echo ran >> ran; /bin/cat > /dev/null; printf '%s' '{\"findings\":[{\"message\":\"it does not compile merged\",\"action\":\"fix it on the new base\"}]}'",
+    )
+    .unwrap();
+    let clean = mergelint_fakes::script(
+        &folder,
+        "clean",
+        "echo ran >> ran; /bin/cat > /dev/null; printf '%s' '{\"findings\":[]}'",
+    )
+    .unwrap();
+    let config = |command: &std::path::Path| {
+        format!(
+            "extends = [\"mergelint/recommended\"]\n\n[rule.\"team/merged\"]\nsummary = \"It compiles merged.\"\nrun = \"{}\"\nat = \"land\"\n",
+            command.display()
+        )
+    };
+    fs::write(
+        folder.join("merge.json"),
+        format!("{{\"sha\":\"{}\",\"merged\":true}}", "c".repeat(40)),
+    )
+    .unwrap();
+    let records = [checks(), ("hubot", verdict("PASS"))];
+    let ran = || {
+        fs::read_to_string(folder.join("ran"))
+            .map(|log| log.lines().count())
+            .unwrap_or(0)
+    };
+    let judged = asked_where_prepared(
+        "rule-at-land",
+        Some(&config(&finds)),
+        &records,
+        &["can-merge", "7"],
+    );
+    assert_eq!(
+        text(judged.stdout),
+        format!(
+            "warn   team/merged  not judged yet: `{}` runs when the change lands\ncan merge\n",
+            finds.display()
+        )
+    );
+    assert_eq!(ran(), 0);
+    let refused = asked_where_prepared(
+        "rule-at-land",
+        Some(&config(&finds)),
+        &records,
+        &["land", "7"],
+    );
+    assert_eq!(refused.status.code(), Some(1));
+    assert_eq!(
+        text(refused.stdout),
+        "error  team/merged  it does not compile merged\ncannot merge\nnothing was landed\n"
+    );
+    assert!(!folder.join("merged").exists());
+    assert_eq!(ran(), 1);
+    let landed = asked_where_prepared(
+        "rule-at-land",
+        Some(&config(&clean)),
+        &records,
+        &["land", "7"],
+    );
+    let said = text(landed.stdout);
+    assert!(said.starts_with("landed "), "{said}");
+    assert!(folder.join("merged").exists());
+    assert_eq!(ran(), 2);
+}

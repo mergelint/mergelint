@@ -572,7 +572,7 @@ fn seen_again(
             Some(after),
         ));
     };
-    let answers = crate::asked(bench.askers, rules, &after);
+    let answers = crate::asked(bench.askers, rules, &after, crate::Stage::Judging);
     let since = match crate::since_last_verdict(
         bench.changes,
         reference,
@@ -772,7 +772,7 @@ pub fn verify_start(
         standing,
     };
     let nothing_owed = bench.rules.is_some_and(|rules| {
-        let answers = crate::asked(bench.askers, rules, &before);
+        let answers = crate::asked(bench.askers, rules, &before, crate::Stage::Judging);
         next(&evaluate(&before, rules, &answers)) == Next::Done
     });
     if nothing_owed {
@@ -817,7 +817,7 @@ pub fn ready(dock: Dock<'_>, reference: &str) -> Result<Readying, CheckError> {
     if !change.proposed.draft {
         return Ok(Readying::NotDraft);
     }
-    let answers = crate::asked(dock.askers, dock.rules, &change);
+    let answers = crate::asked(dock.askers, dock.rules, &change, crate::Stage::Judging);
     let report = evaluate(&change, dock.rules, &answers);
     let owed = report.findings.iter().any(|finding| {
         finding.severity == Severity::Error && !finding.last && finding.owed_by != Role::Nobody
@@ -840,7 +840,7 @@ pub fn land(
     let by = named(by)?;
     dock.lander.admits(reference).map_err(CheckError::Source)?;
     let change = dock.changes.change(reference).map_err(CheckError::Source)?;
-    let answers = crate::asked(dock.askers, dock.rules, &change);
+    let answers = crate::asked(dock.askers, dock.rules, &change, crate::Stage::Landing);
     let report = evaluate(&change, dock.rules, &answers);
     if report.blocked() {
         return Ok(Landing::Refused(report));

@@ -693,6 +693,11 @@ A warning does not stop a landing. The warnings the change was landed with are
 printed above the last line, as `can-merge` prints them, and counted in the
 comment it writes.
 
+A rule whose command runs `at = "land"` is judged here and nowhere else:
+`can-merge` and `next` show it as `not judged yet`, and `land` runs it before
+it merges, so a change that can merge there may still be refused here. See
+[rule-command.md](rule-command.md).
+
 - **A pull request** is merged through the forge at the head that was judged.
   When the head has moved since, the forge refuses and nothing is merged.
   `[land] method` in `mergelint.toml` is `merge`, `squash` or `rebase`; left

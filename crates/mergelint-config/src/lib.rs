@@ -1,5 +1,5 @@
 use mergelint_model::{
-    DeclaredRule, Demand, Depth, Level, NO_VERDICT, Options, Part, RuleId, Setting, Severity,
+    DeclaredRule, Demand, Depth, Level, NO_VERDICT, Options, Part, RuleId, Runs, Setting, Severity,
     is_name,
 };
 use serde::Deserialize;
@@ -184,6 +184,7 @@ struct RawRule {
     otherwise: Option<String>,
     about: Option<String>,
     run: Option<String>,
+    at: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -462,12 +463,17 @@ fn declare(rule: &str, raw: RawRule) -> Result<DeclaredRule, String> {
     if raw.run.is_some() && (raw.otherwise.is_some() || raw.about.is_some()) {
         return Err("uses otherwise or about, which belong to ask".to_owned());
     }
+    let runs = match (raw.at.as_deref(), raw.run.is_some()) {
+        (None, _) => Runs::EveryJudgment,
+        (Some("land"), true) => Runs::AtLanding,
+        (Some(_), _) => return Err("takes at = \"land\" only, and only with run".to_owned()),
+    };
     let demand = match (raw.require, raw.ask, raw.run) {
         (None, None, Some(run)) => {
             if run.trim().is_empty() {
                 return Err("runs an empty command".to_owned());
             }
-            Demand::Command(run)
+            Demand::Command { run, runs }
         }
         (Some(require), None, None) => {
             if raw.otherwise.is_some() || raw.about.is_some() {
@@ -603,7 +609,10 @@ mod tests {
                     summary: "It compiles merged onto the default branch.".to_owned(),
                     severity: Severity::Error,
                     when: Vec::new(),
-                    demand: Demand::Command("scripts/merged-compile".to_owned()),
+                    demand: Demand::Command {
+                        run: "scripts/merged-compile".to_owned(),
+                        runs: Runs::EveryJudgment,
+                    },
                 },
                 DeclaredRule {
                     id: RuleId::parse("team/migration-needs-plan").unwrap(),
@@ -834,6 +843,29 @@ mod tests {
                 .reuse,
             Reuse::SamePaths
         );
+        let at_land = parse(
+            "[rule.\"team/merged\"]\nsummary = \"S\"\nrun = \"scripts/merged\"\nat = \"land\"\n",
+        )
+        .unwrap();
+        assert_eq!(
+            at_land.declared[0].demand,
+            Demand::Command {
+                run: "scripts/merged".to_owned(),
+                runs: Runs::AtLanding,
+            }
+        );
+        for wrong in [
+            "[rule.\"team/x\"]\nsummary = \"S\"\nask = \"Q?\"\nat = \"land\"\n",
+            "[rule.\"team/x\"]\nsummary = \"S\"\nrun = \"x\"\nat = \"merge\"\n",
+        ] {
+            assert!(
+                parse(wrong)
+                    .unwrap_err()
+                    .to_string()
+                    .ends_with("takes at = \"land\" only, and only with run"),
+                "{wrong}"
+            );
+        }
         for wrong in [
             "[checks.e2e]\nrun = \"x\"\nreuse = \"paths\"\n",
             "[checks.e2e]\nrun = \"x\"\nwhen = { paths = [\"ui/**\"] }\nreuse = \"files\"\n",

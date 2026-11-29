@@ -3,7 +3,7 @@ use mergelint_engine::{
 };
 use mergelint_model::{
     Actor, Answer, Answers, Change, DeclaredRule, Demand, Found, Level, Likelihood, Options, Part,
-    RuleId, Setting, SettingKind, Severity, Sha, Wanted,
+    RuleId, Runs, Setting, SettingKind, Severity, Sha, Wanted,
 };
 
 fn change() -> Change {
@@ -422,7 +422,13 @@ fn an_oracle_that_failed_warns_with_its_reason_and_never_blocks() {
 
 #[test]
 fn a_rule_that_runs_a_command_finds_what_the_command_found_and_stops_the_merge_when_it_could_not() {
-    let rule = declared(&["src/**"], Demand::Command("scripts/judge".to_owned()));
+    let rule = declared(
+        &["src/**"],
+        Demand::Command {
+            run: "scripts/judge".to_owned(),
+            runs: Runs::AtLanding,
+        },
+    );
     let mut registry = registry();
     registry.declare(&rule).unwrap();
     let ruleset = registry
@@ -434,7 +440,7 @@ fn a_rule_that_runs_a_command_finds_what_the_command_found_and_stops_the_merge_w
     };
     assert_eq!(
         ruleset.commands(&touching),
-        [(id("team/ours"), "scripts/judge".to_owned())]
+        [(id("team/ours"), "scripts/judge".to_owned(), Runs::AtLanding)]
     );
     assert!(ruleset.commands(&change()).is_empty());
     assert!(
@@ -471,6 +477,13 @@ fn a_rule_that_runs_a_command_finds_what_the_command_found_and_stops_the_merge_w
         [(
             Severity::Error,
             "`scripts/judge` was not run for this change".to_owned()
+        )]
+    );
+    assert_eq!(
+        judged(Some(Ok(Answer::LeftForLanding))),
+        [(
+            Severity::Warn,
+            "not judged yet: `scripts/judge` runs when the change lands".to_owned()
         )]
     );
 }

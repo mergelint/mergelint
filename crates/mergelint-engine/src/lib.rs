@@ -5,8 +5,8 @@ pub use next::{Next, next};
 
 use mergelint_model::{
     Actor, Answer, Answers, Change, DeclaredRule, Delta, Demand, Depth, Finding, Found, Level,
-    Options, Part, Question, Record, RecordKind, RuleId, Scope, SettingKind, Severity, Sha, Since,
-    Verdict, Wanted, is_name,
+    Options, Part, Question, Record, RecordKind, RuleId, Runs, Scope, SettingKind, Severity, Sha,
+    Since, Verdict, Wanted, is_name,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
@@ -58,7 +58,10 @@ enum Judge {
         state: State,
     },
     Heading(String),
-    Command(String),
+    Command {
+        run: String,
+        runs: Runs,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -195,7 +198,10 @@ impl Registry {
         }
         let judge = match &declared.demand {
             Demand::Heading(heading) => Judge::Heading(heading.clone()),
-            Demand::Command(command) => Judge::Command(command.clone()),
+            Demand::Command { run, runs } => Judge::Command {
+                run: run.clone(),
+                runs: *runs,
+            },
             Demand::Answer {
                 ask,
                 otherwise,
@@ -428,17 +434,17 @@ impl Ruleset {
                     ask: ask.clone(),
                     state: state(change),
                 }),
-                Judge::Facts(_) | Judge::Heading(_) | Judge::Command(_) => None,
+                Judge::Facts(_) | Judge::Heading(_) | Judge::Command { .. } => None,
             })
             .collect()
     }
 
-    pub fn commands(&self, change: &Change) -> Vec<(RuleId, String)> {
+    pub fn commands(&self, change: &Change) -> Vec<(RuleId, String, Runs)> {
         self.rules
             .iter()
             .filter(|(rule, _, _)| rule.applies(change))
             .filter_map(|(rule, _, _)| match &rule.judge {
-                Judge::Command(command) => Some((rule.id.clone(), command.clone())),
+                Judge::Command { run, runs } => Some((rule.id.clone(), run.clone(), *runs)),
                 Judge::Facts(_) | Judge::Heading(_) | Judge::Answer { .. } => None,
             })
             .collect()
@@ -518,7 +524,7 @@ pub fn evaluate_since(
                     ),
                 ),
             )],
-            Judge::Command(command) => match answers.get(&rule.id) {
+            Judge::Command { run: command, .. } => match answers.get(&rule.id) {
                 Some(Ok(Answer::Found(found))) => found
                     .iter()
                     .cloned()
@@ -527,6 +533,12 @@ pub fn evaluate_since(
                 Some(Err(reason)) => vec![(
                     *severity,
                     Found::nobody(format!("`{command}` could not judge this change: {reason}")),
+                )],
+                Some(Ok(Answer::LeftForLanding)) => vec![(
+                    Severity::Warn,
+                    Found::nobody(format!(
+                        "not judged yet: `{command}` runs when the change lands"
+                    )),
                 )],
                 Some(Ok(Answer::Likelihood(_))) | None => vec![(
                     *severity,
@@ -552,7 +564,7 @@ pub fn evaluate_since(
                     Severity::Warn,
                     Found::nobody(format!("not judged: {reason}")),
                 )],
-                Some(Ok(Answer::Found(_))) | None => vec![(
+                Some(Ok(Answer::Found(_) | Answer::LeftForLanding)) | None => vec![(
                     Severity::Warn,
                     Found::nobody(format!("not judged: no oracle answered \"{ask}\"")),
                 )],

@@ -12,7 +12,7 @@ use mergelint_config::Config;
 use mergelint_engine::{
     Registry, RegistryError, Report, Ruleset, evaluate, evaluate_since, worth_building_on,
 };
-use mergelint_model::{Answer, Answers, Change, Delta, Level, Options};
+use mergelint_model::{Answer, Answers, Change, Delta, Level, Options, Runs};
 use mergelint_ports::{ChangeSource, MergedSource, Oracle, RuleCommand, SourceError};
 use std::error::Error;
 use std::fmt;
@@ -84,7 +84,18 @@ pub struct Askers<'a> {
     pub commands: Option<&'a dyn RuleCommand>,
 }
 
-pub(crate) fn asked(askers: Askers<'_>, ruleset: &Ruleset, change: &Change) -> Answers {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Stage {
+    Judging,
+    Landing,
+}
+
+pub(crate) fn asked(
+    askers: Askers<'_>,
+    ruleset: &Ruleset,
+    change: &Change,
+    stage: Stage,
+) -> Answers {
     let mut answers = Answers::new();
     if let Some(oracle) = askers.oracle {
         for question in ruleset.questions(change) {
@@ -95,8 +106,10 @@ pub(crate) fn asked(askers: Askers<'_>, ruleset: &Ruleset, change: &Change) -> A
             answers.insert(question.rule, answer);
         }
     }
-    if let Some(commands) = askers.commands {
-        for (rule, command) in ruleset.commands(change) {
+    for (rule, command, runs) in ruleset.commands(change) {
+        if runs == Runs::AtLanding && stage == Stage::Judging {
+            answers.insert(rule, Ok(Answer::LeftForLanding));
+        } else if let Some(commands) = askers.commands {
             let found = commands.judge(&rule, &command, change).map(Answer::Found);
             answers.insert(rule, found);
         }
@@ -124,9 +137,13 @@ pub fn audit(
                 .ok()
                 .and_then(|change| change.span.as_ref())
                 .map(|span| span.commits),
-            outcome: merged
-                .change
-                .map(|change| evaluate(&change, &ruleset, &asked(askers, &ruleset, &change))),
+            outcome: merged.change.map(|change| {
+                evaluate(
+                    &change,
+                    &ruleset,
+                    &asked(askers, &ruleset, &change, Stage::Judging),
+                )
+            }),
         })
         .collect())
 }
@@ -142,7 +159,7 @@ pub fn judge(
         .changes
         .change(reference)
         .map_err(JudgeError::Source)?;
-    let answers = asked(outside.askers, &ruleset, &change);
+    let answers = asked(outside.askers, &ruleset, &change, Stage::Judging);
     let since = since_last_verdict(
         outside.changes,
         reference,

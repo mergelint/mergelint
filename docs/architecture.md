@@ -234,7 +234,8 @@ about   = "title"
     is `title`, `body` or `description` (both; the default). `otherwise` is the
     message when the answer is no.
   - `run = "..."`: a command that reads the change as JSON and prints its
-    findings; see [rule-command.md](rule-command.md).
+    findings, with `at = "land"` only when the change lands; see
+    [rule-command.md](rule-command.md).
 
 A declared rule with `require` or `ask` is data the engine interprets; it runs
 no code and stays pure. One with `run` has its command run before judging, as
