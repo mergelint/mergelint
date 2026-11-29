@@ -2092,3 +2092,91 @@ fn a_head_rebased_twice_is_found_to_replace_the_commit_that_was_verified() {
         [format!("{verified} since {base_then} onto {base}")]
     );
 }
+
+#[derive(Debug)]
+struct Judges(Vec<Found>, RefCell<usize>);
+
+impl mergelint_ports::RuleCommand for Judges {
+    fn judge(&self, _: &RuleId, _: &str, _: &Change) -> Result<Vec<Found>, String> {
+        *self.1.borrow_mut() += 1;
+        Ok(self.0.clone())
+    }
+}
+
+#[test]
+fn land_runs_the_commands_rules_name_and_lands_nothing_they_stop() {
+    let mut registry = Registry::with([Plugin {
+        name: "sample",
+        rules: vec![RuleDefinition {
+            name: "verified",
+            summary: "Someone verified the head.",
+            options: &[],
+            judgment: Judgment::Facts(verified),
+        }],
+        presets: Vec::new(),
+    }])
+    .unwrap();
+    registry
+        .declare(&mergelint_model::DeclaredRule {
+            id: RuleId::parse("team/merged").unwrap(),
+            summary: "It compiles merged.".to_owned(),
+            severity: Severity::Error,
+            when: Vec::new(),
+            demand: mergelint_model::Demand::Command("judge".to_owned()),
+        })
+        .unwrap();
+    let on = |rule: &str| Level {
+        rule: RuleId::parse(rule).unwrap(),
+        severity: Severity::Error,
+        options: Options::new(),
+    };
+    let rules = registry
+        .ruleset(&[], &[on("sample/verified"), on("team/merged")])
+        .unwrap();
+    let mut forge = forge("b");
+    forge.recorded = verified_at_head();
+    let stops = Judges(
+        vec![Found::author(
+            "it does not compile merged".to_owned(),
+            "fix it",
+        )],
+        RefCell::new(0),
+    );
+    let refused = land(
+        Dock {
+            askers: Askers {
+                oracle: None,
+                commands: Some(&stops),
+            },
+            rules: &rules,
+            ..dock(&forge)
+        },
+        "7",
+        Some("lander"),
+        &parse("").unwrap(),
+    )
+    .unwrap();
+    assert!(
+        matches!(&refused, Landing::Refused(report) if report.findings.iter().any(|finding| finding.message == "it does not compile merged")),
+        "{refused:?}"
+    );
+    assert!(forge.landed.borrow().is_empty());
+    assert_eq!(*stops.1.borrow(), 1);
+    let passes = Judges(Vec::new(), RefCell::new(0));
+    let landed = land(
+        Dock {
+            askers: Askers {
+                oracle: None,
+                commands: Some(&passes),
+            },
+            rules: &rules,
+            ..dock(&forge)
+        },
+        "7",
+        Some("lander"),
+        &parse("").unwrap(),
+    )
+    .unwrap();
+    assert!(matches!(landed, Landing::Landed { .. }), "{landed:?}");
+    assert_eq!(*passes.1.borrow(), 1);
+}

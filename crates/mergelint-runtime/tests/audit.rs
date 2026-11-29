@@ -151,3 +151,56 @@ fn an_oracle_answers_for_every_merged_change_when_there_is_one() {
         .collect();
     assert_eq!(blocked, [Some(false), Some(true), None]);
 }
+
+#[derive(Debug)]
+struct Counts(Cell<usize>);
+
+impl mergelint_ports::RuleCommand for Counts {
+    fn judge(
+        &self,
+        _: &mergelint_model::RuleId,
+        _: &str,
+        _: &Change,
+    ) -> Result<Vec<Found>, String> {
+        self.0.set(self.0.get() + 1);
+        Ok(vec![Found::author(
+            "it does not compile merged".to_owned(),
+            "fix it",
+        )])
+    }
+}
+
+#[test]
+fn audit_runs_the_commands_rules_name_for_each_change_it_can_read() {
+    let config =
+        parse("[rule.\"team/merged\"]\nsummary = \"It compiles merged.\"\nrun = \"judge\"\n")
+            .unwrap();
+    let history = History {
+        asked: Cell::new(0),
+    };
+    let counts = Counts(Cell::new(0));
+    let audited = audit(
+        &history,
+        Askers {
+            oracle: None,
+            commands: Some(&counts),
+        },
+        3,
+        &registry(),
+        &config,
+    )
+    .unwrap();
+    assert_eq!(counts.0.get(), 2);
+    let judged: Vec<bool> = audited
+        .iter()
+        .map(|one| {
+            one.outcome.as_ref().is_ok_and(|report| {
+                report
+                    .findings
+                    .iter()
+                    .any(|finding| finding.message == "it does not compile merged")
+            })
+        })
+        .collect();
+    assert_eq!(judged, [true, true, false]);
+}

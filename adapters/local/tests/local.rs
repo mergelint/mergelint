@@ -801,7 +801,7 @@ fn a_rule_command_gets_the_change_as_json_and_its_findings_are_read() {
     };
     let rule = RuleId::parse("team/no-local-images").unwrap();
     let local = Local::new(&folder);
-    let script = "cat > heard.json; printf '%s' '{\"findings\":[{\"message\":\"the description links an image on a disk\",\"action\":\"upload it\"},{\"message\":\"looked\",\"owed_by\":\"nobody\"}]}'";
+    let script = "cat > heard.json; printf '%s' '{\"findings\":[{\"message\":\"the description links an image on a disk\",\"action\":\"upload it\"},{\"message\":\"looked\",\"owed_by\":\"nobody\"},{\"message\":\"try it on a phone\",\"owed_by\":\"verifier\",\"action\":\"open it on a phone\"}]}'";
     assert_eq!(
         local.judge(&rule, script, &change).unwrap(),
         [
@@ -810,6 +810,7 @@ fn a_rule_command_gets_the_change_as_json_and_its_findings_are_read() {
                 "upload it"
             ),
             Found::nobody("looked".to_owned()),
+            Found::verifier("try it on a phone".to_owned(), "open it on a phone"),
         ]
     );
     let heard: serde_json::Value =
