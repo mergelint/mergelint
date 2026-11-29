@@ -1590,4 +1590,19 @@ fn the_rules_are_the_whole_of_mergelint_toml_on_the_default_branch_or_none_when_
             .unwrap()
             .contains("HEAD:mergelint.toml")
     );
+    let nowhere = Github::with_token(
+        Endpoints::from(Some(&url), None),
+        "secret-token",
+        None,
+        "mergelint",
+        &[],
+    )
+    .unwrap();
+    assert!(
+        nowhere
+            .rules()
+            .unwrap_err()
+            .0
+            .starts_with("mergelint cannot tell which repository this is")
+    );
 }

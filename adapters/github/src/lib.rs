@@ -834,9 +834,12 @@ fn in_order(mut pull: Value) -> Value {
 
 impl RulesSource for Github {
     fn rules(&self) -> Result<Option<String>, SourceError> {
-        let Some(at) = &self.repository else {
-            return Ok(None);
-        };
+        let at = self.here().map_err(|_| {
+            SourceError(
+                "mergelint cannot tell which repository this is, so it cannot read the rules on its default branch; set GITHUB_REPOSITORY to owner/name or add an origin remote"
+                    .to_owned(),
+            )
+        })?;
         let data = self.query(RULES, json!({ "owner": at.owner, "name": at.name }))?;
         if data["repository"].is_null() {
             return Err(SourceError(format!(
