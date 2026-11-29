@@ -107,8 +107,10 @@ fn main() -> ExitCode {
                 None => None,
             };
             match plain.as_slice() {
-                [reference] => told(can_merge::judge(reference).map(|report| {
-                    can_merge::render_next(&report, reference, role, given.value("--by"))
+                [reference] => told(forge::resolved(reference).and_then(|reference| {
+                    can_merge::judge(&reference).map(|report| {
+                        can_merge::render_next(&report, &reference, role, given.value("--by"))
+                    })
                 })),
                 _ => fail(USAGE, USAGE_ERROR),
             }
@@ -159,8 +161,14 @@ fn main() -> ExitCode {
             };
             match (plain.as_slice(), given.value("--by")) {
                 ([reference], Some(by)) => {
-                    match record::start(reference, by, given.has("--take-over")) {
-                        Ok(started) => match record::render_started(&started, reference, by) {
+                    let reference = match forge::resolved(reference) {
+                        Ok(reference) => reference,
+                        Err(problem) => {
+                            return fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN);
+                        }
+                    };
+                    match record::start(&reference, by, given.has("--take-over")) {
+                        Ok(started) => match record::render_started(&started, &reference, by) {
                             Ok(text) => answer(
                                 &text,
                                 !matches!(started.hold, mergelint_runtime::Hold::Theirs(_)),

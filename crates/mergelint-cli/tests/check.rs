@@ -547,8 +547,8 @@ fn a_commit_is_judged_from_the_records_in_its_own_comments() {
     assert_eq!(
         text(before.stdout),
         format!(
-            "do: run `mergelint check HEAD` in a clean checkout of the head (no checks were recorded at head {})\n",
-            bare.head
+            "do: run `mergelint check {head}` in a clean checkout of the head (no checks were recorded at head {head})\n",
+            head = bare.head
         )
     );
     let recorded = commit_checkout("judge-commit", config, Vec::new());

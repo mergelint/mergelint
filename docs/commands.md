@@ -611,7 +611,8 @@ by full hashes: `git diff <commit>..<head>` and its messages in
 `git diff <base>...<head>` for the whole of a commit's change since the
 default branch. For the whole of a pull request the base is not known here,
 and the line says nothing of how to read it. The commits have to be fetched
-first.
+first. A change named `HEAD` is named by the full hash of the commit checked
+out in every command `next` and `verify-start` print.
 
 Every finding that stops the merge names who owes it and what they do. The
 order is fixed: what the author owes comes first, because it changes the head;
