@@ -5,7 +5,7 @@ use mergelint_adapter_local::Local;
 use mergelint_config::Config;
 use mergelint_engine::Ruleset;
 use mergelint_runtime::{
-    Askers, Bench, Checked, Machine, Run, Told, Tried, check, rehearse, resolve,
+    Askers, Bench, Checked, Checking, Machine, Run, Told, Tried, check, rehearse, resolve,
 };
 use std::fs;
 use std::path::Path;
@@ -62,7 +62,7 @@ pub fn try_out(fresh: bool, only: Option<&[String]>) -> Result<Tried, String> {
     rehearse(machine(&local), &config, fresh).map_err(|error| error.to_string())
 }
 
-pub fn record(reference: &str, fresh: bool, told: Told<'_>) -> Result<Checked, String> {
+pub fn record(reference: &str, fresh: bool, told: Told<'_>) -> Result<Checking, String> {
     let (config, forge) = settled()?;
     let reference = &crate::forge::resolved(reference)?;
     let local = Local::new(Path::new("."));

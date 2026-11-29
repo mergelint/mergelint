@@ -1121,3 +1121,21 @@ fn a_check_reused_by_its_paths_is_not_run_again_after_a_rebase_that_brought_noth
         (2, 3)
     );
 }
+
+#[test]
+fn a_check_named_with_only_that_is_not_for_the_paths_of_the_change_is_nothing_to_run_and_no_failure()
+ {
+    let checkout = checkout(
+        "check-only-elsewhere",
+        "[checks.mac-ui]\nrun = \"echo ran >> ../mac-ui\"\nwhen = { paths = [\"mac/**\"] }\n",
+    );
+    pulled_at(&checkout, &["docs/guide.md"]);
+    let output = checkout.run(&["check", "7", "--only", "mac-ui"]);
+    assert_eq!(
+        text(output.stdout),
+        "not run, not for the paths this change touches: mac-ui\nnothing to run here; nothing was recorded\n"
+    );
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(ran(&checkout, "mac-ui"), 0);
+    assert_eq!(checkout.commented(), None);
+}

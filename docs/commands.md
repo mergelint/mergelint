@@ -323,7 +323,7 @@ the oracle's service.
 
 | Code | Meaning |
 | --- | --- |
-| `0` | done; for `can-merge`, the change can merge; for `check`, every check passed; for `land`, the change is landed |
+| `0` | done; for `can-merge`, the change can merge; for `check`, every check passed, or with `--only` none of those named is for the change; for `land`, the change is landed |
 | `1` | the change cannot merge, and `land` landed nothing; for `check`, a check failed; for `verify-start`, another verifier has the head |
 | `2` | the command line was not understood, a verdict that is not one of the five included |
 | `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the change could not be read, the checkout is not clean or not at the head |
@@ -642,7 +642,13 @@ run, for a machine that runs those: a Linux machine `--only rust`, a Mac
 `--only mac-ui`. Each is recorded on its own line, `check=<name>`, and the
 comment names only them. A name `mergelint.toml` does not declare is refused,
 and when none of those named is for the paths the change touches, nothing is
-run or recorded. `mergelint/checks-pass-at-head` then asks that every check
+run or recorded and the exit code is `0`: there is nothing for that machine to
+do on this change, and nothing is owed.
+
+```text
+not run, not for the paths this change touches: mac-ui
+nothing to run here; nothing was recorded
+``` `mergelint/checks-pass-at-head` then asks that every check
 the change needs, those whose paths it touches, passed at the head, by the
 newest record about it: one with its name or one about every check. It names
 the checks still missing or failed, and the `--only` that records them. Plain

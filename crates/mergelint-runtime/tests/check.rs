@@ -9,8 +9,8 @@ use mergelint_ports::{
     Turn, Unreplayed,
 };
 use mergelint_runtime::{
-    Askers, Bench, CheckError, Checked, Dock, Hold, How, Landing, Machine, Recorded, Started, Told,
-    check, land, rehearse, submit, verify_start,
+    Askers, Bench, CheckError, Checked, Checking, Dock, Hold, How, Landing, Machine, Recorded,
+    Started, Told, land, rehearse, submit, verify_start,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -2270,7 +2270,7 @@ fn checks_named_with_only_run_alone_and_each_is_recorded_on_its_own_line() {
     };
     let idle = desk("b", true);
     assert_eq!(
-        check(
+        mergelint_runtime::check(
             bench(&docs, &idle),
             "7",
             &config,
@@ -2280,8 +2280,8 @@ fn checks_named_with_only_run_alone_and_each_is_recorded_on_its_own_line() {
                 ..Told::default()
             },
         )
-        .unwrap_err(),
-        CheckError::NothingToRun(vec!["mac-ui".to_owned()])
+        .unwrap(),
+        Checking::NothingToRun(vec!["mac-ui".to_owned()])
     );
     let unknown = ["ios".to_owned()];
     assert_eq!(
@@ -2456,4 +2456,17 @@ fn a_check_reused_by_its_paths_holds_while_they_hold_and_by_the_whole_tree_when_
     assert_eq!(unlisted.reused, ["screens"]);
     assert!(unlisted.reused_by_paths.is_empty());
     assert_eq!(desk.ran.borrow().len(), 3);
+}
+
+fn check(
+    bench: Bench<'_>,
+    reference: &str,
+    config: &mergelint_config::Config,
+    fresh: bool,
+    told: Told<'_>,
+) -> Result<mergelint_runtime::Checked, CheckError> {
+    match mergelint_runtime::check(bench, reference, config, fresh, told)? {
+        Checking::Recorded(checked) => Ok(*checked),
+        Checking::NothingToRun(names) => panic!("nothing to run: {names:?}"),
+    }
 }

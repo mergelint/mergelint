@@ -100,7 +100,9 @@ Ask it instead of working out the state yourself from the pull request.
    When some checks run only on another machine, each machine runs
    `mergelint check <change> --only <names>` for the checks it can run;
    `mergelint next` names the checks still missing and the `--only` for
-   them. A run with `--only` never records that the head replaces an earlier
+   them. When none of the names is for the paths the change touches, it
+   prints `nothing to run here; nothing was recorded` and exits `0`: that
+   machine owes this change nothing. A run with `--only` never records that the head replaces an earlier
    commit; after a rebase, carrying a verdict needs a run of every check.
 4. Hand the pull request to a verifier. **Do not record a verdict on your own
    change**, under your name or any other. A verdict from the author does not

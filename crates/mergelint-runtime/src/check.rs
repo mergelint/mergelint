@@ -60,6 +60,12 @@ pub struct Checked {
     pub replaced: Option<Result<Sha, (Sha, String)>>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Checking {
+    Recorded(Box<Checked>),
+    NothingToRun(Vec<String>),
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Told<'a> {
     pub author: Option<&'a str>,
@@ -129,7 +135,6 @@ pub struct Started {
 pub enum CheckError {
     NoChecks,
     UnknownCheck(String),
-    NothingToRun(Vec<String>),
     Dirty(Sha),
     NotAtHead { head: Sha, checkout: Sha },
     NotTheHeadVerified { head: Sha, verified: Sha },
@@ -148,11 +153,6 @@ impl fmt::Display for CheckError {
             Self::UnknownCheck(name) => {
                 write!(formatter, "mergelint.toml declares no check named {name}")
             }
-            Self::NothingToRun(names) => write!(
-                formatter,
-                "none of {} is for the paths this change touches; nothing was run or recorded",
-                names.join(", ")
-            ),
             Self::Dirty(checkout) => write!(
                 formatter,
                 "this checkout has changes that are not in {checkout}; commit or stash them, because a record names a commit and must be about exactly its files"
@@ -380,7 +380,7 @@ pub fn check(
     config: &Config,
     fresh: bool,
     told: Told<'_>,
-) -> Result<Checked, CheckError> {
+) -> Result<Checking, CheckError> {
     if config.checks.is_empty() {
         return Err(CheckError::NoChecks);
     }
@@ -401,7 +401,7 @@ pub fn check(
         .filter(|check| told.only.is_none_or(|only| only.contains(&check.name)))
         .partition(|check| touches(&check.when, &before.paths));
     if let (Some(only), true) = (told.only, concerned.is_empty()) {
-        return Err(CheckError::NothingToRun(only.to_vec()));
+        return Ok(Checking::NothingToRun(only.to_vec()));
     }
     let skipped = unconcerned.iter().map(|check| check.name.clone()).collect();
     let tried = run_checks(bench.machine, concerned, skipped, fresh)?;
@@ -473,12 +473,12 @@ pub fn check(
         scope.replaces.as_ref(),
     );
     let standing = settle(bench, reference, &card, &before)?;
-    Ok(Checked {
+    Ok(Checking::Recorded(Box::new(Checked {
         head: checkout,
         tried,
         standing,
         replaced,
-    })
+    })))
 }
 
 fn plain(text: &str) -> String {

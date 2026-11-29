@@ -332,10 +332,14 @@ fn main() -> ExitCode {
                         only: only.as_deref(),
                     };
                     match check::record(reference, given.has("--fresh"), told) {
-                        Ok(checked) => answer(
+                        Ok(mergelint_runtime::Checking::Recorded(checked)) => answer(
                             &check::render_recorded(&checked, given.has("--show")),
                             checked.tried.failed.is_empty(),
                         ),
+                        Ok(mergelint_runtime::Checking::NothingToRun(names)) => say(&format!(
+                            "not run, not for the paths this change touches: {}\nnothing to run here; nothing was recorded\n",
+                            names.join(", ")
+                        )),
                         Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
                     }
                 }
