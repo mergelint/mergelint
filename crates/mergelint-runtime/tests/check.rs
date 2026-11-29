@@ -1897,6 +1897,7 @@ fn replacing(forge: &Forge, desk: &Desk, replaces: Option<&Sha>) -> (Checked, St
         Told {
             author: None,
             replaces,
+            only: None,
         },
     )
     .unwrap();
@@ -2179,4 +2180,93 @@ fn land_runs_the_commands_rules_name_and_lands_nothing_they_stop() {
     .unwrap();
     assert!(matches!(landed, Landing::Landed { .. }), "{landed:?}");
     assert_eq!(*passes.1.borrow(), 1);
+}
+
+#[test]
+fn checks_named_with_only_run_alone_and_each_is_recorded_on_its_own_line() {
+    let config = parse(
+        "[checks.rust]\nrun = \"cargo test\"\n\n[checks.mac-ui]\nrun = \"broken screens\"\nwhen = { paths = [\"ui/**\"] }\n",
+    )
+    .unwrap();
+    let head = "b".repeat(40);
+    let ui = Forge {
+        paths: vec!["ui/home.tsx".to_owned()],
+        ..forge("b")
+    };
+    let mac = desk("b", true);
+    let both = ["rust".to_owned(), "mac-ui".to_owned()];
+    let checked = check(
+        bench(&ui, &mac),
+        "7",
+        &config,
+        true,
+        Told {
+            only: Some(&both[1..]),
+            ..Told::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(*mac.ran.borrow(), ["broken screens"]);
+    assert_eq!(checked.tried.failed.len(), 1);
+    let written = ui.written.borrow();
+    assert!(
+        written[0].contains(&format!("mergelint-checks sha={head} result=fail check=mac-ui\n"))
+            && !written[0].contains("check=rust")
+            && written[0].contains("Only the checks named below were run on commit `bbbbbbbbbbbb`, as asked, and 1 of 1 failed.")
+            && written[0].contains("| `mac-ui` | `broken screens` | ❌ failed |")
+            && !written[0].contains("| `rust` |"),
+        "{}",
+        written[0]
+    );
+    drop(written);
+    let linux = desk("b", true);
+    check(
+        bench(&ui, &linux),
+        "7",
+        &config,
+        true,
+        Told {
+            only: Some(&both),
+            ..Told::default()
+        },
+    )
+    .unwrap();
+    assert!(ui.written.borrow()[1].contains(&format!(
+        "mergelint-checks sha={head} result=pass check=rust\nmergelint-checks sha={head} result=fail check=mac-ui\n"
+    )));
+    let docs = Forge {
+        paths: vec!["docs/guide.md".to_owned()],
+        ..forge("b")
+    };
+    let idle = desk("b", true);
+    assert_eq!(
+        check(
+            bench(&docs, &idle),
+            "7",
+            &config,
+            true,
+            Told {
+                only: Some(&both[1..]),
+                ..Told::default()
+            },
+        )
+        .unwrap_err(),
+        CheckError::NothingToRun(vec!["mac-ui".to_owned()])
+    );
+    let unknown = ["ios".to_owned()];
+    assert_eq!(
+        check(
+            bench(&docs, &idle),
+            "7",
+            &config,
+            true,
+            Told {
+                only: Some(&unknown),
+                ..Told::default()
+            },
+        )
+        .unwrap_err(),
+        CheckError::UnknownCheck("ios".to_owned())
+    );
+    assert!(idle.ran.borrow().is_empty() && docs.written.borrow().is_empty());
 }

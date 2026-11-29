@@ -1009,3 +1009,38 @@ fn checks_that_name_paths_run_without_a_change_where_git_cannot_say_what_the_wor
         "ran and passed: ui\nchecks passed; nothing was recorded\n"
     );
 }
+
+#[test]
+fn only_the_checks_named_run_and_a_name_that_is_not_one_is_refused() {
+    let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "rehearse-only").unwrap();
+    fs::write(
+        folder.join("mergelint.toml"),
+        "[checks.rust]\nrun = \"true\"\n\n[checks.mac-ui]\nrun = \"false\"\n",
+    )
+    .unwrap();
+    let run = |arguments: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_mergelint"))
+            .args(arguments)
+            .current_dir(&folder)
+            .env("GIT_CEILING_DIRECTORIES", folder.parent().unwrap())
+            .output()
+            .unwrap()
+    };
+    let rust = run(&["check", "--only", "rust", "--fresh"]);
+    assert_eq!(
+        text(rust.stdout),
+        "ran and passed: rust\nchecks passed; nothing was recorded\n"
+    );
+    let unknown = run(&["check", "--only", "ios"]);
+    assert_eq!(unknown.status.code(), Some(3));
+    assert_eq!(
+        text(unknown.stderr),
+        "mergelint: mergelint.toml declares no check named ios\n"
+    );
+    let wrong = run(&["check", "7", "--only", "rust,Mac_UI"]);
+    assert_eq!(wrong.status.code(), Some(2));
+    assert_eq!(
+        text(wrong.stderr),
+        "mergelint: --only takes the names of checks joined by commas, not \"Mac_UI\"\n"
+    );
+}

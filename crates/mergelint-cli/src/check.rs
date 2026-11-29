@@ -4,7 +4,6 @@ use crate::{note, oracle};
 use mergelint_adapter_local::Local;
 use mergelint_config::Config;
 use mergelint_engine::Ruleset;
-use mergelint_model::Sha;
 use mergelint_runtime::{
     Askers, Bench, Checked, Machine, Run, Told, Tried, check, rehearse, resolve,
 };
@@ -48,17 +47,22 @@ pub fn rules(config: &Config) -> Result<Ruleset, String> {
     resolve(&registry, config).map_err(|error| format!("{FILE}: {error}"))
 }
 
-pub fn try_out(fresh: bool) -> Result<Tried, String> {
+pub fn try_out(fresh: bool, only: Option<&[String]>) -> Result<Tried, String> {
     let local = Local::new(Path::new("."));
-    rehearse(machine(&local), &config()?, fresh).map_err(|error| error.to_string())
+    let mut config = config()?;
+    if let Some(only) = only {
+        if let Some(unknown) = only
+            .iter()
+            .find(|name| !config.checks.iter().any(|check| &check.name == *name))
+        {
+            return Err(format!("{FILE} declares no check named {unknown}"));
+        }
+        config.checks.retain(|check| only.contains(&check.name));
+    }
+    rehearse(machine(&local), &config, fresh).map_err(|error| error.to_string())
 }
 
-pub fn record(
-    reference: &str,
-    fresh: bool,
-    author: Option<&str>,
-    replaces: Option<&Sha>,
-) -> Result<Checked, String> {
+pub fn record(reference: &str, fresh: bool, told: Told<'_>) -> Result<Checked, String> {
     let (config, forge) = settled()?;
     let reference = &crate::forge::resolved(reference)?;
     let local = Local::new(Path::new("."));
@@ -74,7 +78,6 @@ pub fn record(
             commands: Some(&local),
         },
     };
-    let told = Told { author, replaces };
     check(bench, reference, &config, fresh, told).map_err(|error| error.to_string())
 }
 

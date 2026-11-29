@@ -370,6 +370,7 @@ pub struct Scope {
     pub depth: Option<String>,
     pub after: Option<Sha>,
     pub replaces: Option<Sha>,
+    pub check: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -437,7 +438,12 @@ impl Record {
             .as_ref()
             .map(|earlier| format!(" replaces={earlier}"))
             .unwrap_or_default();
-        format!("{prefix}-{word} sha={sha}{field}{by}{from}{since}{depth}{after}{replaces}")
+        let check = scope
+            .check
+            .as_ref()
+            .map(|name| format!(" check={name}"))
+            .unwrap_or_default();
+        format!("{prefix}-{word} sha={sha}{field}{check}{by}{from}{since}{depth}{after}{replaces}")
     }
 
     pub fn parse(line: &str, prefix: &str, writer: &Actor) -> Option<Result<Self, InvalidRecord>> {
@@ -520,6 +526,16 @@ impl Record {
             }
             None => None,
         };
+        let check = match (fields.get("check"), &kind) {
+            (Some(name), RecordKind::Checks { .. }) if is_name(name) => Some((*name).to_owned()),
+            (Some(name), RecordKind::Checks { .. }) => {
+                return Err(format!(
+                    "check={name} is not lowercase words joined by hyphens"
+                ));
+            }
+            (Some(_), _) => return Err("check= belongs on a checks record".to_owned()),
+            (None, _) => None,
+        };
         Ok(Self {
             kind,
             sha,
@@ -542,6 +558,7 @@ impl Record {
                     ),
                     None => None,
                 },
+                check,
             },
         })
     }
@@ -587,6 +604,7 @@ pub struct Wanted {
     pub ask: Option<String>,
     pub builds_on_verdicts: bool,
     pub since: Option<Since>,
+    pub checks: Vec<String>,
     covering: Vec<String>,
 }
 
@@ -1068,6 +1086,7 @@ mod tests {
                 depth: Some("full-and-slow".to_owned()),
                 after: Some(base.clone()),
                 replaces: Some(base.clone()),
+                check: None,
             },
         ];
         for kind in kinds {
@@ -1235,6 +1254,57 @@ mod tests {
             comments,
         };
         Change::assemble(pull, "mergelint")
+    }
+
+    #[test]
+    fn a_checks_record_may_name_the_one_check_it_is_about_and_no_other_record_may() {
+        let sha = Sha::parse(&"b".repeat(40)).unwrap();
+        let about = Scope {
+            check: Some("mac-ui".to_owned()),
+            ..Scope::default()
+        };
+        let line = Record::compose(
+            "acme",
+            &RecordKind::Checks { passed: true },
+            &sha,
+            None,
+            &about,
+        );
+        assert_eq!(
+            line,
+            format!(
+                "acme-checks sha={} result=pass check=mac-ui",
+                "b".repeat(40)
+            )
+        );
+        let read = Record::parse(&line, "acme", &person("octo"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(read.scope.check.as_deref(), Some("mac-ui"));
+        let refused = |line: String| {
+            let said = Record::parse(&line, "acme", &person("octo"))
+                .unwrap()
+                .unwrap_err()
+                .0;
+            said.split(" in the record")
+                .next()
+                .unwrap_or_default()
+                .to_owned()
+        };
+        assert_eq!(
+            refused(format!(
+                "acme-checks sha={} result=pass check=Mac_UI",
+                "b".repeat(40)
+            )),
+            "check=Mac_UI is not lowercase words joined by hyphens"
+        );
+        assert_eq!(
+            refused(format!(
+                "acme-verdict sha={} verdict=PASS check=mac-ui",
+                "b".repeat(40)
+            )),
+            "check= belongs on a checks record"
+        );
     }
 
     #[test]

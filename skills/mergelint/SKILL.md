@@ -97,6 +97,10 @@ Ask it instead of working out the state yourself from the pull request.
 3. `mergelint check <change> --by <your name>` records the result at the
    head and that you are the author, in one comment. Use one name and keep it.
    It refuses unless the checkout is clean and at the pull request's head.
+   When some checks run only on another machine, each machine runs
+   `mergelint check <change> --only <names>` for the checks it can run;
+   `mergelint next` names the checks still missing and the `--only` for
+   them.
 4. Hand the pull request to a verifier. **Do not record a verdict on your own
    change**, under your name or any other. A verdict from the author does not
    count, and inventing a second name defeats the one thing this tool is for.

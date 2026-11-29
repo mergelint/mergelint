@@ -594,6 +594,17 @@ Run at the root of a checkout of the change's head, where
    and says for readers which checks ran, with which commands, on which commit,
    and how each went. The output of a failed check is not posted.
 
+With `--only <names>`, the checks named, joined by commas, are the only ones
+run, for a machine that runs those: a Linux machine `--only rust`, a Mac
+`--only mac-ui`. Each is recorded on its own line, `check=<name>`, and the
+comment names only them. A name `mergelint.toml` does not declare is refused,
+and when none of those named is for the paths the change touches, nothing is
+run or recorded. `mergelint/checks-pass-at-head` then asks that every check
+the change needs, those whose paths it touches, passed at the head, by the
+newest record about it: one with its name or one about every check. It names
+the checks still missing or failed, and the `--only` that records them. Plain
+`mergelint check --only <names>` runs only those too, and records nothing.
+
 With `--by <name>`, the same comment also records that the author of the change
 is the agent of that name, as `mergelint submit` would. Agents that share an
 account use it, so the author's side is one comment for each commit.

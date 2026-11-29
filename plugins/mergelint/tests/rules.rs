@@ -759,3 +759,84 @@ fn a_verifier_is_told_what_changed_since_the_last_verdict_and_how_deep_that_is()
         )
     );
 }
+
+fn checked(records: Vec<Record>, paths: &[&str]) -> Vec<(String, String)> {
+    let registry = Registry::with([mergelint_plugin_mergelint::plugin()]).unwrap();
+    let only = Level {
+        rule: RuleId::parse("mergelint/checks-pass-at-head").unwrap(),
+        severity: Severity::Error,
+        options: Options::new(),
+    };
+    let ruleset = registry.ruleset(&[], &[only]).unwrap().checked_by(vec![
+        ("rust".to_owned(), Vec::new()),
+        ("mac-ui".to_owned(), vec!["ui/**".to_owned()]),
+    ]);
+    let change = Change {
+        head: sha("b"),
+        author: Actor::Agent("worker".to_owned()),
+        title: String::new(),
+        body: String::new(),
+        paths: paths.iter().map(|path| (*path).to_owned()).collect(),
+        ci: Vec::new(),
+        span: None,
+        records,
+        rejected: Vec::new(),
+    };
+    evaluate(&change, &ruleset, &Answers::new())
+        .findings
+        .into_iter()
+        .map(|finding| (finding.message, finding.action))
+        .collect()
+}
+
+fn one(passed: bool, name: &str) -> Record {
+    Record {
+        scope: Scope {
+            check: Some(name.to_owned()),
+            ..Scope::default()
+        },
+        ..checks(passed, "b")
+    }
+}
+
+#[test]
+fn checks_recorded_one_by_one_on_several_machines_add_up_to_what_the_change_needs() {
+    let head = "b".repeat(40);
+    let ui = ["ui/home.tsx"];
+    assert!(checked(vec![one(true, "rust"), one(true, "mac-ui")], &ui).is_empty());
+    assert!(checked(vec![one(true, "rust")], &["src/lib.rs"]).is_empty());
+    assert_eq!(
+        checked(vec![one(true, "rust")], &ui),
+        [(
+            format!("no checks were recorded at head {head} for: mac-ui"),
+            "run `mergelint check <change> --only mac-ui` in a clean checkout of the head, where they can run".to_owned()
+        )]
+    );
+    assert_eq!(
+        checked(vec![one(true, "rust"), one(false, "mac-ui")], &ui),
+        [(
+            format!("the newest checks at head {head} failed: mac-ui"),
+            "fix what they found, push, then run `mergelint check <change> --only mac-ui`"
+                .to_owned()
+        )]
+    );
+    assert!(
+        checked(
+            vec![one(false, "mac-ui"), one(true, "mac-ui"), one(true, "rust")],
+            &ui
+        )
+        .is_empty()
+    );
+    assert!(checked(vec![one(false, "mac-ui"), checks(true, "b")], &ui).is_empty());
+    assert_eq!(
+        checked(vec![checks(true, "b"), one(false, "rust")], &ui),
+        [(
+            format!("the newest checks at head {head} failed: rust"),
+            "fix what they found, push, then run `mergelint check <change> --only rust`".to_owned()
+        )]
+    );
+    assert_eq!(
+        checked(vec![checks(false, "b")], &ui)[0].0,
+        format!("the newest checks at head {head} failed")
+    );
+}

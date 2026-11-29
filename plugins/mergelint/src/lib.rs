@@ -10,7 +10,7 @@ pub fn plugin() -> Plugin {
         rules: vec![
             RuleDefinition {
                 name: "checks-pass-at-head",
-                summary: "The newest checks recorded at the change's head passed.",
+                summary: "Every check the change needs passed at its head, recorded all at once or one by one.",
                 options: &[],
                 judgment: Judgment::Facts(checks_pass_at_head),
             },
@@ -44,26 +44,73 @@ pub fn plugin() -> Plugin {
     }
 }
 
-fn checks_pass_at_head(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
-    let newest = change
+fn checks_pass_at_head(change: &Change, _: &Options, wanted: &Wanted) -> Vec<Found> {
+    let at_head: Vec<&Record> = change
         .records
         .iter()
-        .rev()
-        .find_map(|record| match record.kind {
-            RecordKind::Checks { passed } if record.sha == change.head => Some(passed),
-            _ => None,
-        });
-    match newest {
-        Some(true) => Vec::new(),
-        Some(false) => vec![Found::author(
-            format!("the newest checks at head {} failed", change.head),
-            "fix what the checks found, push, then run `mergelint check <change>`",
-        )],
-        None => vec![Found::author(
-            format!("no checks were recorded at head {}", change.head),
-            "run `mergelint check <change>` in a clean checkout of the head",
-        )],
+        .filter(|record| {
+            record.sha == change.head && matches!(record.kind, RecordKind::Checks { .. })
+        })
+        .collect();
+    let passed = |record: &Record| matches!(record.kind, RecordKind::Checks { passed: true });
+    let one_by_one = at_head.iter().any(|record| record.scope.check.is_some());
+    if !one_by_one || wanted.checks.is_empty() {
+        return match at_head.last() {
+            Some(record) if passed(record) => Vec::new(),
+            Some(_) => vec![Found::author(
+                format!("the newest checks at head {} failed", change.head),
+                "fix what the checks found, push, then run `mergelint check <change>`",
+            )],
+            None => vec![Found::author(
+                format!("no checks were recorded at head {}", change.head),
+                "run `mergelint check <change>` in a clean checkout of the head",
+            )],
+        };
     }
+    let mut failed = Vec::new();
+    let mut missing = Vec::new();
+    for name in &wanted.checks {
+        let covering = at_head.iter().rev().find(|record| {
+            record
+                .scope
+                .check
+                .as_deref()
+                .is_none_or(|check| check == name)
+        });
+        match covering {
+            Some(record) if passed(record) => {}
+            Some(_) => failed.push(name.as_str()),
+            None => missing.push(name.as_str()),
+        }
+    }
+    let mut found = Vec::new();
+    if !failed.is_empty() {
+        found.push(Found::author(
+            format!(
+                "the newest checks at head {} failed: {}",
+                change.head,
+                failed.join(", ")
+            ),
+            &format!(
+                "fix what they found, push, then run `mergelint check <change> --only {}`",
+                failed.join(",")
+            ),
+        ));
+    }
+    if !missing.is_empty() {
+        found.push(Found::author(
+            format!(
+                "no checks were recorded at head {} for: {}",
+                change.head,
+                missing.join(", ")
+            ),
+            &format!(
+                "run `mergelint check <change> --only {}` in a clean checkout of the head, where they can run",
+                missing.join(",")
+            ),
+        ));
+    }
+    found
 }
 
 fn ci_passes(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {

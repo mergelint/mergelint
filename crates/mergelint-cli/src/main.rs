@@ -20,15 +20,18 @@ hash or URL, or HEAD for the commit checked out here).
 Commands:
   init [--extends <preset>]... [--check <name>=<command>]...
                             Write a first mergelint.toml here
-  check [--fresh] [--show]  Run the checks in mergelint.toml; record nothing.
+  check [--only <names>] [--fresh] [--show]
+                            Run the checks in mergelint.toml; record nothing.
                             A check that passed on these exact files is not run
                             again unless --fresh is given. --show prints what
                             the passing checks printed too
-  check <change> [--by <name>] [--replaces <commit>] [--fresh] [--show]
+  check <change> [--by <name>] [--replaces <commit>] [--only <names>] [--fresh] [--show]
                             Run them on the change's head and record the result;
                             --by also records who the author is, --replaces which
                             earlier commit this one is the same change as, after
-                            a rebase
+                            a rebase, --only runs and records only the checks
+                            named, joined by commas, for a machine that runs
+                            those
   submit <change> --by <name>
                             Record who the author of the change is
   verdict <change> <verdict> [--by <name>] [--notes <file>] [--whole]
@@ -257,9 +260,11 @@ fn main() -> ExitCode {
             }
         }
         ["check", rest @ ..] => {
-            let Some((given, plain)) =
-                options(rest, &["--by", "--replaces"], &["--fresh", "--show"])
-            else {
+            let Some((given, plain)) = options(
+                rest,
+                &["--by", "--replaces", "--only"],
+                &["--fresh", "--show"],
+            ) else {
                 return fail(USAGE, USAGE_ERROR);
             };
             if plain.is_empty() && given.value("--replaces").is_some() {
@@ -273,8 +278,23 @@ fn main() -> ExitCode {
                 Ok(replaces) => replaces,
                 Err(code) => return code,
             };
+            let only: Option<Vec<String>> = given
+                .value("--only")
+                .map(|names| names.split(',').map(str::to_owned).collect());
+            if let Some(wrong) = only
+                .iter()
+                .flatten()
+                .find(|name| !mergelint_model::is_name(name))
+            {
+                return fail(
+                    &format!(
+                        "mergelint: --only takes the names of checks joined by commas, not \"{wrong}\"\n"
+                    ),
+                    USAGE_ERROR,
+                );
+            }
             match (plain.as_slice(), given.value("--by")) {
-                ([], None) => match check::try_out(given.has("--fresh")) {
+                ([], None) => match check::try_out(given.has("--fresh"), only.as_deref()) {
                     Ok(tried) => answer(
                         &check::render_tried(&tried, given.has("--show")),
                         tried.failed.is_empty(),
@@ -282,8 +302,12 @@ fn main() -> ExitCode {
                     Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
                 },
                 ([reference], author) => {
-                    match check::record(reference, given.has("--fresh"), author, replaces.as_ref())
-                    {
+                    let told = mergelint_runtime::Told {
+                        author,
+                        replaces: replaces.as_ref(),
+                        only: only.as_deref(),
+                    };
+                    match check::record(reference, given.has("--fresh"), told) {
                         Ok(checked) => answer(
                             &check::render_recorded(&checked, given.has("--show")),
                             checked.tried.failed.is_empty(),

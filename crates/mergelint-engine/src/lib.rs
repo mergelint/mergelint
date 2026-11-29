@@ -278,6 +278,7 @@ impl Registry {
         Ok(Ruleset {
             rules,
             depths: Vec::new(),
+            checks: Vec::new(),
             builds_on_verdicts: false,
             carries: false,
         })
@@ -357,6 +358,7 @@ pub fn wanted_since(
 pub struct Ruleset {
     rules: Vec<(Rule, Severity, Options)>,
     depths: Vec<Depth>,
+    checks: Vec<(String, Vec<String>)>,
     builds_on_verdicts: bool,
     carries: bool,
 }
@@ -369,6 +371,11 @@ impl Ruleset {
 
     pub fn carrying(mut self, carries: bool) -> Self {
         self.carries = carries;
+        self
+    }
+
+    pub fn checked_by(mut self, checks: Vec<(String, Vec<String>)>) -> Self {
+        self.checks = checks;
         self
     }
 
@@ -390,12 +397,19 @@ impl Ruleset {
     }
 
     pub fn wanted(&self, change: &Change, delta: Option<&Delta>) -> Wanted {
-        wanted_since(
+        let mut wanted = wanted_since(
             &self.depths,
             &change.paths,
             delta.filter(|_| self.builds_on_verdicts),
             self.builds_on_verdicts,
-        )
+        );
+        wanted.checks = self
+            .checks
+            .iter()
+            .filter(|(_, when)| touches(when, &change.paths))
+            .map(|(name, _)| name.clone())
+            .collect();
+        wanted
     }
 
     pub fn rules(&self) -> impl Iterator<Item = (&Rule, Severity)> {

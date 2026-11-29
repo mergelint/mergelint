@@ -68,14 +68,28 @@ pub fn checks(
     replaces: Option<&Sha>,
 ) -> Card {
     let failed = tried.failed.len();
-    let ran = config.checks.len() - tried.skipped.len();
+    let ran = tried.passed.len() + tried.failed.len() + tried.reused.len();
     let (title, outcome) = if failed == 0 {
         ("### ✅ Checks passed", "all of them passed".to_owned())
     } else {
         ("### ❌ Checks failed", format!("{failed} of {ran} failed"))
     };
+    let in_this_run = |name: &String| {
+        tried
+            .passed
+            .iter()
+            .chain(&tried.failed)
+            .any(|run| &run.name == name)
+            || tried.reused.contains(name)
+            || tried.skipped.contains(name)
+    };
+    let partial = config.checks.iter().any(|check| !in_this_run(&check.name));
     let mut rows = String::new();
-    for check in &config.checks {
+    for check in config
+        .checks
+        .iter()
+        .filter(|check| in_this_run(&check.name))
+    {
         let result = if tried.failed.iter().any(|failed| failed.name == check.name) {
             "❌ failed"
         } else if tried.skipped.contains(&check.name) {
@@ -93,6 +107,9 @@ pub fn checks(
     }
     let on = commit(head, span);
     let said = match (tried.skipped.is_empty(), ran) {
+        _ if partial => {
+            format!("Only the checks named below were run on {on}, as asked, and {outcome}.")
+        }
         (true, _) => format!(
             "The checks this repository declares in `mergelint.toml` were run on {on}, and {outcome}."
         ),

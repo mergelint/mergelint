@@ -46,7 +46,7 @@ and nothing else.
 
 ```text
 mergelint-submit sha=<sha> by=<name>
-mergelint-checks sha=<sha> result=<pass|fail> since=<sha> replaces=<sha>
+mergelint-checks sha=<sha> result=<pass|fail> check=<name> since=<sha> replaces=<sha>
 mergelint-verify-start sha=<sha> by=<name> from=<name>
 mergelint-verdict sha=<sha> verdict=<verdict> by=<name> since=<sha> depth=<name> after=<sha>
 mergelint-landed sha=<sha> as=<sha> by=<name>
@@ -71,6 +71,11 @@ mergelint-landed sha=<sha> as=<sha> by=<name>
   newest `checks` record when the commit has no verdict. It is optional and
   says nothing on a record of another kind, but wherever it is given it has to
   be a full hash for the line to hold together.
+- `check=<name>` on a `checks` record says the record is about that one check
+  of `mergelint.toml` alone; without it, a `checks` record is about every
+  check the change needs. `check <change> --only` writes one such line for
+  each check it ran, so checks that run on different machines are recorded
+  where they ran. On a record of another kind it does not hold together.
 - `replaces=<sha>` on a `checks` record names an earlier commit that this one
   is exactly the same change as: replaying that commit's change, from the base
   its verdict names, on the base this one has gives this commit's files.

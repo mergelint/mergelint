@@ -57,6 +57,13 @@ pub fn resolve(registry: &Registry, config: &Config) -> Result<Ruleset, JudgeErr
         .map(|ruleset| {
             ruleset
                 .verified_at(config.verify.clone())
+                .checked_by(
+                    config
+                        .checks
+                        .iter()
+                        .map(|check| (check.name.clone(), check.when.clone()))
+                        .collect(),
+                )
                 .building_on_verdicts(config.builds_on_verdicts)
                 .carrying(config.carries)
         })

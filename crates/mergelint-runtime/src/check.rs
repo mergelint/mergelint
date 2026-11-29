@@ -63,6 +63,7 @@ pub struct Checked {
 pub struct Told<'a> {
     pub author: Option<&'a str>,
     pub replaces: Option<&'a Sha>,
+    pub only: Option<&'a [String]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,6 +120,8 @@ pub struct Started {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CheckError {
     NoChecks,
+    UnknownCheck(String),
+    NothingToRun(Vec<String>),
     Dirty(Sha),
     NotAtHead { head: Sha, checkout: Sha },
     NotTheHeadVerified { head: Sha, verified: Sha },
@@ -133,6 +136,14 @@ impl fmt::Display for CheckError {
         match self {
             Self::NoChecks => formatter.write_str(
                 "mergelint.toml declares no checks; add [checks.<name>] with a command to run",
+            ),
+            Self::UnknownCheck(name) => {
+                write!(formatter, "mergelint.toml declares no check named {name}")
+            }
+            Self::NothingToRun(names) => write!(
+                formatter,
+                "none of {} is for the paths this change touches; nothing was run or recorded",
+                names.join(", ")
             ),
             Self::Dirty(checkout) => write!(
                 formatter,
@@ -358,12 +369,24 @@ pub fn check(
         return Err(CheckError::NoChecks);
     }
     let author = named(told.author)?;
+    if let Some(unknown) = told
+        .only
+        .into_iter()
+        .flatten()
+        .find(|name| !config.checks.iter().any(|check| &&check.name == name))
+    {
+        return Err(CheckError::UnknownCheck(unknown.clone()));
+    }
     let before = at_head(bench, reference)?;
     let checkout = before.head.clone();
     let (concerned, unconcerned): (Vec<&CheckCommand>, Vec<&CheckCommand>) = config
         .checks
         .iter()
+        .filter(|check| told.only.is_none_or(|only| only.contains(&check.name)))
         .partition(|check| touches(&check.when, &before.paths));
+    if let (Some(only), true) = (told.only, concerned.is_empty()) {
+        return Err(CheckError::NothingToRun(only.to_vec()));
+    }
     let skipped = unconcerned.iter().map(|check| check.name.clone()).collect();
     let tried = run_checks(bench.machine, concerned, skipped, fresh)?;
     let kind = RecordKind::Checks {
@@ -392,13 +415,37 @@ pub fn check(
             &Scope::default(),
         ));
     }
-    lines.push(Record::compose(
-        &config.prefix,
-        &kind,
-        &checkout,
-        None,
-        &scope,
-    ));
+    match told.only {
+        None => lines.push(Record::compose(
+            &config.prefix,
+            &kind,
+            &checkout,
+            None,
+            &scope,
+        )),
+        Some(_) => {
+            let ran = tried
+                .passed
+                .iter()
+                .chain(&tried.failed)
+                .map(|run| run.name.clone())
+                .chain(tried.reused.iter().cloned());
+            for name in ran {
+                let passed = !tried.failed.iter().any(|run| run.name == name);
+                lines.push(Record::compose(
+                    &config.prefix,
+                    &RecordKind::Checks { passed },
+                    &checkout,
+                    None,
+                    &Scope {
+                        since: scope.since.clone(),
+                        check: Some(name),
+                        ..Scope::default()
+                    },
+                ));
+            }
+        }
+    }
     let card = card::checks(
         &lines,
         &checkout,
