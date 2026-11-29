@@ -46,6 +46,7 @@ pub struct Tried {
     pub failed: Vec<Run>,
     pub reused: Vec<String>,
     pub skipped: Vec<String>,
+    pub unscoped: bool,
     pub unremembered: Option<String>,
 }
 
@@ -164,7 +165,18 @@ pub fn rehearse(machine: Machine<'_>, config: &Config, fresh: bool) -> Result<Tr
     if config.checks.is_empty() {
         return Err(CheckError::NoChecks);
     }
-    run_checks(machine, config.checks.iter().collect(), Vec::new(), fresh)
+    let touched = machine.checkout.touched().map_err(CheckError::Local)?;
+    let Some(touched) = touched else {
+        let mut tried = run_checks(machine, config.checks.iter().collect(), Vec::new(), fresh)?;
+        tried.unscoped = config.checks.iter().any(|check| !check.when.is_empty());
+        return Ok(tried);
+    };
+    let (concerned, unconcerned): (Vec<&CheckCommand>, Vec<&CheckCommand>) = config
+        .checks
+        .iter()
+        .partition(|check| touches(&check.when, &touched));
+    let skipped = unconcerned.iter().map(|check| check.name.clone()).collect();
+    run_checks(machine, concerned, skipped, fresh)
 }
 
 fn run_checks(

@@ -112,6 +112,11 @@ fn shown(tried: &Tried, show: bool) -> String {
             tried.skipped.join(", ")
         ));
     }
+    if tried.unscoped {
+        note(
+            "mergelint: checks that name paths ran too, because git here does not say where this work left the default branch (refs/remotes/origin/HEAD)\n",
+        );
+    }
     text
 }
 

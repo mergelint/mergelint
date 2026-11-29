@@ -91,6 +91,7 @@ pub trait Checkout: fmt::Debug {
     fn tree(&self) -> Result<String, LocalError>;
     fn tree_at(&self, commit: &Sha) -> Result<String, LocalError>;
     fn replayed(&self, base_then: &Sha, head_then: &Sha, onto: &Sha) -> Result<String, Unreplayed>;
+    fn touched(&self) -> Result<Option<Vec<String>>, LocalError>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

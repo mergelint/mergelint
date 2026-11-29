@@ -519,3 +519,40 @@ fn a_replay_that_git_cannot_finish_is_not_taken_for_a_change_that_conflicts() {
         "{unreadable:?}"
     );
 }
+
+#[test]
+fn the_paths_touched_are_those_since_the_work_left_the_default_branch_committed_or_not() {
+    let origin = repository("touched-origin");
+    fs::create_dir_all(origin.join("docs")).unwrap();
+    fs::write(origin.join("docs/old.md"), "old\n").unwrap();
+    git(&origin, &["add", "."]);
+    git(&origin, &["commit", "--quiet", "--message", "docs"]);
+    let clone = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("touched-clone");
+    let _ = fs::remove_dir_all(&clone);
+    git(
+        origin.parent().unwrap(),
+        &[
+            "clone",
+            "--quiet",
+            origin.to_str().unwrap(),
+            clone.to_str().unwrap(),
+        ],
+    );
+    let local = Local::new(&clone);
+    assert_eq!(local.touched().unwrap(), Some(Vec::new()));
+    git(&clone, &["mv", "docs/old.md", "docs/new.md"]);
+    git(&clone, &["commit", "--quiet", "--message", "move"]);
+    fs::write(clone.join("tracked.txt"), "changed\n").unwrap();
+    fs::create_dir_all(clone.join("ui")).unwrap();
+    fs::write(clone.join("ui/fresh.tsx"), "new\n").unwrap();
+    assert_eq!(
+        Local::new(&clone.join("docs")).touched().unwrap(),
+        Some(vec![
+            "docs/new.md".to_owned(),
+            "docs/old.md".to_owned(),
+            "tracked.txt".to_owned(),
+            "ui/fresh.tsx".to_owned(),
+        ])
+    );
+    assert_eq!(Local::new(&origin).touched().unwrap(), None);
+}

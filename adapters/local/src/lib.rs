@@ -211,6 +211,34 @@ impl Local {
 }
 
 impl Checkout for Local {
+    fn touched(&self) -> Result<Option<Vec<String>>, LocalError> {
+        let Ok(left) = self.git(&["merge-base", "HEAD", "refs/remotes/origin/HEAD"], None) else {
+            return Ok(None);
+        };
+        let changed = self.git_said(&["diff", "--name-only", "-z", "--no-renames", &left], None)?;
+        let untracked = self.git_said(
+            &[
+                "ls-files",
+                "-z",
+                "--others",
+                "--exclude-standard",
+                "--full-name",
+                "--",
+                ":/",
+            ],
+            None,
+        )?;
+        let mut paths: Vec<String> = changed
+            .split(|byte| *byte == 0)
+            .chain(untracked.split(|byte| *byte == 0))
+            .filter(|path| !path.is_empty())
+            .map(|path| String::from_utf8_lossy(path).into_owned())
+            .collect();
+        paths.sort();
+        paths.dedup();
+        Ok(Some(paths))
+    }
+
     fn head(&self) -> Result<Sha, LocalError> {
         let printed = self.git(&["rev-parse", "HEAD"], None)?;
         Sha::parse(&printed).map_err(|invalid| LocalError(format!("git's head is {invalid}")))

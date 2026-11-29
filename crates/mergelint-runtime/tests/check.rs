@@ -246,6 +246,7 @@ struct Desk {
     committed: String,
     replayed: Result<String, Unreplayed>,
     replays_asked: RefCell<Vec<String>>,
+    touched: Option<Vec<String>>,
 }
 
 #[derive(Debug)]
@@ -254,6 +255,10 @@ struct Waited;
 impl Turn for Waited {}
 
 impl Checkout for Desk {
+    fn touched(&self) -> Result<Option<Vec<String>>, LocalError> {
+        Ok(self.touched.clone())
+    }
+
     fn head(&self) -> Result<Sha, LocalError> {
         Ok(self.head.clone())
     }
@@ -353,6 +358,7 @@ fn desk(head: &str, clean: bool) -> Desk {
         committed: "tree-one".to_owned(),
         replayed: Err(Unreplayed::Conflicts),
         replays_asked: RefCell::new(Vec::new()),
+        touched: None,
     }
 }
 
@@ -505,15 +511,35 @@ fn a_failure_is_counted_among_the_checks_that_ran_for_these_paths() {
 }
 
 #[test]
-fn a_rehearsal_knows_no_change_and_runs_every_check_whatever_paths_it_names() {
+fn a_rehearsal_skips_a_check_for_paths_the_work_here_does_not_touch_when_git_says_which_it_touches()
+{
     let config = parse(
         "[checks.lint]\nrun = \"lint .\"\n\n[checks.screens]\nrun = \"screens\"\nwhen = { paths = [\"ui/**\"] }\n",
     )
     .unwrap();
-    let anywhere = desk("b", true);
-    let tried = rehearse(machine(&anywhere), &config, false).unwrap();
-    assert!(tried.skipped.is_empty());
-    assert_eq!(*anywhere.ran.borrow(), ["lint .", "screens"]);
+    let docs = Desk {
+        touched: Some(vec!["docs/guide.md".to_owned()]),
+        ..desk("b", true)
+    };
+    let tried = rehearse(machine(&docs), &config, false).unwrap();
+    assert_eq!(
+        (tried.skipped.as_slice(), tried.unscoped),
+        (&["screens".to_owned()][..], false)
+    );
+    assert_eq!(*docs.ran.borrow(), ["lint ."]);
+    let ui = Desk {
+        touched: Some(vec!["ui/home.tsx".to_owned()]),
+        ..desk("b", true)
+    };
+    rehearse(machine(&ui), &config, true).unwrap();
+    assert_eq!(*ui.ran.borrow(), ["lint .", "screens"]);
+    let unknown = desk("b", true);
+    let tried = rehearse(machine(&unknown), &config, true).unwrap();
+    assert!(tried.skipped.is_empty() && tried.unscoped);
+    assert_eq!(*unknown.ran.borrow(), ["lint .", "screens"]);
+    let plain = desk("b", true);
+    let tried = rehearse(machine(&plain), &parse(PASSING).unwrap(), true).unwrap();
+    assert!(!tried.unscoped);
 }
 
 #[test]
