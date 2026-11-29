@@ -1140,6 +1140,13 @@ fn can_merge_and_next_say_the_same_in_json() {
         (&holding["answer"], &holding["held_by"]),
         (&serde_json::json!("do"), &serde_json::json!("verifier-b"))
     );
+    let judged = asked(
+        "json-held-judged",
+        Some(config),
+        &held,
+        &["can-merge", "7", "--json"],
+    );
+    assert_eq!(json(judged)["findings"][0]["held_by"], "verifier-b");
     let strict = "extends = [\"mergelint/recommended\"]\n\n[rules]\n\"mergelint/records-hold-together\" = \"error\"\n";
     let broken = [
         checks(),
