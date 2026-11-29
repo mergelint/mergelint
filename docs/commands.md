@@ -448,6 +448,13 @@ The CI checks the forge reports for the head are read with the change.
 the repository turns it on, because CI is not required. It is the one piece of
 evidence here that does not rest on what a record's writer says.
 
+Whether there is CI at all is the repository's choice. One that turns
+`ci-passes` on asks for CI on every change: a head the forge reports no CI
+checks for waits, and mergelint cannot tell CI that has not started yet from
+CI that will never run. Where workflows leave some changes out, for instance
+by the paths they touch, give the repository one job that runs for every
+change and reports, so that every head has at least one check to wait for.
+
 A change whose files are listed only in part is not
 judged: a rule limited to some paths could be skipped without anyone knowing.
 
