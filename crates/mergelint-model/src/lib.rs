@@ -915,6 +915,7 @@ pub struct Found {
     pub owed_by: Role,
     pub action: String,
     pub held_by: Option<Actor>,
+    pub last: bool,
 }
 
 impl Found {
@@ -924,6 +925,7 @@ impl Found {
             owed_by: Role::Author,
             action: action.to_owned(),
             held_by: None,
+            last: false,
         }
     }
 
@@ -933,6 +935,7 @@ impl Found {
             owed_by: Role::Verifier,
             action: action.to_owned(),
             held_by: None,
+            last: false,
         }
     }
 
@@ -942,6 +945,7 @@ impl Found {
             owed_by: Role::Nobody,
             action: String::new(),
             held_by: None,
+            last: false,
         }
     }
 
@@ -950,6 +954,10 @@ impl Found {
             held_by: holder.cloned(),
             ..self
         }
+    }
+
+    pub fn after_the_rest(self) -> Self {
+        Self { last: true, ..self }
     }
 }
 
@@ -961,6 +969,7 @@ pub struct Finding {
     pub owed_by: Role,
     pub action: String,
     pub held_by: Option<Actor>,
+    pub last: bool,
 }
 
 #[cfg(test)]

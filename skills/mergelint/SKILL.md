@@ -241,6 +241,10 @@ the head or the default branch having moved; read the message.
 If you only want to know, `mergelint can-merge <change>` judges without
 landing.
 
+A draft pull request is verified as a draft. Once `next` tells you to, run
+`mergelint ready <change>`: it marks the draft ready for review only when
+nothing you or a verifier owes is left, and says what is when it does not.
+
 `can merge` means the rules this repository turned on found nothing that stops
 the merge. It does not mean you may skip a step the user asked for.
 
@@ -295,6 +299,7 @@ the merge. It does not mean you may skip a step the user asked for.
 | `mergelint verify-start <change> --by <name>` | says you have started verifying the head; tells you to wait when someone else has |
 | `mergelint verdict <change> <verdict> --by <name> --notes <file> [--head <commit>]` | records a verdict at the head, with what was verified |
 | `mergelint can-merge <change>` | judges the change by the rules |
+| `mergelint ready <change>` | marks a draft ready for review once nothing you or a verifier owes is left |
 | `mergelint land <change> --by <name>` | judges it and, only when it can merge, merges it at the commit it judged |
 | `mergelint next <change> --as <author\|verifier> --by <name>` | the one next thing to do, for you |
 | `mergelint audit` | judges the last changes that reached the default branch, with or without a pull request, by today's rules; changes nothing |

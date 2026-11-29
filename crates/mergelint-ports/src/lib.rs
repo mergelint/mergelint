@@ -71,6 +71,8 @@ pub trait Lander: fmt::Debug {
     }
 
     fn land(&self, reference: &str, head: &Sha, method: Option<&str>) -> Result<Sha, SourceError>;
+
+    fn ready(&self, reference: &str, head: &Sha) -> Result<(), SourceError>;
 }
 
 pub trait RecordWriter: fmt::Debug {

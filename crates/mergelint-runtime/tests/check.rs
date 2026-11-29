@@ -111,6 +111,8 @@ struct Forge {
     admits: bool,
     takes_records: bool,
     landed: RefCell<Vec<String>>,
+    draft: bool,
+    readied: RefCell<Vec<String>>,
     written: RefCell<Vec<String>>,
     amended: RefCell<Vec<String>>,
     retired: RefCell<Vec<String>>,
@@ -167,7 +169,10 @@ impl ChangeSource for Forge {
             paths: self.paths.clone(),
             ci: Vec::new(),
             span: self.span.clone(),
-            proposed: Default::default(),
+            proposed: mergelint_model::Proposed {
+                draft: self.draft,
+                ..mergelint_model::Proposed::default()
+            },
             records,
             rejected,
         })
@@ -208,6 +213,13 @@ impl Lander for Forge {
         } else {
             Err(SourceError("the head moved".to_owned()))
         }
+    }
+
+    fn ready(&self, reference: &str, head: &Sha) -> Result<(), SourceError> {
+        self.readied
+            .borrow_mut()
+            .push(format!("{reference} at {head}"));
+        Ok(())
     }
 }
 
@@ -341,6 +353,8 @@ fn forge(head: &str) -> Forge {
         admits: true,
         takes_records: true,
         landed: RefCell::new(Vec::new()),
+        draft: false,
+        readied: RefCell::new(Vec::new()),
         written: RefCell::new(Vec::new()),
         amended: RefCell::new(Vec::new()),
         retired: RefCell::new(Vec::new()),
@@ -2296,4 +2310,105 @@ fn checks_named_with_only_are_never_recorded_as_replacing_an_earlier_commit() {
     assert_eq!(checked.replaced, None);
     assert!(desk.replays_asked.borrow().is_empty());
     assert!(!forge.written.borrow()[0].contains("replaces="));
+}
+
+#[test]
+fn a_draft_is_marked_ready_only_when_nothing_the_author_or_a_verifier_owes_is_left() {
+    fn drafted(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
+        if change.proposed.draft {
+            vec![Found::author("still a draft".to_owned(), "mark it ready").after_the_rest()]
+        } else {
+            Vec::new()
+        }
+    }
+    fn waiting(_: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
+        vec![Found::nobody("CI has not started".to_owned())]
+    }
+    let registry = Registry::with([Plugin {
+        name: "sample",
+        rules: vec![
+            RuleDefinition {
+                name: "verified",
+                summary: "Someone verified the head.",
+                options: &[],
+                judgment: Judgment::Facts(verified),
+            },
+            RuleDefinition {
+                name: "drafted",
+                summary: "Not a draft.",
+                options: &[],
+                judgment: Judgment::Facts(drafted),
+            },
+            RuleDefinition {
+                name: "waiting",
+                summary: "CI ran.",
+                options: &[],
+                judgment: Judgment::Facts(waiting),
+            },
+        ],
+        presets: Vec::new(),
+    }])
+    .unwrap();
+    let on = |rule: &str| Level {
+        rule: RuleId::parse(rule).unwrap(),
+        severity: Severity::Error,
+        options: Options::new(),
+    };
+    let rules = registry
+        .ruleset(
+            &[],
+            &[
+                on("sample/verified"),
+                on("sample/drafted"),
+                on("sample/waiting"),
+            ],
+        )
+        .unwrap();
+    let drafted = |recorded: Vec<Record>| {
+        let mut forge = forge("b");
+        forge.recorded = recorded;
+        forge.draft = true;
+        forge
+    };
+    let unverified = drafted(Vec::new());
+    let refused = mergelint_runtime::ready(
+        Dock {
+            rules: &rules,
+            ..dock(&unverified)
+        },
+        "7",
+    )
+    .unwrap();
+    assert!(
+        matches!(refused, mergelint_runtime::Readying::Refused(_)),
+        "{refused:?}"
+    );
+    assert!(unverified.readied.borrow().is_empty());
+    let verified = drafted(verified_at_head());
+    let marked = mergelint_runtime::ready(
+        Dock {
+            rules: &rules,
+            ..dock(&verified)
+        },
+        "7",
+    )
+    .unwrap();
+    assert_eq!(marked, mergelint_runtime::Readying::Marked(sha("b")));
+    assert_eq!(
+        *verified.readied.borrow(),
+        [format!("7 at {}", "b".repeat(40))]
+    );
+    let ready = forge("b");
+    assert_eq!(
+        mergelint_runtime::ready(
+            Dock {
+                rules: &rules,
+                ..dock(&ready)
+            },
+            "7",
+        )
+        .unwrap(),
+        mergelint_runtime::Readying::NotDraft
+    );
+    assert!(ready.readied.borrow().is_empty());
 }

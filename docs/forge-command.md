@@ -125,6 +125,13 @@ Exit with a status other than zero, and a reason on standard error, when it
 was not landed. mergelint calls this only after it judged the change and found
 nothing that stops it.
 
+## `ready <reference> <head>`
+
+Mark the change ready for review, when its head is still `head`; refuse
+otherwise. A change that is already ready is left as it is. Print nothing.
+mergelint calls this only after it judged the change a draft that nothing the
+author or a verifier owes stops.
+
 ## `record <reference>`
 
 Write a comment on the change. The text of the comment arrives on standard

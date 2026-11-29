@@ -51,6 +51,8 @@ Commands:
   can-merge <change> [--json]
                             Judge a change by the rules in the default branch's
                             mergelint.toml; --json prints the findings as JSON
+  ready <change>            Mark a draft pull request ready for review once nothing
+                            the author or a verifier owes stops it
   land <change> [--by <name>]
                             Judge it the same way and, only when it can merge,
                             merge it: a pull request at exactly the head that
@@ -153,6 +155,22 @@ fn main() -> ExitCode {
                 _ => fail(USAGE, USAGE_ERROR),
             }
         }
+        ["ready", reference] if !reference.starts_with('-') => match record::ready(reference) {
+            Ok(mergelint_runtime::Readying::Marked(head)) => {
+                say(&format!("marked ready for review at {head}\n"))
+            }
+            Ok(mergelint_runtime::Readying::NotDraft) => {
+                say("it is not a draft; nothing was changed\n")
+            }
+            Ok(mergelint_runtime::Readying::Refused(report)) => {
+                say(&format!(
+                    "{}not marked ready: something above is still owed\n",
+                    can_merge::render_findings(&report)
+                ));
+                ExitCode::from(NO)
+            }
+            Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
+        },
         ["land", rest @ ..] => {
             let Some((given, plain)) = options(rest, &["--by"], &[]) else {
                 return fail(USAGE, USAGE_ERROR);

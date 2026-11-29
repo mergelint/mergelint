@@ -58,6 +58,7 @@ impl Pull {
         let mut files = listed(&self.files, "MODIFIED");
         files.extend(listed(&self.renamed, "RENAMED"));
         json!({
+            "id": format!("PR_{}", self.number),
             "number": self.number,
             "headRefOid": self.head,
             "title": self.title,

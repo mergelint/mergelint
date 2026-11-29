@@ -9,6 +9,7 @@ fn finding(severity: Severity, owed_by: Role, word: &str) -> Finding {
         owed_by,
         action: format!("add {word}"),
         held_by: None,
+        last: false,
     }
 }
 
@@ -64,4 +65,37 @@ fn the_verifier_acts_when_nothing_else_is_owed() {
         finding(Severity::Error, Role::Verifier, "verdict"),
     ];
     assert_eq!(after(findings), act(Role::Verifier, "verdict"));
+}
+
+#[test]
+fn what_comes_after_the_rest_waits_for_the_author_and_a_verifier_and_not_for_anyone_else() {
+    let draft = Finding {
+        last: true,
+        ..finding(Severity::Error, Role::Author, "readiness")
+    };
+    let ready = Next::Do {
+        who: Role::Author,
+        action: "add readiness".to_owned(),
+        because: "readiness is missing".to_owned(),
+        held_by: None,
+    };
+    assert_eq!(after(vec![draft.clone()]), ready);
+    assert_eq!(
+        after(vec![
+            draft.clone(),
+            finding(Severity::Error, Role::Verifier, "verdict")
+        ]),
+        act(Role::Verifier, "verdict")
+    );
+    assert_eq!(
+        after(vec![
+            finding(Severity::Error, Role::Author, "checks"),
+            draft.clone()
+        ]),
+        act(Role::Author, "checks")
+    );
+    assert_eq!(
+        after(vec![finding(Severity::Error, Role::Nobody, "ci"), draft]),
+        ready
+    );
 }

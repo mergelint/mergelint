@@ -945,9 +945,43 @@ impl ChangeSource for Github {
     }
 }
 
+const DRAFT: &str = "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { id isDraft headRefOid } } }";
+const READY: &str = "mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { pullRequest { isDraft } } }";
 const DEFAULT_BRANCH: &str = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } } }";
 
 impl Lander for Github {
+    fn ready(&self, reference: &str, head: &Sha) -> Result<(), SourceError> {
+        self.admits(reference)?;
+        let Place::Pull(at, number) = self.place(reference)? else {
+            return Err(SourceError(format!(
+                "{reference} is a commit, and only a pull request can be a draft"
+            )));
+        };
+        let data = self.query(
+            DRAFT,
+            json!({ "owner": at.owner, "name": at.name, "number": number }),
+        )?;
+        let pull = &data["repository"]["pullRequest"];
+        if pull["headRefOid"].as_str() != Some(head.as_str()) {
+            return Err(SourceError(format!(
+                "the pull request {number} is no longer at {head}, the head that was judged; nothing was marked ready"
+            )));
+        }
+        if pull["isDraft"].as_bool() == Some(false) {
+            return Ok(());
+        }
+        let id = pull["id"].as_str().ok_or_else(|| {
+            SourceError(format!("GitHub gave no id for the pull request {number}"))
+        })?;
+        let marked = self.query(READY, json!({ "id": id }))?;
+        match marked["markPullRequestReadyForReview"]["pullRequest"]["isDraft"].as_bool() {
+            Some(false) => Ok(()),
+            _ => Err(SourceError(format!(
+                "GitHub did not say the pull request {number} is ready for review"
+            ))),
+        }
+    }
+
     fn admits(&self, reference: &str) -> Result<(), SourceError> {
         let here = self.repository.as_ref().ok_or_else(|| {
             SourceError(format!(

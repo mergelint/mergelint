@@ -901,7 +901,7 @@ fn a_draft_a_held_change_and_one_aimed_away_from_the_default_branch_do_not_merge
         ),
         [(
             "the pull request is still a draft".to_owned(),
-            "mark it ready for review once nothing else stops it".to_owned()
+            "run `mergelint ready <change>` to mark it ready for review".to_owned()
         )]
     );
     let labelled = |labels: &[&str]| Proposed {

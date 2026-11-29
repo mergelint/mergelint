@@ -252,6 +252,11 @@ impl Lander for CommandForge {
                 )
             })
     }
+
+    fn ready(&self, reference: &str, head: &Sha) -> Result<(), SourceError> {
+        self.run(&["ready", reference, head.as_str()], None)
+            .map(|_| ())
+    }
 }
 
 impl RecordWriter for CommandForge {

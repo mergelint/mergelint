@@ -566,6 +566,7 @@ pub fn evaluate_since(
                 owed_by: found.owed_by,
                 action: found.action,
                 held_by: found.held_by,
+                last: found.last,
             });
         }
     }

@@ -1303,3 +1303,42 @@ fn a_draft_a_held_pull_request_and_one_stacked_on_another_branch_are_stopped_whe
         "can merge\n"
     );
 }
+
+#[test]
+fn a_draft_is_verified_first_and_marked_ready_last_and_never_while_something_is_owed() {
+    let config = "extends = [\"mergelint/recommended\"]\n\n[rules]\n\"mergelint/not-draft\" = \"error\"\n\"mergelint/ci-passes\" = \"error\"\n";
+    let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "ready").unwrap();
+    github_cli(&folder.join("tools"), &folder).unwrap();
+    fs::write(folder.join("mergelint.toml"), config).unwrap();
+    let head = "b".repeat(40);
+    let mut pull = Pull::at(&head);
+    pull.draft = true;
+    pull.comments = vec![comment("hubot", "MEMBER", &checks().1, "00")];
+    fs::write(folder.join("graphql.json"), pull.reply()).unwrap();
+    let next = text(at(&folder, &[], &["next", "7"]).stdout);
+    assert!(next.starts_with("verifier: verify the head"), "{next}");
+    let refused = at(&folder, &[], &["ready", "7"]);
+    assert_eq!(refused.status.code(), Some(1));
+    let said = text(refused.stdout);
+    assert!(
+        said.ends_with("not marked ready: something above is still owed\n"),
+        "{said}"
+    );
+    assert!(!folder.join("readied").exists());
+    pull.comments
+        .push(comment("hubot", "MEMBER", &verdict("PASS"), "01"));
+    fs::write(folder.join("graphql.json"), pull.reply()).unwrap();
+    let next = text(at(&folder, &[], &["next", "7"]).stdout);
+    assert!(next.contains("mergelint ready"), "{next}");
+    let marked = at(&folder, &[], &["ready", "7"]);
+    assert_eq!(
+        text(marked.stdout),
+        format!("marked ready for review at {head}\n")
+    );
+    assert_eq!(marked.status.code(), Some(0));
+    assert!(
+        fs::read_to_string(folder.join("readied"))
+            .unwrap()
+            .contains("\"id\":\"PR_7\"")
+    );
+}

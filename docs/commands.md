@@ -504,7 +504,11 @@ change and reports, so that every head has at least one check to wait for.
 Three rules read how a pull request is proposed, and are off unless the
 repository turns them on:
 
-- `mergelint/not-draft` stops a pull request still marked as a draft.
+- `mergelint/not-draft` stops a pull request still marked as a draft. Its
+  finding comes after the rest: while the author or a verifier still owes
+  something, `next` names that first, and only then `mergelint ready`, before
+  any wait such as CI that has not run, since some CI runs only once a pull
+  request is ready.
 - `mergelint/not-held` stops a change carrying a label that holds it: `hold`,
   or the labels `labels = "hold,rebasing"` names, joined by commas, in any
   case, as GitHub takes label names. It is owed by nobody here: whoever put
@@ -695,6 +699,25 @@ change landed as. The change may then be in, nothing is recorded on it, and
 the message says so. `land` needs an
 account that may merge, or push to the default branch, as the repository's own
 protections allow; mergelint asks for no more than the forge gives.
+
+## `mergelint ready <change>`
+
+Marks a draft pull request ready for review, at the head it judged, once
+nothing the author or a verifier owes stops it:
+
+```text
+marked ready for review at 4f0c...
+```
+
+It judges the change as `can-merge` does, by the same rules, and counts every
+error owed by the author or a verifier other than the draft itself. A wait
+owed by nobody, such as CI that has not run or a label that holds the change,
+does not keep it a draft. When something is owed, the findings are printed,
+then `not marked ready: something above is still owed`, and the exit code is
+`1`. A change that is not a draft is left as it is: `it is not a draft;
+nothing was changed`. When the head has moved since it was judged, nothing is
+marked. A change in another repository is refused, as by `land`. Nothing is
+recorded.
 
 ## `mergelint init [--extends <preset>]... [--check <name>=<command>]...`
 

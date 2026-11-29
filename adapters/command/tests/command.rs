@@ -315,3 +315,22 @@ fn a_change_may_say_it_is_a_draft_its_labels_and_where_it_merges() {
         "draft is not true or false"
     );
 }
+
+#[test]
+fn the_command_is_asked_to_mark_a_change_ready_at_its_head() {
+    let head = Sha::parse(&"b".repeat(40)).unwrap();
+    let asking = printing("ready", &json!({}));
+    forge(&asking).ready("!42", &head).unwrap();
+    assert_eq!(
+        fs::read_to_string(folder("ready").join("asked")).unwrap(),
+        format!("ready\n!42\n{}\n", "b".repeat(40))
+    );
+    let refusing = script("ready-refused", "echo 'it is closed' >&2; exit 1");
+    assert!(
+        forge(&refusing)
+            .ready("!42", &head)
+            .unwrap_err()
+            .0
+            .contains("it is closed")
+    );
+}

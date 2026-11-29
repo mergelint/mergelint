@@ -1628,3 +1628,45 @@ fn a_pull_request_says_whether_it_is_a_draft_its_labels_and_where_it_merges_and_
         "7 has more labels than GitHub listed; it cannot be judged from part of them"
     );
 }
+
+#[test]
+fn a_draft_pull_request_is_marked_ready_at_the_head_that_was_judged_and_only_then() {
+    let at = |head: &str, draft: bool| {
+        json!({ "data": { "repository": { "pullRequest": {
+            "id": "PR_7", "isDraft": draft, "headRefOid": head
+        } } } })
+        .to_string()
+    };
+    let marked = json!({ "data": { "markPullRequestReadyForReview": { "pullRequest": { "isDraft": false } } } }).to_string();
+    let judged = Sha::parse(&head()).unwrap();
+    let (url, heard) = http(vec![("200 OK", at(&head(), true)), ("200 OK", marked)]).unwrap();
+    api(&url).ready("7", &judged).unwrap();
+    let heard = heard.join().unwrap();
+    assert!(
+        sent(&heard[1])["query"]
+            .as_str()
+            .unwrap()
+            .contains("markPullRequestReadyForReview")
+    );
+    assert_eq!(sent(&heard[1])["variables"]["id"], "PR_7");
+    let (url, heard) = http(vec![("200 OK", at(&"f".repeat(40), true))]).unwrap();
+    assert!(
+        api(&url)
+            .ready("7", &judged)
+            .unwrap_err()
+            .0
+            .contains("is no longer at")
+    );
+    assert_eq!(heard.join().unwrap().len(), 1);
+    let (url, heard) = http(vec![("200 OK", at(&head(), false))]).unwrap();
+    api(&url).ready("7", &judged).unwrap();
+    assert_eq!(heard.join().unwrap().len(), 1);
+    let (url, _) = http(Vec::new()).unwrap();
+    assert!(
+        api(&url)
+            .ready(&head(), &judged)
+            .unwrap_err()
+            .0
+            .contains("only a pull request can be a draft")
+    );
+}

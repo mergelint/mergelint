@@ -2,10 +2,11 @@ use crate::check::{config, machine, now, rules, settled};
 use crate::forge::Forge;
 use crate::oracle;
 use mergelint_adapter_local::Local;
+use mergelint_config::Config;
 use mergelint_model::{Sha, Verdict};
 use mergelint_runtime::{
-    Askers, Bench, Dock, Hold, How, Landing, Started, land as land_change, submit as submit_change,
-    verdict as record_verdict, verify_start,
+    Askers, Bench, CheckError, Dock, Hold, How, Landing, Readying, Started, land as land_change,
+    ready as ready_change, submit as submit_change, verdict as record_verdict, verify_start,
 };
 use std::path::Path;
 
@@ -154,6 +155,21 @@ pub fn render_started(started: &Started, reference: &str, by: &str) -> Result<St
 }
 
 pub fn land(reference: &str, by: Option<&str>) -> Result<Landing, String> {
+    judged_here(reference, |dock, reference, config| {
+        land_change(dock, reference, by, config)
+    })
+}
+
+pub fn ready(reference: &str) -> Result<Readying, String> {
+    judged_here(reference, |dock, reference, _| {
+        ready_change(dock, reference)
+    })
+}
+
+fn judged_here<T>(
+    reference: &str,
+    act: impl FnOnce(Dock<'_>, &str, &Config) -> Result<T, CheckError>,
+) -> Result<T, String> {
     let reference = &crate::forge::resolved(reference)?;
     Forge::of(&config()?)?
         .lander()
@@ -173,5 +189,5 @@ pub fn land(reference: &str, by: Option<&str>) -> Result<Landing, String> {
         },
         rules: &rules,
     };
-    land_change(dock, reference, by, &config).map_err(|error| error.to_string())
+    act(dock, reference, &config).map_err(|error| error.to_string())
 }

@@ -16,18 +16,25 @@ pub enum Next {
 }
 
 pub fn next(report: &Report) -> Next {
-    let owed = |role: Role| {
+    let blocking = || {
         report
             .findings
             .iter()
-            .find(|finding| finding.severity == Severity::Error && finding.owed_by == role)
+            .filter(|finding| finding.severity == Severity::Error)
     };
+    let owed = |role: Role| blocking().find(|finding| finding.owed_by == role && !finding.last);
     let act = |finding: &Finding| Next::Do {
         who: finding.owed_by,
         action: finding.action.clone(),
         because: finding.message.clone(),
         held_by: finding.held_by.clone(),
     };
+    if let Some(last) = blocking().find(|finding| finding.last) {
+        return match (owed(Role::Author), owed(Role::Verifier)) {
+            (Some(finding), _) | (None, Some(finding)) => act(finding),
+            (None, None) => act(last),
+        };
+    }
     match (owed(Role::Author), owed(Role::Nobody), owed(Role::Verifier)) {
         (Some(finding), _, _) => act(finding),
         (None, Some(finding), _) => Next::Wait {

@@ -3,8 +3,8 @@ mod check;
 mod stats;
 
 pub use check::{
-    Bench, CheckError, Checked, Dock, Hold, How, Landing, Machine, Recorded, Run, Started, Told,
-    Tried, check, land, rehearse, submit, verdict, verify_start,
+    Bench, CheckError, Checked, Dock, Hold, How, Landing, Machine, Readying, Recorded, Run,
+    Started, Told, Tried, check, land, ready, rehearse, submit, verdict, verify_start,
 };
 pub use stats::{Rounds, Spans, Spread, Stats, stats};
 

@@ -5,8 +5,8 @@ use mergelint_engine::{
     Next, Report, Ruleset, evaluate, evaluate_since, next, touches, wanted_since,
 };
 use mergelint_model::{
-    Actor, Change, REPLACED_AT_MOST, Record, RecordKind, Scope, Severity, Sha, Verdict, Wanted,
-    is_agent_name,
+    Actor, Change, REPLACED_AT_MOST, Record, RecordKind, Role, Scope, Severity, Sha, Verdict,
+    Wanted, is_agent_name,
 };
 use mergelint_ports::{
     ChangeSource, Checkout, Lander, LocalError, PassCache, RecordWriter, Runner, SourceError,
@@ -80,6 +80,13 @@ pub struct Dock<'a> {
     pub lander: &'a dyn Lander,
     pub askers: Askers<'a>,
     pub rules: &'a Ruleset,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Readying {
+    NotDraft,
+    Refused(Report),
+    Marked(Sha),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -792,6 +799,26 @@ pub fn verify_start(
         (None, Ok(_)) => Hold::Unconfirmed("the change could not be read again".to_owned()),
     };
     Ok(started(hold, Some(standing)))
+}
+
+pub fn ready(dock: Dock<'_>, reference: &str) -> Result<Readying, CheckError> {
+    dock.lander.admits(reference).map_err(CheckError::Source)?;
+    let change = dock.changes.change(reference).map_err(CheckError::Source)?;
+    if !change.proposed.draft {
+        return Ok(Readying::NotDraft);
+    }
+    let answers = crate::asked(dock.askers, dock.rules, &change);
+    let report = evaluate(&change, dock.rules, &answers);
+    let owed = report.findings.iter().any(|finding| {
+        finding.severity == Severity::Error && !finding.last && finding.owed_by != Role::Nobody
+    });
+    if owed {
+        return Ok(Readying::Refused(report));
+    }
+    dock.lander
+        .ready(reference, &change.head)
+        .map_err(CheckError::Source)?;
+    Ok(Readying::Marked(change.head))
 }
 
 pub fn land(

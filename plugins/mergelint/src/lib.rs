@@ -297,10 +297,13 @@ fn not_draft(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
     if !change.proposed.draft {
         return Vec::new();
     }
-    vec![Found::author(
-        "the pull request is still a draft".to_owned(),
-        "mark it ready for review once nothing else stops it",
-    )]
+    vec![
+        Found::author(
+            "the pull request is still a draft".to_owned(),
+            "run `mergelint ready <change>` to mark it ready for review",
+        )
+        .after_the_rest(),
+    ]
 }
 
 const HOLDING: &str = "hold";
