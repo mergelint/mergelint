@@ -216,7 +216,7 @@ fn a_verdict_carried_across_a_rebase_counts_at_the_head_where_the_repository_let
 }
 
 #[test]
-fn a_change_landed_without_a_landed_record_or_without_times_is_left_out_of_the_times() {
+fn a_change_with_no_landed_record_has_no_time_to_landing_and_one_with_no_times_has_none() {
     let (b, c) = (sha('b'), sha('c'));
     let unlanded = landed(
         'b',
