@@ -913,6 +913,10 @@ fn a_draft_a_held_change_and_one_aimed_away_from_the_default_branch_do_not_merge
         proposed_found("mergelint/not-held", Options::new(), labelled(&["hold"]))[0].0,
         "the change is labelled hold, which holds it"
     );
+    assert_eq!(
+        proposed_found("mergelint/not-held", Options::new(), labelled(&["HOLD"]))[0].0,
+        "the change is labelled HOLD, which holds it"
+    );
     let ours: Options = [(
         "labels".to_owned(),
         Setting::Text("team:hold, rebasing".to_owned()),

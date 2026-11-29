@@ -506,8 +506,9 @@ repository turns them on:
 
 - `mergelint/not-draft` stops a pull request still marked as a draft.
 - `mergelint/not-held` stops a change carrying a label that holds it: `hold`,
-  or the labels `labels = "hold,rebasing"` names, joined by commas. It is owed
-  by nobody here: whoever put the label on takes it off.
+  or the labels `labels = "hold,rebasing"` names, joined by commas, in any
+  case, as GitHub takes label names. It is owed by nobody here: whoever put
+  the label on takes it off.
 - `mergelint/targets-default-branch` stops a pull request that merges into
   another branch than the default one, such as one stacked on another.
 

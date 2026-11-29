@@ -315,7 +315,11 @@ fn not_held(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
         .proposed
         .labels
         .iter()
-        .filter(|label| holding.contains(&label.as_str()))
+        .filter(|label| {
+            holding
+                .iter()
+                .any(|holds| holds.eq_ignore_ascii_case(label))
+        })
         .map(|label| Found::nobody(format!("the change is labelled {label}, which holds it")))
         .collect()
 }
