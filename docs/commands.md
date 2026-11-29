@@ -638,8 +638,10 @@ verified, in one of two ways:
 - Or name the head that was verified, `--head <full hash>`, and run it in any
   checkout of the repository; a verification that only reads the change needs
   no checkout of its head. It refuses when the change's head is any other
-  commit by then, and never looks at the checkout. The `mergelint.toml` it
-  reads is the one in the checkout it runs in, as for every command.
+  commit by then, and does not ask the checkout to be clean or at the head;
+  `HEAD` as the change still names the commit checked out. The
+  `mergelint.toml` it reads is the one in the checkout it runs in, as for
+  every command.
 
 Writes `mergelint-verdict sha=<head> verdict=<verdict>`, with `by=<name>` when
 given, as a comment on the pull request or the commit, and prints
