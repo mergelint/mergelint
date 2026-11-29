@@ -15,7 +15,7 @@ ask = "Read the diff and the messages and answer, with file and line: is each cl
 
 [[verify]]
 name = "full"
-ask = "Answer, with file and line, whether each claim is backed by a test that exercises it, whether there is a change nobody mentions, and whether anything that held before stops holding or being tested; then try for real, in a checkout of the head, the three things most likely to be wrong in how git or GitHub is driven. Stop at about fifteen minutes and say what was not tried."
+ask = "Answer, with file and line, whether each claim is backed by a test that exercises it, whether there is a change nobody mentions, and whether anything that held before stops holding or being tested; then try for real, in a checkout of the head, the three things most likely to be wrong. Stop at about fifteen minutes and say what was not tried."
 
 [records]
 reverify = "since-last-verdict"
