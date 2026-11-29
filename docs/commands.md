@@ -3,6 +3,7 @@
 | Command | Does | State |
 | --- | --- | --- |
 | `mergelint audit [--limit <n>]` | judges the last changes that reached the default branch, with or without a pull request, by today's rules and counts what stops them | built |
+| `mergelint stats [--limit <n>] [--json]` | how the last changes that reached the default branch went: verdicts that failed first, how long from the first checks to landing, the files most touched | built |
 | `mergelint can-merge <change> [--json]` | judges one change by the rules in the default branch's `mergelint.toml` | built |
 | `mergelint check` | runs the checks in `mergelint.toml` on this checkout as it is; records nothing | built |
 | `mergelint check <change> [--by <name>] [--replaces <commit>]` | runs them on the change's head and records the result, and with `--by` who the author is | built |
@@ -14,7 +15,6 @@
 | `mergelint next <change> [--as author\|verifier] [--by <name>] [--json]` | the one next thing to do for the change | built |
 | `mergelint rules` | lists the rules and presets the installed plugins define | built |
 | `mergelint --version` | prints the version | built |
-| `mergelint stats` | which changes failed verification more than once, and how long each step took | planned |
 | `mergelint why <change>` | explains each finding | planned |
 | `mergelint doctor` | checks the setup | planned |
 | `mergelint status` | where every open change stands | planned |
@@ -329,6 +329,47 @@ the oracle's service.
 | `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the change could not be read, the checkout is not clean or not at the head |
 
 A change that could not be judged is never reported as one that can merge.
+
+## `mergelint stats [--limit <n>] [--json]`
+
+Reads the last `n` changes that reached the default branch, 30 when left out
+and 200 at most, as `audit` does, and says how they went. It judges nothing
+and changes nothing.
+
+```text
+changes that reached the default branch: 30 (1 more could not be read)
+failed verification before landing: 12 of 29
+carried across a rebase: 2 of 29
+from the first checks to landing: median 15m, longest 1h43m, of 25
+from the first checks to the passing verdict: median 11m, longest 1h40m, of 25
+from the passing verdict to landing: median 1m, longest 2h05m, of 25
+landed at the depth: full 9, light 8, standard 12
+touched by a quarter of them or more:
+  14  docs/commands.md
+failed verification first:
+  #14  2 FAIL of 3 verdicts, 1h03m to land  feat: add search
+```
+
+- A change failed verification before landing when any verdict on it, at its
+  head or at a commit it grew from, is `FAIL`. A verdict that did not verify,
+  `cannot-run` or `not-run`, is not counted.
+- It was carried across a rebase when the checks at its head say `replaces=`.
+- The times are taken from when the comments holding the records were
+  written: from the first `checks` record to the `landed` record, split at the
+  newest passing verdict at the head. A change merged without
+  `mergelint land` has no `landed` record and is left out of the times, and
+  so is one whose forge does not say when its comments were written. A median
+  of an even number is the mean of the middle two.
+- The depth is the one the passing verdict at the head names; `no depth named`
+  counts those that name none.
+- A file is listed when at least two of the changes and a quarter of them
+  touch it, ten at most, the most touched first.
+
+With `--json`, the same as one object: `changes`, `unread`, `failed_first`,
+`carried`; `spans` with `to_land`, `to_verdict` and `verdict_to_land`, each
+`{"median", "longest", "of"}` in seconds or `null`; `depths` and `hotspots` as
+lists; and `rounds`, one entry for each change read, with its `verdicts`,
+`fails`, `depth`, `carried` and its three times in seconds or `null`.
 
 ## `mergelint audit [--limit <n>]`
 

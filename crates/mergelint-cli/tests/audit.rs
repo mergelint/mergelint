@@ -278,3 +278,89 @@ fn audit_follows_a_verdict_that_builds_on_one_at_an_earlier_commit_of_the_change
         );
     }
 }
+
+#[test]
+fn stats_says_how_the_changes_that_reached_the_default_branch_went() {
+    let (folder, tools) = folder("stats", "extends = [\"mergelint/recommended\"]\n");
+    let (a, c, head) = (sha('a'), sha('c'), sha('f'));
+    fs::write(
+        folder.join("line.json"),
+        line(&[(&a, Some(&c)), (&c, None)]),
+    )
+    .unwrap();
+    let record =
+        |line: String, at: &str| comment("octo", "OWNER", &format!("<!--\n{line}\n-->"), at);
+    let mut first = Pull::at(&head);
+    first.number = 14;
+    first.title = "feat: add search".to_owned();
+    first.files = vec!["docs/a.md".to_owned(), "src/x.rs".to_owned()];
+    first.comments = vec![
+        record(format!("mergelint-checks sha={head} result=pass"), "00"),
+        record(
+            format!("mergelint-verdict sha={head} verdict=FAIL by=v"),
+            "05",
+        ),
+        record(
+            format!("mergelint-verdict sha={head} verdict=PASS by=v depth=standard"),
+            "20",
+        ),
+        record(format!("mergelint-landed sha={head} as={a}"), "21"),
+    ];
+    let mut second = Pull::at(&head);
+    second.number = 13;
+    second.title = "docs: fix a link".to_owned();
+    second.files = vec!["docs/a.md".to_owned()];
+    second.comments = vec![
+        record(format!("mergelint-checks sha={head} result=pass"), "00"),
+        record(
+            format!("mergelint-verdict sha={head} verdict=PASS by=v"),
+            "03",
+        ),
+        record(format!("mergelint-landed sha={head} as={c}"), "10"),
+    ];
+    let pulls = [
+        (a.as_str(), Some(first.merged_into(HERE))),
+        (c.as_str(), Some(second.merged_into(HERE))),
+    ];
+    fs::write(folder.join("landed.json"), landed(HERE, &pulls)).unwrap();
+    let run = |arguments: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_mergelint"))
+            .args(arguments)
+            .current_dir(&folder)
+            .env("PATH", &tools)
+            .env("GITHUB_REPOSITORY", HERE)
+            .env_remove("GITHUB_TOKEN")
+            .env_remove("GH_TOKEN")
+            .output()
+            .unwrap()
+    };
+    let output = run(&["stats", "--limit", "2"]);
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "changes that reached the default branch: 2\n\
+         failed verification before landing: 1 of 2\n\
+         carried across a rebase: 0 of 2\n\
+         from the first checks to landing: median 15m, longest 21m, of 2\n\
+         from the first checks to the passing verdict: median 11m, longest 20m, of 2\n\
+         from the passing verdict to landing: median 4m, longest 7m, of 2\n\
+         landed at the depth: no depth named 1, standard 1\n\
+         touched by a quarter of them or more:\n\
+         \x20\x202  docs/a.md\n\
+         failed verification first:\n\
+         \x20\x20#14  1 FAIL of 2 verdicts, 21m to land  feat: add search\n"
+    );
+    let json: Value =
+        serde_json::from_slice(&run(&["stats", "--limit", "2", "--json"]).stdout).unwrap();
+    assert_eq!(
+        (
+            &json["changes"],
+            &json["failed_first"],
+            &json["spans"]["to_land"]["median"]
+        ),
+        (&Value::from(2), &Value::from(1), &Value::from(930))
+    );
+    assert_eq!(json["rounds"][0]["depth"], "standard");
+    assert_eq!(json["hotspots"][0]["path"], "docs/a.md");
+    assert_eq!(run(&["stats", "--limit", "0"]).status.code(), Some(2));
+}

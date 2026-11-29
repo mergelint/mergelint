@@ -6,6 +6,7 @@ mod init;
 mod oracle;
 mod plugins;
 mod record;
+mod stats;
 
 use mergelint_model::Sha;
 use std::io::{self, Write};
@@ -58,6 +59,10 @@ Commands:
                             prints it as JSON
   audit [--limit <n>]       Judge the last changes that reached the default branch,
                             with or without a pull request, by today's rules
+  stats [--limit <n>] [--json]
+                            How the last changes that reached the default
+                            branch went: verdicts that failed first, time from
+                            the first checks to landing, the files most touched
   rules                     List the rules and presets the installed plugins define
   --version                 Print the version
 ";
@@ -104,6 +109,20 @@ fn main() -> ExitCode {
             Some((extends, checks)) => told(init::run(&extends, &checks)),
             None => fail(USAGE, USAGE_ERROR),
         },
+        ["stats", rest @ ..] => {
+            let Some((given, plain)) = options(rest, &["--limit"], &["--json"]) else {
+                return fail(USAGE, USAGE_ERROR);
+            };
+            let limit = match given.value("--limit").map(str::parse::<usize>) {
+                None => 30,
+                Some(Ok(limit)) if (1..=200).contains(&limit) => limit,
+                Some(_) => return fail(USAGE, USAGE_ERROR),
+            };
+            if !plain.is_empty() {
+                return fail(USAGE, USAGE_ERROR);
+            }
+            told(stats::run(limit, given.has("--json")))
+        }
         ["audit"] => told(audit::run(30)),
         ["audit", "--limit", limit] => match limit.parse::<usize>() {
             Ok(limit) if (1..=200).contains(&limit) => told(audit::run(limit)),
