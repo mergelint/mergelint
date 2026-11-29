@@ -453,6 +453,29 @@ fn starting_to_verify_says_so_when_where_the_change_stands_cannot_be_worked_out(
 }
 
 #[test]
+fn starting_to_verify_head_names_the_commit_it_stands_for_in_the_verdict_it_asks_for() {
+    let config = "extends = [\"mergelint/recommended\"]\n";
+    let checkout = commit_checkout("verify-start-head", config, Vec::new());
+    let head = checkout.head.clone();
+    let mut commit = Commit::at(&head);
+    commit.comments = vec![comment(
+        "octo",
+        "OWNER",
+        &format!("<!--\nmergelint-verify-start sha={head} by=verifier-a\n-->\n### Verifying"),
+        "50",
+    )];
+    fs::write(checkout.root.join("graphql-after.json"), commit.reply()).unwrap();
+    let output = checkout.run(&["verify-start", "HEAD", "--by", "verifier-a"]);
+    let shown = text(output.stdout);
+    assert!(
+        shown.ends_with(&format!(
+            "started: verifier-a is verifying {head}; record the verdict with `mergelint verdict {head} <verdict> --by verifier-a --head {head}`\n"
+        )),
+        "{shown}"
+    );
+}
+
+#[test]
 fn starting_to_verify_is_recorded_on_the_change_and_says_what_is_asked() {
     let config = "extends = [\"mergelint/recommended\"]\n\n[[verify]]\nname = \"light\"\nonly = [\"*.toml\"]\nask = \"Read it.\"\n";
     let checkout = checkout("verify-start", config);
