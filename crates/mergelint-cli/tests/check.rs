@@ -635,7 +635,7 @@ fn the_comment_is_completed_with_where_the_change_stands_and_older_records_are_r
     let output = checkout.check();
     let shown = text(output.stdout);
     assert!(
-        shown.contains(&format!("now: it cannot merge yet. Next, the verifier: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name> --head {}`.\n", checkout.head)),
+        shown.contains(&format!("now: it cannot merge yet. Next, the verifier: verify the head (Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?), then record it with `mergelint verdict 7 <verdict> --by <your name> --head {}`.\n", checkout.head)),
         "{shown}"
     );
     assert_eq!(

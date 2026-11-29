@@ -90,11 +90,13 @@ fn ci_passes(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
         .collect()
 }
 
+const UNASKED: &str = "Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?";
+
 fn at_depth(depth: Option<&String>, ask: Option<&String>) -> String {
-    match (depth, ask) {
-        (Some(depth), Some(ask)) => format!(" at the depth `{depth}` ({ask})"),
-        (Some(depth), None) => format!(" at the depth `{depth}`"),
-        (None, _) => String::new(),
+    let ask = ask.map_or(UNASKED, String::as_str);
+    match depth {
+        Some(depth) => format!(" at the depth `{depth}` ({ask})"),
+        None => format!(" ({ask})"),
     }
 }
 

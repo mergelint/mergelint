@@ -39,11 +39,11 @@ docs is not verified like a change to the code:
 [[verify]]
 name = "light"
 only = ["docs/**", "**/*.md"]
-ask  = "Run the checks, read the diff, confirm each changed sentence is true of the code."
+ask  = "Read the diff without running anything: is each changed sentence true of the code, and does each changed test check what its name says?"
 
 [[verify]]
 name = "full"
-ask  = "Try what the change claims for real, and what it touches."
+ask  = "Read the diff against what the messages claim, then try for real, in a checkout of the head, the three things most likely to be wrong."
 ```
 
 ## Status

@@ -381,7 +381,7 @@ fn a_verifier_is_told_the_depth_the_change_is_asked_for_and_what_that_means() {
         [(
             format!("the newest verdict at head {head} is not-run"),
             format!(
-                "verify the head where it can be run at the depth `full`, then record it with `mergelint verdict <change> <verdict> --by <your name> --head {head}`"
+                "verify the head where it can be run at the depth `full` (Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?), then record it with `mergelint verdict <change> <verdict> --by <your name> --head {head}`"
             )
         )]
     );
@@ -390,7 +390,7 @@ fn a_verifier_is_told_the_depth_the_change_is_asked_for_and_what_that_means() {
         [(
             format!("no verdict was recorded at head {head}"),
             format!(
-                "verify the head, then record it with `mergelint verdict <change> <verdict> --by <your name> --head {head}`"
+                "verify the head (Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?), then record it with `mergelint verdict <change> <verdict> --by <your name> --head {head}`"
             )
         )]
     );
@@ -406,7 +406,7 @@ fn a_verifier_is_told_how_to_read_the_whole_change_when_its_base_is_known() {
     assert_eq!(
         asked_over(Vec::new(), &CODE, Vec::new(), Some(span))[0].1,
         format!(
-            "verify the head, reading `git diff {base}...{head}` and the messages in `git log --reverse {base}..{head}`, then record it with `mergelint verdict <change> <verdict> --by <your name> --head {head}`"
+            "verify the head (Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?), reading `git diff {base}...{head}` and the messages in `git log --reverse {base}..{head}`, then record it with `mergelint verdict <change> <verdict> --by <your name> --head {head}`"
         )
     );
 }
@@ -445,7 +445,7 @@ fn a_verdict_given_at_a_lighter_depth_than_the_change_asks_for_does_not_cover_it
                     "the newest verdict at head {head} was given at the depth `{recorded}`, which does not cover what this change asks for"
                 ),
                 format!(
-                    "verify the head at the depth `full`, then record it with `mergelint verdict <change> <verdict> --by <your name> --head {head}`"
+                    "verify the head at the depth `full` (Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?), then record it with `mergelint verdict <change> <verdict> --by <your name> --head {head}`"
                 )
             )]
         );
@@ -714,7 +714,7 @@ fn a_verdict_about_what_changed_since_another_counts_only_where_the_repository_s
                 "a".repeat(40)
             ),
             format!(
-                "verify the head at the depth `full`, then record it with `mergelint verdict <change> <verdict> --by <your name> --head {}`",
+                "verify the head at the depth `full` (Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?), then record it with `mergelint verdict <change> <verdict> --by <your name> --head {}`",
                 "b".repeat(40)
             )
         )]
@@ -751,7 +751,7 @@ fn a_verifier_is_told_what_changed_since_the_last_verdict_and_how_deep_that_is()
     assert_eq!(
         told(false, Verdict::Fail),
         format!(
-            "verify the head at the depth `full`, then record it with `mergelint verdict <change> <verdict> --by <your name> --head {}`",
+            "verify the head at the depth `full` (Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?), then record it with `mergelint verdict <change> <verdict> --by <your name> --head {}`",
             "b".repeat(40)
         )
     );

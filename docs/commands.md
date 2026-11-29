@@ -105,11 +105,11 @@ only = ["**/*.lock"]
 [[verify]]
 name = "light"
 only = ["docs/**", "**/*.md"]
-ask  = "Run the checks, read the diff, confirm each changed sentence is true of the code."
+ask  = "Read the diff without running anything: is each changed sentence true of the code, and does each changed test check what its name says?"
 
 [[verify]]
 name = "full"
-ask  = "Try what the change claims for real, and what it touches."
+ask  = "Read the diff against what the messages claim, then try for real, in a checkout of the head, the three things most likely to be wrong."
 ```
 
 - The depths are listed lightest first. A change gets the first one whose
@@ -117,7 +117,8 @@ ask  = "Try what the change claims for real, and what it touches."
   change of no paths at all. The last depth may leave `only` out and then
   takes whatever is left. A change no depth takes is asked for everything.
 - `ask` is one line saying what a verifier does at that depth. `next` gives it
-  to the verifier, and the comment a verdict writes repeats it.
+  to the verifier, and the comment a verdict writes repeats it. Where a depth
+  has no `ask`, or the repository names no depths, `next` asks: "Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?"
 - `verdict` works the depth out from the change and writes it into its record
   as `depth=<name>`. The verifier does not choose it.
 - `mergelint/verdict-covers-head` accepts a passing verdict given at the depth
@@ -622,8 +623,8 @@ do next, and who does it.
 
 ```text
 author: run `mergelint check 7` in a clean checkout of the head (no checks were recorded at head 4f0c...)
-verifier: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name> --head 4f0c...` (no verdict was recorded at head 4f0c...)
-verifier: verify the head at the depth `light` (Run the checks, read the diff.), then record it with `mergelint verdict 7 <verdict> --by <your name> --head 4f0c...` (no verdict was recorded at head 4f0c...)
+verifier: verify the head (Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?), then record it with `mergelint verdict 7 <verdict> --by <your name> --head 4f0c...` (no verdict was recorded at head 4f0c...)
+verifier: verify the head at the depth `light` (Read the diff without running anything: is each changed sentence true of the code, and does each changed test check what its name says?), then record it with `mergelint verdict 7 <verdict> --by <your name> --head 4f0c...` (no verdict was recorded at head 4f0c...)
 verifier: read the verdict at 9a1b... and verify what changed since it, 1 commit at the depth `light` (Read the diff.), reading `git diff 9a1b2c..4f0c8d` and the messages in `git log --reverse 9a1b2c..4f0c8d`, then record it with `mergelint verdict 7 <verdict> --by <your name> --head 4f0c...` (no verdict was recorded at head 4f0c...)
 wait: the CI check "build" has not finished
 done: can merge
@@ -726,7 +727,7 @@ Says that `<name>` has started verifying the change's head, so that two
 verifiers do not do the same work. Run it before verifying.
 
 ```text
-depth: light (Run the checks, read the diff.)
+depth: light (Read the diff without running anything: is each changed sentence true of the code, and does each changed test check what its name says?)
 started: verifier-a is verifying 4f0c...; record the verdict with `mergelint verdict 7 <verdict> --by verifier-a --head 4f0c...`
 ```
 

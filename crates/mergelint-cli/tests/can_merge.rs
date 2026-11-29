@@ -250,7 +250,7 @@ fn next_names_the_one_thing_to_do_and_who_does_it() {
     assert_eq!(
         next("next-unverified", &[checks()], &[]),
         format!(
-            "verifier: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name> --head {head}` (no verdict was recorded at head {head})\n"
+            "verifier: verify the head (Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?), then record it with `mergelint verdict 7 <verdict> --by <your name> --head {head}` (no verdict was recorded at head {head})\n"
         )
     );
     assert_eq!(
@@ -275,7 +275,7 @@ fn next_answers_for_the_role_that_asks() {
     assert_eq!(
         next("next-author-waits", &[checks()], &["--as", "author"]),
         format!(
-            "wait: the verifier acts first: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name> --head {head}`\n"
+            "wait: the verifier acts first: verify the head (Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?), then record it with `mergelint verdict 7 <verdict> --by <your name> --head {head}`\n"
         )
     );
     assert_eq!(
@@ -321,7 +321,7 @@ fn a_repository_can_name_its_own_command_as_the_forge() {
     assert_eq!(
         text(output.stdout),
         format!(
-            "verifier: verify the head, then record it with `mergelint verdict !42 <verdict> --by <your name> --head {head}` (no verdict was recorded at head {head})\n"
+            "verifier: verify the head (Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?), then record it with `mergelint verdict !42 <verdict> --by <your name> --head {head}` (no verdict was recorded at head {head})\n"
         )
     );
 }
@@ -454,13 +454,13 @@ fn a_verifier_waits_while_another_one_has_started_on_the_same_head() {
         )
         .0,
         format!(
-            "do: verify the head, then record it with `mergelint verdict 7 <verdict> --by verifier-b --head {head}` (no verdict was recorded at head {head})\n"
+            "do: verify the head (Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?), then record it with `mergelint verdict 7 <verdict> --by verifier-b --head {head}` (no verdict was recorded at head {head})\n"
         )
     );
     assert_eq!(
         says("held-next-anyone", &["next", "7"]).0,
         format!(
-            "verifier: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name> --head {head}` (no verdict was recorded at head {head}; `verifier-b` has started)\n"
+            "verifier: verify the head (Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?), then record it with `mergelint verdict 7 <verdict> --by <your name> --head {head}` (no verdict was recorded at head {head}; `verifier-b` has started)\n"
         )
     );
     assert_eq!(
@@ -871,7 +871,7 @@ fn a_person_who_names_themselves_as_the_verifier_of_their_own_change_is_not_one(
 fn a_verdict_is_offered_to_build_on_only_where_the_rules_would_take_what_is_built_on_it() {
     let (head, earlier) = ("b".repeat(40), "a".repeat(40));
     let whole = format!(
-        "do: verify the head at the depth `full`, then record it with `mergelint verdict 7 <verdict> --by <your name> --head {head}` (no verdict was recorded at head {head})\n"
+        "do: verify the head at the depth `full` (Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?), then record it with `mergelint verdict 7 <verdict> --by <your name> --head {head}` (no verdict was recorded at head {head})\n"
     );
     let built_on = format!(
         "do: read the verdict at {earlier} and verify what changed since it, 2 commits at the depth `light` (Read the diff.), reading `git diff {earlier}..{head}` and the messages in `git log --reverse {earlier}..{head}`, then record it with `mergelint verdict 7 <verdict> --by <your name> --head {head}` (no verdict was recorded at head {head})\n"
@@ -1066,7 +1066,7 @@ fn can_merge_and_next_say_the_same_in_json() {
                 "level": "error",
                 "message": format!("no verdict was recorded at head {head}"),
                 "owed_by": "verifier",
-                "action": "verify the head, then record it with `mergelint verdict <change> <verdict> --by <your name> --head ".to_owned() + &head + "`",
+                "action": "verify the head (Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?), then record it with `mergelint verdict <change> <verdict> --by <your name> --head ".to_owned() + &head + "`",
                 "held_by": null
             }]
         })
@@ -1091,7 +1091,7 @@ fn can_merge_and_next_say_the_same_in_json() {
         serde_json::json!({
             "answer": "do",
             "who": "verifier",
-            "action": format!("verify the head, then record it with `mergelint verdict 7 <verdict> --by verifier-a --head {head}`"),
+            "action": format!("verify the head (Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?), then record it with `mergelint verdict 7 <verdict> --by verifier-a --head {head}`"),
             "because": format!("no verdict was recorded at head {head}"),
             "held_by": null
         })
@@ -1116,7 +1116,7 @@ fn can_merge_and_next_say_the_same_in_json() {
         serde_json::json!({
             "answer": "wait",
             "who": "verifier",
-            "action": format!("verify the head, then record it with `mergelint verdict 7 <verdict> --by verifier-a --head {head}`"),
+            "action": format!("verify the head (Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?), then record it with `mergelint verdict 7 <verdict> --by verifier-a --head {head}`"),
             "because": "`verifier-b` started verifying this head; take it over with `mergelint verify-start 7 --by <your name> --take-over` only if they have stopped",
             "held_by": "verifier-b"
         })
