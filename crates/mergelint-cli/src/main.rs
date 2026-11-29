@@ -31,12 +31,15 @@ Commands:
   submit <change> --by <name>
                             Record who the author of the change is
   verdict <change> <verdict> [--by <name>] [--notes <file>] [--whole]
+          [--head <commit>]
                             Record a verdict at the change's head:
                             PASS, PASS+NOTES, FAIL, cannot-run or not-run.
                             --notes puts the file's text, what was verified and
                             how, in the same comment. --whole says the whole
                             change was verified, where the repository would let
-                            the verdict build on an earlier one
+                            the verdict build on an earlier one. --head names
+                            the head that was verified, by its full hash, so no
+                            checkout of it is needed
   verify-start <change> --by <name> [--take-over]
                             Record that <name> has started verifying the head,
                             so that another verifier waits; says no when someone
@@ -171,8 +174,17 @@ fn main() -> ExitCode {
             }
         }
         ["verdict", rest @ ..] => {
-            let Some((given, plain)) = options(rest, &["--by", "--notes"], &["--whole"]) else {
+            let Some((given, plain)) = options(rest, &["--by", "--notes", "--head"], &["--whole"])
+            else {
                 return fail(USAGE, USAGE_ERROR);
+            };
+            let head = match full_hash(
+                given.value("--head"),
+                "--head",
+                "the head that was verified",
+            ) {
+                Ok(head) => head,
+                Err(code) => return code,
             };
             match plain.as_slice() {
                 [reference, token] if mergelint_model::Verdict::parse(token).is_none() => fail(
@@ -187,6 +199,7 @@ fn main() -> ExitCode {
                     given.value("--by"),
                     given.value("--notes"),
                     given.has("--whole"),
+                    head.as_ref(),
                 )),
                 _ => fail(USAGE, USAGE_ERROR),
             }
@@ -209,20 +222,13 @@ fn main() -> ExitCode {
             if plain.is_empty() && given.value("--replaces").is_some() {
                 return fail(USAGE, USAGE_ERROR);
             }
-            let replaces = match given
-                .value("--replaces")
-                .map(|earlier| (earlier, Sha::parse(earlier)))
-            {
-                Some((earlier, Err(_))) => {
-                    return fail(
-                        &format!(
-                            "mergelint: --replaces takes the full hash of the commit this one replaces, not \"{earlier}\"\n"
-                        ),
-                        USAGE_ERROR,
-                    );
-                }
-                Some((_, Ok(earlier))) => Some(earlier),
-                None => None,
+            let replaces = match full_hash(
+                given.value("--replaces"),
+                "--replaces",
+                "the commit this one replaces",
+            ) {
+                Ok(replaces) => replaces,
+                Err(code) => return code,
             };
             match (plain.as_slice(), given.value("--by")) {
                 ([], None) => match check::try_out(given.has("--fresh")) {
@@ -246,6 +252,17 @@ fn main() -> ExitCode {
             }
         }
         _ => fail(USAGE, USAGE_ERROR),
+    }
+}
+
+fn full_hash(given: Option<&str>, option: &str, of: &str) -> Result<Option<Sha>, ExitCode> {
+    match given.map(|word| (word, Sha::parse(word))) {
+        Some((word, Err(_))) => Err(fail(
+            &format!("mergelint: {option} takes the full hash of {of}, not \"{word}\"\n"),
+            USAGE_ERROR,
+        )),
+        Some((_, Ok(sha))) => Ok(Some(sha)),
+        None => Ok(None),
     }
 }
 

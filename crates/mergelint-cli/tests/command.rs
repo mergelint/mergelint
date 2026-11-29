@@ -86,17 +86,27 @@ fn an_unknown_command_prints_the_usage_and_exits_2() {
 }
 
 #[test]
-fn a_commit_a_head_replaces_is_named_by_its_full_hash_or_it_is_a_usage_error() {
-    for earlier in ["HEAD~1", "abc1234", "HEAD"] {
-        let output = mergelint(&["check", "7", "--replaces", earlier]);
-        assert_eq!(output.status.code(), Some(2), "{earlier}");
-        assert!(output.stdout.is_empty());
-        assert_eq!(
-            String::from_utf8(output.stderr).unwrap(),
-            format!(
-                "mergelint: --replaces takes the full hash of the commit this one replaces, not \"{earlier}\"\n"
-            )
-        );
+fn a_commit_given_to_an_option_is_named_by_its_full_hash_or_it_is_a_usage_error() {
+    let asked = [
+        (
+            &["check", "7", "--replaces"][..],
+            "--replaces takes the full hash of the commit this one replaces",
+        ),
+        (
+            &["verdict", "7", "PASS", "--head"][..],
+            "--head takes the full hash of the head that was verified",
+        ),
+    ];
+    for (arguments, says) in asked {
+        for commit in ["HEAD~1", "abc1234", "HEAD"] {
+            let output = mergelint(&[arguments, &[commit]].concat());
+            assert_eq!(output.status.code(), Some(2), "{arguments:?} {commit}");
+            assert!(output.stdout.is_empty());
+            assert_eq!(
+                String::from_utf8(output.stderr).unwrap(),
+                format!("mergelint: {says}, not \"{commit}\"\n")
+            );
+        }
     }
 }
 

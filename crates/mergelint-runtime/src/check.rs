@@ -91,6 +91,7 @@ pub enum Landing {
 pub struct How<'a> {
     pub notes: Option<&'a str>,
     pub whole: bool,
+    pub head: Option<&'a Sha>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,6 +116,7 @@ pub enum CheckError {
     NoChecks,
     Dirty(Sha),
     NotAtHead { head: Sha, checkout: Sha },
+    NotTheHeadVerified { head: Sha, verified: Sha },
     InvalidName(String),
     NotesTooLong(usize),
     Source(SourceError),
@@ -134,6 +136,10 @@ impl fmt::Display for CheckError {
             Self::NotAtHead { head, checkout } => write!(
                 formatter,
                 "the change's head is {head} and this checkout is at {checkout}; push, or check out that commit"
+            ),
+            Self::NotTheHeadVerified { head, verified } => write!(
+                formatter,
+                "the change's head is {head}, not {verified}; a verdict is about the commit that was verified, so verify {head}"
             ),
             Self::InvalidName(name) => write!(
                 formatter,
@@ -521,6 +527,20 @@ fn at_head(bench: Bench<'_>, reference: &str) -> Result<Change, CheckError> {
     Ok(change)
 }
 
+fn verified_head(bench: Bench<'_>, reference: &str, verified: &Sha) -> Result<Change, CheckError> {
+    let change = bench
+        .changes
+        .change(reference)
+        .map_err(CheckError::Source)?;
+    if &change.head != verified {
+        return Err(CheckError::NotTheHeadVerified {
+            head: change.head,
+            verified: verified.clone(),
+        });
+    }
+    Ok(change)
+}
+
 fn named(by: Option<&str>) -> Result<Option<&str>, CheckError> {
     match by {
         Some(name) if !is_agent_name(name) => Err(CheckError::InvalidName(name.to_owned())),
@@ -536,13 +556,16 @@ pub fn verdict(
     how: How<'_>,
     config: &Config,
 ) -> Result<Recorded, CheckError> {
-    let How { notes, whole } = how;
+    let How { notes, whole, head } = how;
     let by = named(by)?;
     let length = notes.map_or(0, |notes| notes.chars().count());
     if length > NOTES {
         return Err(CheckError::NotesTooLong(length));
     }
-    let before = at_head(bench, reference)?;
+    let before = match head {
+        Some(verified) => verified_head(bench, reference, verified)?,
+        None => at_head(bench, reference)?,
+    };
     let head = before.head.clone();
     let since = crate::since_last_verdict(
         bench.changes,

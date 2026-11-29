@@ -7,7 +7,7 @@
 | `mergelint check` | runs the checks in `mergelint.toml` on this checkout as it is; records nothing | built |
 | `mergelint check <change> [--by <name>] [--replaces <commit>]` | runs them on the change's head and records the result, and with `--by` who the author is | built |
 | `mergelint submit <change> --by <name>` | records who the author of the change is | built |
-| `mergelint verdict <change> <verdict> [--by <name>] [--notes <file>] [--whole]` | records a verdict at the change's head, with what was verified | built |
+| `mergelint verdict <change> <verdict> [--by <name>] [--notes <file>] [--whole] [--head <commit>]` | records a verdict at the change's head, with what was verified | built |
 | `mergelint verify-start <change> --by <name> [--take-over]` | records that a verifier has started on the change's head, so that another one waits | built |
 | `mergelint land <change> [--by <name>]` | judges the change and, only when it can merge, merges it at exactly the head it judged; records that it landed | built |
 | `mergelint init [--extends <preset>]... [--check <name>=<command>]...` | writes a first `mergelint.toml` | built |
@@ -626,12 +626,20 @@ Writes `mergelint-submit sha=<head> by=<name>`: the author of the change
 is the agent of that name, not the account that opened it. Agents that share
 one account need it, or every verdict from that account is the author's own.
 
-## `mergelint verdict <change> <verdict> [--by <name>] [--notes <file>] [--whole]`
+## `mergelint verdict <change> <verdict> [--by <name>] [--notes <file>] [--whole] [--head <commit>]`
 
-Run at the root of a checkout of the change's head. The verdict is
-`PASS`, `PASS+NOTES`, `FAIL`, `cannot-run` or `not-run`. Refuses, like
-`check <change>`, when the checkout has uncommitted changes or is not at
-the head: a verdict is about the commit it names.
+The verdict is `PASS`, `PASS+NOTES`, `FAIL`, `cannot-run` or `not-run`. A
+verdict is about the commit it names, so `verdict` has to know which head was
+verified, in one of two ways:
+
+- Run at the root of a checkout of the change's head. It refuses, like
+  `check <change>`, when the checkout has uncommitted changes or is not at
+  the head.
+- Or name the head that was verified, `--head <full hash>`, and run it in any
+  checkout of the repository; a verification that only reads the change needs
+  no checkout of its head. It refuses when the change's head is any other
+  commit by then, and never looks at the checkout. The `mergelint.toml` it
+  reads is the one in the checkout it runs in, as for every command.
 
 Writes `mergelint-verdict sha=<head> verdict=<verdict>`, with `by=<name>` when
 given, as a comment on the pull request or the commit, and prints

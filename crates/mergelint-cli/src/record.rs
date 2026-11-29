@@ -2,7 +2,7 @@ use crate::check::{config, machine, now, rules};
 use crate::forge::Forge;
 use crate::oracle;
 use mergelint_adapter_local::Local;
-use mergelint_model::Verdict;
+use mergelint_model::{Sha, Verdict};
 use mergelint_runtime::{
     Bench, Dock, Hold, How, Landing, Started, land as land_change, submit as submit_change,
     verdict as record_verdict, verify_start,
@@ -15,6 +15,7 @@ pub fn verdict(
     by: Option<&str>,
     notes: Option<&str>,
     whole: bool,
+    head: Option<&Sha>,
 ) -> Result<String, String> {
     let verdict = Verdict::parse(token).ok_or_else(|| {
         format!("{token} is not a verdict; use PASS, PASS+NOTES, FAIL, cannot-run or not-run")
@@ -42,6 +43,7 @@ pub fn verdict(
     let how = How {
         notes: notes.as_deref(),
         whole,
+        head,
     };
     let recorded = record_verdict(bench, reference, verdict, by, how, &config)
         .map_err(|error| error.to_string())?;

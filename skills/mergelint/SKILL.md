@@ -144,9 +144,11 @@ user has said this repository works that way.
    this head: stop, and report that instead of verifying it a second time. Use
    `--take-over` only when you were told the other one has stopped. When it
    begins `started:`, the head is yours until you record a verdict.
-2. Check out the head of the change: the pull request's head, or the commit.
-   Change nothing. Ask `mergelint next <change> --as verifier --by <your name>`
-   what is asked of you. When the line names a depth, as in "verify the head at the depth
+2. Ask `mergelint next <change> --as verifier --by <your name>` what is asked
+   of you. Check out the head of the change, the pull request's head or the
+   commit, when you are to run anything, and change nothing in it. Reading
+   alone needs no checkout of it: fetch the head and read it with
+   `git show <head>:<path>`, `git diff` and `git grep <pattern> <head>`. When the line names a depth, as in "verify the head at the depth
    `light` (...)", the words in brackets are what this repository asks at that
    depth: do that and stop there. A deeper look than was asked for costs the
    people waiting, and the repository has already decided what this kind of
@@ -181,8 +183,11 @@ user has said this repository works that way.
    `mergelint verdict <change> <verdict> --by <your name> --notes <that file>`
 
    Like `check <change>`, it refuses unless the checkout is clean and at the
-   head of the change, so leave nothing behind in it. Keep the notes under
-   60,000 characters.
+   head of the change, so leave nothing behind in it. When you verified
+   without a checkout of the head, add `--head <full hash of the head you
+   verified>` and run it from any checkout of the repository; it refuses when
+   the head has moved since, and then the new head needs verifying. Keep the
+   notes under 60,000 characters.
 
    Always give `--by`. A verdict that names nobody, from an account the
    author also uses, counts as the author's own. The notes go into the same
@@ -261,7 +266,7 @@ the merge. It does not mean you may skip a step the user asked for.
 | `mergelint check <change> --by <name> [--replaces <commit>]` | runs them at the head; records the result and the author, and after a rebase whether the head is the same change as that commit |
 | `mergelint submit <change> --by <name>` | records who the author is, on its own |
 | `mergelint verify-start <change> --by <name>` | says you have started verifying the head; tells you to wait when someone else has |
-| `mergelint verdict <change> <verdict> --by <name> --notes <file>` | records a verdict at the head, with what was verified |
+| `mergelint verdict <change> <verdict> --by <name> --notes <file> [--head <commit>]` | records a verdict at the head, with what was verified |
 | `mergelint can-merge <change>` | judges the change by the rules |
 | `mergelint land <change> --by <name>` | judges it and, only when it can merge, merges it at the commit it judged |
 | `mergelint next <change> --as <author\|verifier> --by <name>` | the one next thing to do, for you |

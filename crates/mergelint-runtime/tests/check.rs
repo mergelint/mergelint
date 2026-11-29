@@ -32,6 +32,7 @@ fn verdict(
         How {
             notes,
             whole: false,
+            head: None,
         },
         config,
     )
@@ -658,6 +659,41 @@ fn a_verdict_is_refused_away_from_the_head_or_over_uncommitted_changes() {
         CheckError::Dirty(sha("b"))
     );
     assert!(moved.written.borrow().is_empty() && forge.written.borrow().is_empty());
+}
+
+#[test]
+fn a_verdict_that_names_the_head_it_verified_needs_no_checkout_of_it() {
+    let config = parse("").unwrap();
+    let elsewhere = desk("a", false);
+    let named = |forge: &Forge, head: &Sha| {
+        mergelint_runtime::verdict(
+            bench(forge, &elsewhere),
+            "7",
+            Verdict::Pass,
+            Some("verifier"),
+            How {
+                notes: None,
+                whole: false,
+                head: Some(head),
+            },
+            &config,
+        )
+    };
+    let unmoved = forge("b");
+    assert_eq!(named(&unmoved, &sha("b")).unwrap().head, sha("b"));
+    assert!(unmoved.written.borrow()[0].starts_with(&format!(
+        "7: <!--\nmergelint-verdict sha={} verdict=PASS by=verifier\n-->\n",
+        "b".repeat(40)
+    )));
+    let moved = forge("c");
+    assert_eq!(
+        named(&moved, &sha("b")).unwrap_err(),
+        CheckError::NotTheHeadVerified {
+            head: sha("c"),
+            verified: sha("b"),
+        }
+    );
+    assert!(moved.written.borrow().is_empty());
 }
 
 #[test]
@@ -1585,6 +1621,7 @@ fn a_verdict_is_not_recorded_when_the_forge_cannot_say_what_changed_since_the_la
         How {
             notes: None,
             whole: true,
+            head: None,
         },
         &parse(BUILDING).unwrap(),
     )
@@ -1607,6 +1644,7 @@ fn a_verdict_is_about_the_whole_change_when_asked_so_or_when_nothing_was_verifie
         How {
             notes: None,
             whole: true,
+            head: None,
         },
         &parse(BUILDING).unwrap(),
     )
