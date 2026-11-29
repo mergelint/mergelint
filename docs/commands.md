@@ -431,7 +431,7 @@ instead of the lines; the exit code is the same:
       "level": "error",
       "message": "no verdict was recorded at head 4f0c...",
       "owed_by": "verifier",
-      "action": "verify the head, then record it with `mergelint verdict <change> <verdict> --by <your name> --head 4f0c...`",
+      "action": "verify the head (Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?), then record it with `mergelint verdict <change> <verdict> --by <your name> --head 4f0c...`",
       "held_by": null
     }
   ]
@@ -675,7 +675,7 @@ started and how to take it over, as the line does. A `wait` for something
 nobody here can do, such as CI that is still running, gives only `because`:
 
 ```json
-{"answer": "do", "who": "verifier", "action": "verify the head, then record it with `mergelint verdict 7 <verdict> --by verifier-a --head 4f0c...`", "because": "no verdict was recorded at head 4f0c...", "held_by": null}
+{"answer": "do", "who": "verifier", "action": "verify the head (Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?), then record it with `mergelint verdict 7 <verdict> --by verifier-a --head 4f0c...`", "because": "no verdict was recorded at head 4f0c...", "held_by": null}
 {"answer": "wait", "because": "the CI check \"build\" has not finished"}
 {"answer": "done"}
 ```

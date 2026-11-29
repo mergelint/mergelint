@@ -152,13 +152,13 @@ user has said this repository works that way.
    of the change, the pull request's head or the commit, when you are to run
    anything, and change nothing in it. Reading alone needs no checkout of it:
    read it with `git diff`, `git show <head>:<path>` and
-   `git grep <pattern> <head>`. When the line names a depth, as in "verify the
-   head at the depth `light` (...)", the words in brackets are what this
-   repository asks at that
-   depth: do that and stop there. A deeper look than was asked for costs the
+   `git grep <pattern> <head>`. The words in brackets on the line, as in
+   "verify the head at the depth `light` (...)", are what this repository
+   asks at that depth, or, where it asks nothing of its own, the questions of
+   step 3: do that and stop there. A deeper look than was asked for costs the
    people waiting, and the repository has already decided what this kind of
    change needs. Step 3 is then about how to do what was asked, not a reason
-   to do more. When the line names no depth, step 3 is the whole of it.
+   to do more.
 
    When the line says "read the verdict at `<commit>` and verify what changed
    since it", or "read the FAIL at `<commit>`", an earlier verification of
