@@ -544,9 +544,10 @@ comment it writes.
   named by a URL has to be on the host and in the repository `land` is run
   in, and is refused before it is read or judged otherwise. The rules that
   judge a change are the ones in the `mergelint.toml` on this repository's
-  default branch, and they are that repository's to state. When mergelint cannot tell which repository
-  this is, nothing is landed. Through a forge given by a command, which
-  repository a reference is in is the command's to know.
+  default branch, or in the directory's until the default branch has one, and
+  they are that repository's to state. When mergelint cannot tell which
+  repository this is, nothing is landed. Through a forge given by a command,
+  which repository a reference is in is the command's to know.
 - **A commit that is the head of a pull request**, named by its hash, is
   judged as that pull request and landed as a commit: the default branch
   moves forward to it, `[land] method` is not used, and the record goes on the
