@@ -175,12 +175,19 @@ user has said this repository works that way.
    (`git fetch`, then `git diff origin/<default branch>...<commit>`), not only
    the last commit. When you may not fetch in this checkout, ask the forge
    what lies between the two; on GitHub that is
-   `gh api repos/<owner>/<name>/compare/<default branch>...<full hash>`. Run it,
-   try the behaviour the description claims, read the diff against what it says
-   it does. Reading the author's summary is not
-   verifying. Run the checks with `mergelint check --fresh --show`: a pass
-   remembered from the author's run is the author's evidence, not yours, and
-   `--show` prints what the checks printed, so you see what ran.
+   `gh api repos/<owner>/<name>/compare/<default branch>...<full hash>`. Read
+   the diff against what the messages and the description say it does;
+   reading the author's summary is not verifying. Answer, with file and line:
+   - Is each claim backed by a test that exercises it, in the change or
+     already there?
+   - Is there a change the messages and the description do not mention?
+   - Does anything that held before stop holding, or stop being tested?
+
+   A claim with no test, a change nobody mentions, or something that no
+   longer holds is a `FAIL`. The checks that passed at the head ran on exactly
+   its files: do not run them again unless what was asked says so. Run or try
+   something yourself, in a checkout of the head, when what was asked says
+   so, or when a claim can be settled no other way.
 4. Write what you ran and what you saw to a file outside the checkout, then
    record your verdict at the root of the checkout:
    `mergelint verdict <change> <verdict> --by <your name> --notes <that file>`
