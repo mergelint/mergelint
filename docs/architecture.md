@@ -89,13 +89,13 @@ A plugin's tests may use another plugin; its code may not.
 | Source | For | Written as | State |
 | --- | --- | --- | --- |
 | A plugin in this repository | conventions many teams share | Rust, compiled into the binary | built |
-| The repository's `mergelint.toml` | a team's own rules | a condition over facts, or one yes/no question; no code | built |
-| A command the repository names | what a condition cannot express | any language; the change as JSON on standard input, findings as JSON on standard output; see [rule-command.md](rule-command.md) | built |
+| The repository's `mergelint.toml` | a team's own rules | a condition over facts, or one yes/no question, with `require` or `ask`; no code | built |
+| A command the repository names | what a condition cannot express | named in `mergelint.toml` with `run`, in any language; the change as JSON on standard input, findings as JSON on standard output; see [rule-command.md](rule-command.md) | built |
 
 A rule from any source has an id, a level and findings, and is listed, turned
-off and reported the same way. A rule declared in `mergelint.toml` stays pure.
-A command is trusted like the commands under `[checks]` and is the one kind of
-rule that runs outside the engine. Plugins are not loaded at run time.
+off and reported the same way. A rule declared with `require` or `ask` stays
+pure. A command is trusted like the commands under `[checks]` and is the one
+kind of rule that runs outside the engine. Plugins are not loaded at run time.
 
 ## Skills
 

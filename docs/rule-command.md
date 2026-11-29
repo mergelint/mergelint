@@ -14,9 +14,18 @@ The command can be written in any language. mergelint runs it through `sh`,
 in the directory mergelint was run in, before it judges, wherever rules are
 judged: `can-merge`, `next`, `land`, the `now:` line of the commands that
 record, and `audit` for each change it reads. It runs only for a change that
-`when.paths` takes, and its findings stand at the rule's level. The command is
-the one in the `mergelint.toml` that judges, the default branch's, so a
-change cannot add one that runs on itself.
+`when.paths` takes, and its findings stand at the rule's level. Nothing stops
+a command that does not finish: like a check, it is waited for.
+
+The command line is taken from the `mergelint.toml` that judges, the default
+branch's once it has one, so a change does not choose which commands judge it
+by editing its own. It runs in the checkout, though, so a script it names is
+the change's own copy: a change that edits that script changes how it is
+judged, as a change that edits what its checks run does. To judge with the
+default branch's copy, have the command fetch it, for instance
+`run = "git show origin/HEAD:scripts/merged-compile | sh"`. Until the default
+branch has a `mergelint.toml`, the one in the directory names the commands
+too.
 
 ## What the command reads
 
