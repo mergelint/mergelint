@@ -984,3 +984,28 @@ fn a_check_for_other_paths_is_said_not_to_have_run_and_the_rest_record_a_pass() 
     );
     assert_eq!(output.status.code(), Some(0));
 }
+
+#[test]
+fn checks_that_name_paths_run_without_a_change_where_git_cannot_say_what_the_work_touches() {
+    let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "rehearse-unscoped").unwrap();
+    fs::write(
+        folder.join("mergelint.toml"),
+        "[checks.ui]\nrun = \"true\"\nwhen = { paths = [\"ui/**\"] }\n",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_mergelint"))
+        .args(["check", "--fresh"])
+        .current_dir(&folder)
+        .env("GIT_CEILING_DIRECTORIES", folder.parent().unwrap())
+        .output()
+        .unwrap();
+    let said = text(output.stderr);
+    assert!(
+        said.ends_with("mergelint: checks that name paths ran too, because git here does not say where this work left the default branch (refs/remotes/origin/HEAD)\n"),
+        "{said}"
+    );
+    assert_eq!(
+        text(output.stdout),
+        "ran and passed: ui\nchecks passed; nothing was recorded\n"
+    );
+}
