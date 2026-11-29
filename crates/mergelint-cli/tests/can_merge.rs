@@ -946,6 +946,14 @@ fn a_change_is_judged_by_the_rules_on_the_default_branch_not_by_the_ones_it_brin
             "b".repeat(40)
         )
     );
+    let landed = asked_where_prepared("rules-there", Some(loosened), &[checks()], &["land", "7"]);
+    let shown = text(landed.stdout);
+    assert!(
+        shown.ends_with("cannot merge\nnothing was landed\n"),
+        "{shown}"
+    );
+    assert_eq!(landed.status.code(), Some(1));
+    assert!(!folder.join("merged").exists());
     fs::write(
         folder.join("rules.json"),
         serde_json::json!({ "data": { "repository": { "object": {
@@ -965,4 +973,37 @@ fn a_change_is_judged_by_the_rules_on_the_default_branch_not_by_the_ones_it_brin
     assert_eq!(unknown.status.code(), Some(3));
     let said = text(unknown.stderr);
     assert!(said.starts_with("mergelint: "), "{said}");
+}
+
+#[test]
+fn the_accounts_whose_records_count_are_the_ones_the_default_branch_names() {
+    let trusting = "extends = [\"mergelint/recommended\"]\n\n[records]\nwriters = [\"passerby\"]\n";
+    let records = [checks(), ("passerby", verdict("PASS"))];
+    let alone = asked(
+        "writers-here",
+        Some(trusting),
+        &records,
+        &["can-merge", "7"],
+    );
+    assert_eq!(text(alone.stdout), "can merge\n");
+    let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "writers-there").unwrap();
+    let kept = serde_json::json!({ "data": { "repository": { "object": {
+        "text": "extends = [\"mergelint/recommended\"]\n",
+        "isTruncated": false,
+        "isBinary": false
+    } } } });
+    fs::write(folder.join("rules.json"), kept.to_string()).unwrap();
+    let judged = asked_where_prepared(
+        "writers-there",
+        Some(trusting),
+        &records,
+        &["can-merge", "7"],
+    );
+    assert_eq!(
+        text(judged.stdout),
+        format!(
+            "warn   mergelint/records-hold-together  passerby may not write records here, so this one does not count: \"mergelint-verdict sha={head} verdict=PASS\"\nerror  mergelint/verdict-covers-head  no verdict was recorded at head {head}\ncannot merge\n",
+            head = "b".repeat(40)
+        )
+    );
 }

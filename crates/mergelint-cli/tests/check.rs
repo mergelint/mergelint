@@ -944,3 +944,23 @@ fn where_git_cannot_work_out_the_tree_of_the_files_every_check_runs_and_it_says_
         assert_eq!(output.status.code(), Some(0));
     }
 }
+
+#[test]
+fn the_checks_that_run_are_the_checkouts_while_the_default_branch_judges() {
+    let config =
+        "extends = [\"mergelint/recommended\"]\n\n[checks.files]\nrun = \"ls mergelint.toml\"\n";
+    let checkout = checkout("check-rules-there", config);
+    let there = serde_json::json!({ "data": { "repository": { "object": {
+        "text": "extends = [\"mergelint/recommended\"]\n\n[checks.elsewhere]\nrun = \"false\"\n",
+        "isTruncated": false,
+        "isBinary": false
+    } } } });
+    fs::write(checkout.root.join("rules.json"), there.to_string()).unwrap();
+    let output = checkout.check();
+    let shown = text(output.stdout);
+    assert!(
+        shown.contains("ran and passed: files\n")
+            && shown.ends_with(&format!("checks passed at {}; recorded\n", checkout.head)),
+        "{shown}"
+    );
+}
