@@ -22,10 +22,12 @@ branch's once it has one, so a change does not choose which commands judge it
 by editing its own. It runs in the checkout, though, so a script it names is
 the change's own copy: a change that edits that script changes how it is
 judged, as a change that edits what its checks run does. To judge with the
-default branch's copy, have the command fetch it, for instance
-`run = "git show origin/HEAD:scripts/merged-compile | sh"`. Until the default
-branch has a `mergelint.toml`, the one in the directory names the commands
-too.
+default branch's copy as this checkout last fetched it, have the command run
+that copy and pass the change on to it, for instance
+`run = 'sh -c "$(git show origin/HEAD:scripts/merged-compile)"'`; piping the
+script into `sh` would leave it reading its own text instead of the change.
+Until the default branch has a `mergelint.toml`, the one in the directory
+names the commands too.
 
 ## What the command reads
 
