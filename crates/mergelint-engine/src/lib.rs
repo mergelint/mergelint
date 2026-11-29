@@ -75,7 +75,6 @@ impl Rule {
         matches!(self.judge, Judge::Answer { .. })
     }
 
-
     fn applies(&self, change: &Change) -> bool {
         touches(&self.when, &change.paths)
     }
