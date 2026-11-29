@@ -668,9 +668,10 @@ With `--json`, the answer is one JSON object. `answer` is `do`, `wait` or
 `done`, for whoever asks: without `--as`, `do` means someone has something to
 do, and `who` says who. For `do`, and for a `wait` because someone else acts
 first, it also gives `who` (`author`, `verifier` or `nobody`), the `action`
-with the change and the name filled in, `because`, and `held_by`. A `wait`
-for something nobody here can do, such as CI that is still running, gives only
-`because`:
+with the change and the name filled in, `because`, and `held_by`. When
+another verifier holds the head, the answer is `wait` and `because` says who
+started and how to take it over, as the line does. A `wait` for something
+nobody here can do, such as CI that is still running, gives only `because`:
 
 ```json
 {"answer": "do", "who": "verifier", "action": "verify the head, then record it with `mergelint verdict 7 <verdict> --by verifier-a --head 4f0c...`", "because": "no verdict was recorded at head 4f0c...", "held_by": null}

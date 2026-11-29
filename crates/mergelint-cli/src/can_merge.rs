@@ -166,9 +166,10 @@ pub fn render_next_json(
                 .replace("<change>", reference)
                 .replace("<your name>", by.unwrap_or("<your name>"));
             let holder = held_by.map(|holder| holder.to_string());
-            let answer = match turn(asking, who, holder.clone(), by) {
-                Turn::Unasked | Turn::Yours => "do",
-                Turn::Held(_) | Turn::Theirs => "wait",
+            let (answer, because) = match turn(asking, who, holder.clone(), by) {
+                Turn::Unasked | Turn::Yours => ("do", because),
+                Turn::Held(holder) => ("wait", held(&holder, reference)),
+                Turn::Theirs => ("wait", because),
             };
             json!({
                 "answer": answer,

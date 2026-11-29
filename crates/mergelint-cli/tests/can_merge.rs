@@ -1096,6 +1096,68 @@ fn can_merge_and_next_say_the_same_in_json() {
             "held_by": null
         })
     );
+    let held = [checks(), started("verifier-b")];
+    let waiting = asked(
+        "json-held-other",
+        Some(config),
+        &held,
+        &[
+            "next",
+            "7",
+            "--as",
+            "verifier",
+            "--by",
+            "verifier-a",
+            "--json",
+        ],
+    );
+    assert_eq!(
+        json(waiting),
+        serde_json::json!({
+            "answer": "wait",
+            "who": "verifier",
+            "action": format!("verify the head, then record it with `mergelint verdict 7 <verdict> --by verifier-a --head {head}`"),
+            "because": "`verifier-b` started verifying this head; take it over with `mergelint verify-start 7 --by <your name> --take-over` only if they have stopped",
+            "held_by": "verifier-b"
+        })
+    );
+    let holding = asked(
+        "json-held-holder",
+        Some(config),
+        &held,
+        &[
+            "next",
+            "7",
+            "--as",
+            "verifier",
+            "--by",
+            "verifier-b",
+            "--json",
+        ],
+    );
+    let holding = json(holding);
+    assert_eq!(
+        (&holding["answer"], &holding["held_by"]),
+        (&serde_json::json!("do"), &serde_json::json!("verifier-b"))
+    );
+    let strict = "extends = [\"mergelint/recommended\"]\n\n[rules]\n\"mergelint/records-hold-together\" = \"error\"\n";
+    let broken = [
+        checks(),
+        ("octo", "mergelint-verdict verdict=PASS".to_owned()),
+    ];
+    let stuck = asked(
+        "json-nobody",
+        Some(strict),
+        &broken,
+        &["next", "7", "--as", "verifier", "--json"],
+    );
+    assert_eq!(
+        json(stuck),
+        serde_json::json!({
+            "answer": "wait",
+            "because": "sha is missing in the record \"mergelint-verdict verdict=PASS\""
+        })
+    );
     let theirs = asked(
         "json-next-author",
         Some(config),
@@ -1121,5 +1183,30 @@ fn can_merge_and_next_say_the_same_in_json() {
     assert_eq!(
         json(fine),
         serde_json::json!({ "can_merge": true, "findings": [] })
+    );
+    let warned = [
+        checks(),
+        ("hubot", verdict("PASS")),
+        ("octo", "mergelint-verdict verdict=PASS".to_owned()),
+    ];
+    let shown = asked(
+        "json-warned",
+        Some(config),
+        &warned,
+        &["can-merge", "7", "--json"],
+    );
+    assert_eq!(shown.status.code(), Some(0));
+    let shown = json(shown);
+    assert_eq!(
+        (
+            &shown["can_merge"],
+            &shown["findings"][0]["level"],
+            &shown["findings"][0]["owed_by"]
+        ),
+        (
+            &serde_json::json!(true),
+            &serde_json::json!("warn"),
+            &serde_json::json!("nobody")
+        )
     );
 }
