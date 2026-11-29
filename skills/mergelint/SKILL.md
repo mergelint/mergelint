@@ -261,7 +261,9 @@ the merge. It does not mean you may skip a step the user asked for.
 - Never write a record by hand in a comment. Records come from the commands.
 - Never edit `mergelint.toml` to loosen, turn off or remove a rule so that a
   change passes. If a rule looks wrong for this repository, say so to the user
-  and let them decide.
+  and let them decide. A change is judged by the `mergelint.toml` on the
+  default branch, so a rule it changes counts only once it has landed; its
+  `[checks]` are the ones `mergelint check` runs.
 - Never report a `3` as a pass, or a `warn` as nothing. A `warn` that says
   `not judged` means a question went unanswered; say so, and do not answer it
   for the tool.

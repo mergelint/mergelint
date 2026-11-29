@@ -2,7 +2,7 @@ use mergelint_adapter_command::CommandForge;
 use mergelint_adapter_github::{Endpoints, Github, repository_of};
 use mergelint_adapter_local::Local;
 use mergelint_config::Config;
-use mergelint_ports::{ChangeSource, Checkout, Lander, MergedSource, RecordWriter};
+use mergelint_ports::{ChangeSource, Checkout, Lander, MergedSource, RecordWriter, RulesSource};
 use std::path::Path;
 
 #[derive(Debug)]
@@ -90,6 +90,13 @@ impl Forge {
     }
 
     pub fn changes(&self) -> &dyn ChangeSource {
+        match self {
+            Self::Command(command) => command,
+            Self::Github(github) => github,
+        }
+    }
+
+    pub fn rules(&self) -> &dyn RulesSource {
         match self {
             Self::Command(command) => command,
             Self::Github(github) => github,

@@ -17,6 +17,22 @@ pub fn config() -> Result<Config, String> {
     mergelint_config::parse(&text).map_err(|error| format!("{FILE}: {error}"))
 }
 
+pub fn settled() -> Result<(Config, Forge), String> {
+    let here = config()?;
+    let forge = Forge::of(&here)?;
+    let Some(text) = forge.rules().rules().map_err(|error| error.to_string())? else {
+        return Ok((here, forge));
+    };
+    let ruled = mergelint_config::parse(&text)
+        .map_err(|error| format!("{FILE} on the default branch: {error}"))?;
+    let config = Config {
+        checks: here.checks,
+        ..ruled
+    };
+    let forge = Forge::of(&config)?;
+    Ok((config, forge))
+}
+
 pub fn machine(local: &Local) -> Machine<'_> {
     Machine {
         checkout: local,
@@ -41,8 +57,7 @@ pub fn record(
     author: Option<&str>,
     replaces: Option<&Sha>,
 ) -> Result<Checked, String> {
-    let config = config()?;
-    let forge = Forge::of(&config)?;
+    let (config, forge) = settled()?;
     let reference = &crate::forge::resolved(reference)?;
     let local = Local::new(Path::new("."));
     let rules = rules(&config);

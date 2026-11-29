@@ -1,4 +1,4 @@
-use crate::check::{config, machine, now, rules};
+use crate::check::{config, machine, now, rules, settled};
 use crate::forge::Forge;
 use crate::oracle;
 use mergelint_adapter_local::Local;
@@ -27,8 +27,7 @@ pub fn verdict(
         ),
         None => None,
     };
-    let config = config()?;
-    let forge = Forge::of(&config)?;
+    let (config, forge) = settled()?;
     let reference = &crate::forge::resolved(reference)?;
     let local = Local::new(Path::new("."));
     let rules = rules(&config);
@@ -61,8 +60,7 @@ pub fn verdict(
 }
 
 pub fn submit(reference: &str, by: &str) -> Result<String, String> {
-    let config = config()?;
-    let forge = Forge::of(&config)?;
+    let (config, forge) = settled()?;
     let reference = &crate::forge::resolved(reference)?;
     let local = Local::new(Path::new("."));
     let rules = rules(&config);
@@ -84,8 +82,7 @@ pub fn submit(reference: &str, by: &str) -> Result<String, String> {
 }
 
 pub fn start(reference: &str, by: &str, take_over: bool) -> Result<Started, String> {
-    let config = config()?;
-    let forge = Forge::of(&config)?;
+    let (config, forge) = settled()?;
     let reference = &crate::forge::resolved(reference)?;
     let local = Local::new(Path::new("."));
     let rules = rules(&config);
@@ -148,10 +145,13 @@ pub fn render_started(started: &Started, reference: &str, by: &str) -> Result<St
 }
 
 pub fn land(reference: &str, by: Option<&str>) -> Result<Landing, String> {
-    let config = config()?;
-    let rules = rules(&config)?;
-    let forge = Forge::of(&config)?;
     let reference = &crate::forge::resolved(reference)?;
+    Forge::of(&config()?)?
+        .lander()
+        .admits(reference)
+        .map_err(|error| error.to_string())?;
+    let (config, forge) = settled()?;
+    let rules = rules(&config)?;
     let jev = oracle::of(&config)?;
     let dock = Dock {
         changes: forge.changes(),

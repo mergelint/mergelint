@@ -30,6 +30,10 @@ pub trait ChangeSource: fmt::Debug {
     }
 }
 
+pub trait RulesSource: fmt::Debug {
+    fn rules(&self) -> Result<Option<String>, SourceError>;
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Merged {
     pub reference: String,

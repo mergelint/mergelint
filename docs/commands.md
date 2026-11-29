@@ -3,7 +3,7 @@
 | Command | Does | State |
 | --- | --- | --- |
 | `mergelint audit [--limit <n>]` | judges the last changes that reached the default branch, with or without a pull request, by today's rules and counts what stops them | built |
-| `mergelint can-merge <change>` | judges one change by the rules in `mergelint.toml` | built |
+| `mergelint can-merge <change>` | judges one change by the rules in the default branch's `mergelint.toml` | built |
 | `mergelint check` | runs the checks in `mergelint.toml` on this checkout as it is; records nothing | built |
 | `mergelint check <change> [--by <name>] [--replaces <commit>]` | runs them on the change's head and records the result, and with `--by` who the author is | built |
 | `mergelint submit <change> --by <name>` | records who the author of the change is | built |

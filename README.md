@@ -51,7 +51,7 @@ ask  = "Try what the change claims for real, and what it touches."
 Early. `mergelint check <pull request>` runs the checks a repository declares
 and records the result on the pull request. `mergelint can-merge <pull request>`
 reads the pull request, its records and its CI results, and judges it by the
-rules in `mergelint.toml`. `mergelint verdict` records a verifier's verdict,
+rules in the default branch's `mergelint.toml`. `mergelint verdict` records a verifier's verdict,
 `mergelint next` says whose move it is, `mergelint land` merges a change only
 when it can merge, and `mergelint audit` shows what the rules would have
 caught in what is already merged. A change is a pull request

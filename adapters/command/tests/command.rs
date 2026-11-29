@@ -2,7 +2,7 @@
 
 use mergelint_adapter_command::CommandForge;
 use mergelint_model::{Actor, Outcome, RecordKind, Sha, Verdict};
-use mergelint_ports::{ChangeSource, Lander, MergedSource, RecordWriter};
+use mergelint_ports::{ChangeSource, Lander, MergedSource, RecordWriter, RulesSource};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
@@ -213,4 +213,26 @@ fn the_command_is_asked_to_land_a_change_at_one_commit_and_says_what_it_landed_a
     let refused = forge(&refuses).land("!42", &head, None).unwrap_err().0;
     assert!(refused.contains("the head moved"), "{refused}");
     assert!(!refused.contains("may be landed"), "{refused}");
+}
+
+#[test]
+fn the_command_says_what_mergelint_toml_the_default_branch_has_or_that_it_has_none() {
+    let rules = |name: &str, reply: Value| forge(&printing(name, &reply)).rules();
+    assert_eq!(
+        rules("rules-text", json!({ "text": "extends = []\n" }))
+            .unwrap()
+            .as_deref(),
+        Some("extends = []\n")
+    );
+    assert_eq!(
+        fs::read_to_string(folder("rules-text").join("asked")).unwrap(),
+        "rules\n"
+    );
+    assert_eq!(rules("rules-none", json!({ "text": null })).unwrap(), None);
+    assert!(
+        rules("rules-silent", json!({}))
+            .unwrap_err()
+            .0
+            .contains("has no text")
+    );
 }

@@ -301,7 +301,10 @@ fn a_repository_can_name_its_own_command_as_the_forge() {
     let program = mergelint_fakes::script(
         &folder,
         "our-forge",
-        &format!("/bin/cat '{}'", folder.join("reply.json").display()),
+        &format!(
+            "case \"$1\" in rules) echo '{{\"text\":null}}' ;; *) /bin/cat '{}' ;; esac",
+            folder.join("reply.json").display()
+        ),
     )
     .unwrap();
     let config = format!(
@@ -910,4 +913,56 @@ fn a_verdict_is_offered_to_build_on_only_where_the_rules_would_take_what_is_buil
         assert_eq!(text(asked.stderr), "", "{name}");
         assert_eq!(&text(asked.stdout), told, "{name}");
     }
+}
+
+#[test]
+fn a_change_is_judged_by_the_rules_on_the_default_branch_not_by_the_ones_it_brings() {
+    let loosened = "extends = [\"mergelint/recommended\"]\n\n[rules]\n\"mergelint/verdict-covers-head\" = \"off\"\n";
+    let alone = asked(
+        "rules-here",
+        Some(loosened),
+        &[checks()],
+        &["can-merge", "7"],
+    );
+    assert_eq!(text(alone.stdout), "can merge\n");
+    let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "rules-there").unwrap();
+    let kept = serde_json::json!({ "data": { "repository": { "object": {
+        "text": "extends = [\"mergelint/recommended\"]\n",
+        "isTruncated": false,
+        "isBinary": false
+    } } } });
+    fs::write(folder.join("rules.json"), kept.to_string()).unwrap();
+    let judged = asked_where_prepared(
+        "rules-there",
+        Some(loosened),
+        &[checks()],
+        &["can-merge", "7"],
+    );
+    assert_eq!(text(judged.stderr), "");
+    assert_eq!(
+        text(judged.stdout),
+        format!(
+            "error  mergelint/verdict-covers-head  no verdict was recorded at head {}\ncannot merge\n",
+            "b".repeat(40)
+        )
+    );
+    fs::write(
+        folder.join("rules.json"),
+        serde_json::json!({ "data": { "repository": { "object": {
+            "text": "extends = [\"nobody/nothing\"]\n",
+            "isTruncated": false,
+            "isBinary": false
+        } } } })
+        .to_string(),
+    )
+    .unwrap();
+    let unknown = asked_where_prepared(
+        "rules-there",
+        Some(loosened),
+        &[checks()],
+        &["can-merge", "7"],
+    );
+    assert_eq!(unknown.status.code(), Some(3));
+    let said = text(unknown.stderr);
+    assert!(said.starts_with("mergelint: "), "{said}");
 }

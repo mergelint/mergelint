@@ -44,7 +44,8 @@ Commands:
                             Record that <name> has started verifying the head,
                             so that another verifier waits; says no when someone
                             else already has
-  can-merge <change>        Judge a change by the rules in mergelint.toml
+  can-merge <change>        Judge a change by the rules in the default branch's
+                            mergelint.toml
   land <change> [--by <name>]
                             Judge it the same way and, only when it can merge,
                             merge it: a pull request at exactly the head that

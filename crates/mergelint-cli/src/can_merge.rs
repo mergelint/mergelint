@@ -1,19 +1,14 @@
-use crate::forge::Forge;
 use crate::oracle;
 use crate::plugins;
 use mergelint_engine::{Next, Report, next};
 use mergelint_model::{Role, Severity};
 use mergelint_runtime::{Outside, judge as judge_change};
-use std::fs;
 
 const FILE: &str = "mergelint.toml";
 
 pub fn judge(reference: &str) -> Result<Report, String> {
-    let text = fs::read_to_string(FILE)
-        .map_err(|error| format!("{FILE} could not be read in this directory: {error}"))?;
-    let config = mergelint_config::parse(&text).map_err(|error| format!("{FILE}: {error}"))?;
+    let (config, forge) = crate::check::settled()?;
     let registry = plugins::registry().map_err(|error| error.to_string())?;
-    let forge = Forge::of(&config)?;
     let reference = &crate::forge::resolved(reference)?;
     let jev = oracle::of(&config)?;
     let outside = Outside {

@@ -180,6 +180,16 @@ run = "pnpm vitest run"
 Unknown keys are refused. This file is the one place that says which rules are
 in force.
 
+The copy that judges a change is the one on the default branch, as the forge
+has it: `can-merge`, `next`, `land`, `audit` and the commands that record read
+it there, so a change that edits `mergelint.toml` is judged by the rules it
+would replace, and its own count once it lands. Only `[checks]` come from the
+checkout, because `mergelint check` runs the checks the change brings; a
+change that weakens a check still passes it, until a person's approval for
+such changes is built. The forge is first reached as the `mergelint.toml` in
+the directory says, then as the default branch's says. Until the default
+branch has a `mergelint.toml`, the one in the directory judges.
+
 ### Rules a repository declares
 
 ```toml

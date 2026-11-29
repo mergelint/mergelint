@@ -5,7 +5,7 @@ use mergelint_fakes::github::{
 };
 use mergelint_fakes::{Heard, http};
 use mergelint_model::{Actor, Outcome, RecordKind, Sha, Span, Verdict};
-use mergelint_ports::{ChangeSource, Lander, RecordWriter};
+use mergelint_ports::{ChangeSource, Lander, RecordWriter, RulesSource};
 use serde_json::{Value, json};
 
 fn head() -> String {
@@ -1556,4 +1556,38 @@ fn what_changed_since_a_commit_is_asked_of_the_forge_and_told_only_when_that_com
         "get /repos/acme/widgets/compare/{earlier}...{}?per_page=1&page=1 http/1.1\r\n",
         head()
     )));
+}
+
+#[test]
+fn the_rules_are_the_whole_of_mergelint_toml_on_the_default_branch_or_none_when_it_has_none() {
+    let file = |text: &str, truncated: bool| {
+        json!({ "data": { "repository": { "object": {
+            "text": text, "isTruncated": truncated, "isBinary": false
+        } } } })
+        .to_string()
+    };
+    let none = json!({ "data": { "repository": { "object": null } } }).to_string();
+    let (url, heard) = http(vec![
+        ("200 OK", file("extends = []\n", false)),
+        ("200 OK", none),
+        ("200 OK", file("extends = [", true)),
+    ])
+    .unwrap();
+    let github = api(&url);
+    assert_eq!(github.rules().unwrap().as_deref(), Some("extends = []\n"));
+    assert_eq!(github.rules().unwrap(), None);
+    assert!(
+        github
+            .rules()
+            .unwrap_err()
+            .0
+            .contains("did not give the whole of mergelint.toml")
+    );
+    let heard = heard.join().unwrap();
+    assert!(
+        sent(&heard[0])["query"]
+            .as_str()
+            .unwrap()
+            .contains("HEAD:mergelint.toml")
+    );
 }

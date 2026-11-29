@@ -1,5 +1,7 @@
 use mergelint_model::{Actor, Change, CiCheck, Comment, Outcome, Pull, Sha, Span};
-use mergelint_ports::{ChangeSource, Lander, Merged, MergedSource, RecordWriter, SourceError};
+use mergelint_ports::{
+    ChangeSource, Lander, Merged, MergedSource, RecordWriter, RulesSource, SourceError,
+};
 use serde_json::Value;
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -132,6 +134,19 @@ impl CommandForge {
 fn json(printed: &[u8]) -> Result<Value, SourceError> {
     serde_json::from_slice(printed)
         .map_err(|error| SourceError(format!("the forge command printed no JSON: {error}")))
+}
+
+impl RulesSource for CommandForge {
+    fn rules(&self) -> Result<Option<String>, SourceError> {
+        let reply = json(&self.run(&["rules"], None)?)?;
+        match reply.get("text") {
+            Some(Value::String(text)) => Ok(Some(text.clone())),
+            Some(Value::Null) => Ok(None),
+            _ => Err(SourceError(
+                "the forge command's reply to rules has no text, neither the default branch's mergelint.toml nor null".to_owned(),
+            )),
+        }
+    }
 }
 
 impl ChangeSource for CommandForge {

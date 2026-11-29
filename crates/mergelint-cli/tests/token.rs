@@ -29,7 +29,8 @@ fn with_a_token_a_pull_request_is_judged_without_the_github_cli() {
             "10",
         ),
     ];
-    let (url, heard) = http(vec![("200 OK", pull.reply())]).unwrap();
+    let no_rules = "{\"data\":{\"repository\":{\"object\":null}}}".to_owned();
+    let (url, heard) = http(vec![("200 OK", no_rules), ("200 OK", pull.reply())]).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_mergelint"))
         .args(["can-merge", "7"])
         .current_dir(&folder)

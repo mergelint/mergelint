@@ -69,6 +69,19 @@ Two of these carry weight:
   instead of printing a partial list: a rule limited to some paths would be
   skipped without anyone knowing.
 
+## `rules`
+
+Print `mergelint.toml` as it is on the default branch, the whole of it, or
+`null` when the default branch has none:
+
+```json
+{ "text": "extends = [\"mergelint/recommended\"]\n" }
+```
+
+mergelint judges by this text rather than by the `mergelint.toml` in the
+directory it was run in, so that a change cannot loosen the rules it is judged
+by. A reply without `text` is an error.
+
 ## `merged <limit>`
 
 Print the changes merged last, newest first, at most `limit` of them.

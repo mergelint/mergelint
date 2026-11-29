@@ -6,7 +6,9 @@ pub use transport::Endpoints;
 
 use landed::{LOOKED_AT_ONCE, each};
 use mergelint_model::{Change, Delta, REPLACED_AT_MOST, Sha};
-use mergelint_ports::{ChangeSource, Lander, Merged, MergedSource, RecordWriter, SourceError};
+use mergelint_ports::{
+    ChangeSource, Lander, Merged, MergedSource, RecordWriter, RulesSource, SourceError,
+};
 use pull::{read, replaced};
 use serde_json::{Value, json};
 use transport::{Cli, Http, Transport};
@@ -19,6 +21,7 @@ const MINIMIZE: &str = "mutation($id: ID!) { minimizeComment(input: {subjectId: 
 const BRANCH: &str = "query($owner: String!, $name: String!, $branch: String!, $after: String) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $branch, first: 100, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number isCrossRepository headRefName } pageInfo { hasNextPage endCursor } } } }";
 const BEFORE: &str = "fragment before on Commit { oid comments(first: 100) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } }";
 const OWN: &str = "fragment own on Commit { oid messageHeadline messageBody changedFilesIfAvailable author { name user { login __typename } } parents(first: 1) { nodes { oid } } ...head }";
+const RULES: &str = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { object(expression: \"HEAD:mergelint.toml\") { ... on Blob { text isTruncated isBinary } } } }";
 const COMMIT: &str = "query($owner: String!, $name: String!, $sha: GitObjectID!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } object(oid: $sha) { ... on Commit { associatedPullRequests(first: 10) { nodes { number headRefOid baseRefName isCrossRepository repository { nameWithOwner } } } ...own } } } }";
 
 const PAGES: usize = 200;
@@ -827,6 +830,36 @@ fn in_order(mut pull: Value) -> Value {
     all.extend(pull["onCommit"].as_array().cloned().unwrap_or_default());
     pull["comments"] = Value::Array(as_written(all));
     pull
+}
+
+impl RulesSource for Github {
+    fn rules(&self) -> Result<Option<String>, SourceError> {
+        let Some(at) = &self.repository else {
+            return Ok(None);
+        };
+        let data = self.query(RULES, json!({ "owner": at.owner, "name": at.name }))?;
+        if data["repository"].is_null() {
+            return Err(SourceError(format!(
+                "GitHub does not show the repository {}/{}",
+                at.owner, at.name
+            )));
+        }
+        let file = &data["repository"]["object"];
+        if file.is_null() {
+            return Ok(None);
+        }
+        match (
+            file["text"].as_str(),
+            file["isTruncated"].as_bool(),
+            file["isBinary"].as_bool(),
+        ) {
+            (Some(text), Some(false), Some(false)) => Ok(Some(text.to_owned())),
+            _ => Err(SourceError(format!(
+                "GitHub did not give the whole of mergelint.toml on the default branch of {}/{} as text; the rules cannot be read from part of it",
+                at.owner, at.name
+            ))),
+        }
+    }
 }
 
 impl ChangeSource for Github {
