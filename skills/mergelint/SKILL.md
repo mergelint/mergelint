@@ -145,11 +145,14 @@ user has said this repository works that way.
    `--take-over` only when you were told the other one has stopped. When it
    begins `started:`, the head is yours until you record a verdict.
 2. Ask `mergelint next <change> --as verifier --by <your name>` what is asked
-   of you. Check out the head of the change, the pull request's head or the
-   commit, when you are to run anything, and change nothing in it. Reading
-   alone needs no checkout of it: fetch the head and read it with
-   `git show <head>:<path>`, `git diff` and `git grep <pattern> <head>`. When the line names a depth, as in "verify the head at the depth
-   `light` (...)", the words in brackets are what this repository asks at that
+   of you. When the line says `reading git diff ...`, those commands show what
+   is to be verified; fetch the commits they name first. Check out the head
+   of the change, the pull request's head or the commit, when you are to run
+   anything, and change nothing in it. Reading alone needs no checkout of it:
+   read it with `git diff`, `git show <head>:<path>` and
+   `git grep <pattern> <head>`. When the line names a depth, as in "verify the
+   head at the depth `light` (...)", the words in brackets are what this
+   repository asks at that
    depth: do that and stop there. A deeper look than was asked for costs the
    people waiting, and the repository has already decided what this kind of
    change needs. Step 3 is then about how to do what was asked, not a reason

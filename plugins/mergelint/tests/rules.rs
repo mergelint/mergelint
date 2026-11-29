@@ -1,7 +1,7 @@
 use mergelint_engine::{Registry, evaluate, evaluate_since};
 use mergelint_model::{
     Actor, Answers, Change, CiCheck, Delta, Depth, Level, Options, Outcome, Record, RecordKind,
-    RuleId, Scope, Severity, Sha, Verdict,
+    RuleId, Scope, Severity, Sha, Span, Verdict,
 };
 
 fn sha(letter: &str) -> Sha {
@@ -326,6 +326,15 @@ fn verdict_at(verdict: Verdict, depth: Option<&str>) -> Record {
 }
 
 fn asked(depths: Vec<Depth>, paths: &[&str], records: Vec<Record>) -> Vec<(String, String)> {
+    asked_over(depths, paths, records, None)
+}
+
+fn asked_over(
+    depths: Vec<Depth>,
+    paths: &[&str],
+    records: Vec<Record>,
+    span: Option<Span>,
+) -> Vec<(String, String)> {
     let registry = Registry::with([mergelint_plugin_mergelint::plugin()]).unwrap();
     let only = Level {
         rule: RuleId::parse("mergelint/verdict-covers-head").unwrap(),
@@ -340,7 +349,7 @@ fn asked(depths: Vec<Depth>, paths: &[&str], records: Vec<Record>) -> Vec<(Strin
         body: String::new(),
         paths: paths.iter().map(|path| (*path).to_owned()).collect(),
         ci: Vec::new(),
-        span: None,
+        span,
         records,
         rejected: Vec::new(),
     };
@@ -362,22 +371,43 @@ fn a_verifier_is_told_the_depth_the_change_is_asked_for_and_what_that_means() {
         asked(depths(), &DOCS, Vec::new()),
         [(
             format!("no verdict was recorded at head {head}"),
-            "verify the head at the depth `light` (Read the diff.), then record it with `mergelint verdict <change> <verdict> --by <your name>`".to_owned()
+            format!(
+                "verify the head at the depth `light` (Read the diff.), then record it with `mergelint verdict <change> <verdict> --by <your name> --head {head}`"
+            )
         )]
     );
     assert_eq!(
         asked(depths(), &CODE, vec![verdict_at(Verdict::NotRun, None)]),
         [(
             format!("the newest verdict at head {head} is not-run"),
-            "verify the head where it can be run at the depth `full`, then record it with `mergelint verdict <change> <verdict> --by <your name>`".to_owned()
+            format!(
+                "verify the head where it can be run at the depth `full`, then record it with `mergelint verdict <change> <verdict> --by <your name> --head {head}`"
+            )
         )]
     );
     assert_eq!(
         asked(Vec::new(), &CODE, Vec::new()),
         [(
             format!("no verdict was recorded at head {head}"),
-            "verify the head, then record it with `mergelint verdict <change> <verdict> --by <your name>`".to_owned()
+            format!(
+                "verify the head, then record it with `mergelint verdict <change> <verdict> --by <your name> --head {head}`"
+            )
         )]
+    );
+}
+
+#[test]
+fn a_verifier_is_told_how_to_read_the_whole_change_when_its_base_is_known() {
+    let (base, head) = ("a".repeat(40), "b".repeat(40));
+    let span = Span {
+        base: Some(sha("a")),
+        commits: 3,
+    };
+    assert_eq!(
+        asked_over(Vec::new(), &CODE, Vec::new(), Some(span))[0].1,
+        format!(
+            "verify the head, reading `git diff {base}...{head}` and the messages in `git log --reverse {base}..{head}`, then record it with `mergelint verdict <change> <verdict> --by <your name> --head {head}`"
+        )
     );
 }
 
@@ -414,7 +444,9 @@ fn a_verdict_given_at_a_lighter_depth_than_the_change_asks_for_does_not_cover_it
                 format!(
                     "the newest verdict at head {head} was given at the depth `{recorded}`, which does not cover what this change asks for"
                 ),
-                "verify the head at the depth `full`, then record it with `mergelint verdict <change> <verdict> --by <your name>`".to_owned()
+                format!(
+                    "verify the head at the depth `full`, then record it with `mergelint verdict <change> <verdict> --by <your name> --head {head}`"
+                )
             )]
         );
     }
@@ -659,8 +691,9 @@ fn a_verifier_is_told_when_what_changed_since_asks_for_no_verification_of_its_ow
     assert_eq!(
         judged(true, &CODE, Some(&delta), earlier)[0].1,
         format!(
-            "read the verdict at {} and verify what changed since it, 1 commit in files that ask for no verification of their own, then record it with `mergelint verdict <change> <verdict> --by <your name>`",
-            "a".repeat(40)
+            "read the verdict at {a} and verify what changed since it, 1 commit in files that ask for no verification of their own, reading `git diff {a}..{b}` and the messages in `git log --reverse {a}..{b}`, then record it with `mergelint verdict <change> <verdict> --by <your name> --head {b}`",
+            a = "a".repeat(40),
+            b = "b".repeat(40)
         )
     );
 }
@@ -680,7 +713,10 @@ fn a_verdict_about_what_changed_since_another_counts_only_where_the_repository_s
                 "b".repeat(40),
                 "a".repeat(40)
             ),
-            "verify the head at the depth `full`, then record it with `mergelint verdict <change> <verdict> --by <your name>`".to_owned()
+            format!(
+                "verify the head at the depth `full`, then record it with `mergelint verdict <change> <verdict> --by <your name> --head {}`",
+                "b".repeat(40)
+            )
         )]
     );
 }
@@ -699,19 +735,24 @@ fn a_verifier_is_told_what_changed_since_the_last_verdict_and_how_deep_that_is()
     assert_eq!(
         told(true, Verdict::Pass),
         format!(
-            "read the verdict at {} and verify what changed since it, 2 commits at the depth `light` (Read the diff.), then record it with `mergelint verdict <change> <verdict> --by <your name>`",
-            "a".repeat(40)
+            "read the verdict at {a} and verify what changed since it, 2 commits at the depth `light` (Read the diff.), reading `git diff {a}..{b}` and the messages in `git log --reverse {a}..{b}`, then record it with `mergelint verdict <change> <verdict> --by <your name> --head {b}`",
+            a = "a".repeat(40),
+            b = "b".repeat(40)
         )
     );
     assert_eq!(
         told(true, Verdict::Fail),
         format!(
-            "read the FAIL at {}, verify that what it found is put right and what changed since it, 2 commits at the depth `light` (Read the diff.), then record it with `mergelint verdict <change> <verdict> --by <your name>`",
-            "a".repeat(40)
+            "read the FAIL at {a}, verify that what it found is put right and what changed since it, 2 commits at the depth `light` (Read the diff.), reading `git diff {a}..{b}` and the messages in `git log --reverse {a}..{b}`, then record it with `mergelint verdict <change> <verdict> --by <your name> --head {b}`",
+            a = "a".repeat(40),
+            b = "b".repeat(40)
         )
     );
     assert_eq!(
         told(false, Verdict::Fail),
-        "verify the head at the depth `full`, then record it with `mergelint verdict <change> <verdict> --by <your name>`"
+        format!(
+            "verify the head at the depth `full`, then record it with `mergelint verdict <change> <verdict> --by <your name> --head {}`",
+            "b".repeat(40)
+        )
     );
 }

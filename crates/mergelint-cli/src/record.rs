@@ -129,8 +129,8 @@ pub fn render_started(started: &Started, reference: &str, by: &str) -> Result<St
     };
     match &started.hold {
         Hold::Yours => Ok(format!(
-            "{now}{asked}started: {by} is verifying {}; record the verdict with `mergelint verdict {reference} <verdict> --by {by}`\n",
-            started.head
+            "{now}{asked}started: {by} is verifying {head}; record the verdict with `mergelint verdict {reference} <verdict> --by {by} --head {head}`\n",
+            head = started.head
         )),
         Hold::Theirs(holder) => Ok(format!(
             "wait: {}\n",

@@ -250,7 +250,7 @@ fn next_names_the_one_thing_to_do_and_who_does_it() {
     assert_eq!(
         next("next-unverified", &[checks()], &[]),
         format!(
-            "verifier: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name>` (no verdict was recorded at head {head})\n"
+            "verifier: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name> --head {head}` (no verdict was recorded at head {head})\n"
         )
     );
     assert_eq!(
@@ -274,7 +274,9 @@ fn next_answers_for_the_role_that_asks() {
     );
     assert_eq!(
         next("next-author-waits", &[checks()], &["--as", "author"]),
-        "wait: the verifier acts first: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name>`\n"
+        format!(
+            "wait: the verifier acts first: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name> --head {head}`\n"
+        )
     );
     assert_eq!(
         next(
@@ -316,7 +318,7 @@ fn a_repository_can_name_its_own_command_as_the_forge() {
     assert_eq!(
         text(output.stdout),
         format!(
-            "verifier: verify the head, then record it with `mergelint verdict !42 <verdict> --by <your name>` (no verdict was recorded at head {head})\n"
+            "verifier: verify the head, then record it with `mergelint verdict !42 <verdict> --by <your name> --head {head}` (no verdict was recorded at head {head})\n"
         )
     );
 }
@@ -335,7 +337,7 @@ fn a_verifier_is_told_how_deep_this_change_is_to_be_verified() {
     assert_eq!(
         text(told.stdout),
         format!(
-            "do: verify the head at the depth `light` (Read the migration and run it once.), then record it with `mergelint verdict 7 <verdict> --by <your name>` (no verdict was recorded at head {head})\n"
+            "do: verify the head at the depth `light` (Read the migration and run it once.), then record it with `mergelint verdict 7 <verdict> --by <your name> --head {head}` (no verdict was recorded at head {head})\n"
         )
     );
     let at_that_depth = format!("{} depth=light", verdict("PASS"));
@@ -449,13 +451,13 @@ fn a_verifier_waits_while_another_one_has_started_on_the_same_head() {
         )
         .0,
         format!(
-            "do: verify the head, then record it with `mergelint verdict 7 <verdict> --by verifier-b` (no verdict was recorded at head {head})\n"
+            "do: verify the head, then record it with `mergelint verdict 7 <verdict> --by verifier-b --head {head}` (no verdict was recorded at head {head})\n"
         )
     );
     assert_eq!(
         says("held-next-anyone", &["next", "7"]).0,
         format!(
-            "verifier: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name>` (no verdict was recorded at head {head}; `verifier-b` has started)\n"
+            "verifier: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name> --head {head}` (no verdict was recorded at head {head}; `verifier-b` has started)\n"
         )
     );
     assert_eq!(
@@ -472,7 +474,7 @@ fn a_verifier_waits_while_another_one_has_started_on_the_same_head() {
         ),
         (
             format!(
-                "started: verifier-b is verifying {head}; record the verdict with `mergelint verdict 7 <verdict> --by verifier-b`\n"
+                "started: verifier-b is verifying {head}; record the verdict with `mergelint verdict 7 <verdict> --by verifier-b --head {head}`\n"
             ),
             Some(0)
         )
@@ -660,7 +662,7 @@ fn after_a_verdict_a_verifier_is_asked_for_what_changed_since_and_that_verdict_t
     assert_eq!(
         text(told.stdout),
         format!(
-            "do: read the FAIL at {earlier}, verify that what it found is put right and what changed since it, 2 commits at the depth `light` (Read the diff.), then record it with `mergelint verdict 7 <verdict> --by <your name>` (no verdict was recorded at head {head})\n"
+            "do: read the FAIL at {earlier}, verify that what it found is put right and what changed since it, 2 commits at the depth `light` (Read the diff.), reading `git diff {earlier}..{head}` and the messages in `git log --reverse {earlier}..{head}`, then record it with `mergelint verdict 7 <verdict> --by <your name> --head {head}` (no verdict was recorded at head {head})\n"
         )
     );
     let on_top = format!("{} depth=light after={earlier}", verdict("PASS"));
@@ -724,7 +726,7 @@ fn a_commit_without_a_pull_request_builds_on_a_verdict_at_a_commit_it_grew_from(
     assert_eq!(
         text(told.stdout),
         format!(
-            "do: read the FAIL at {earlier}, verify that what it found is put right and what changed since it, 2 commits at the depth `light` (Read the diff.), then record it with `mergelint verdict {head} <verdict> --by <your name>` (no verdict was recorded at head {head})\n"
+            "do: read the FAIL at {earlier}, verify that what it found is put right and what changed since it, 2 commits at the depth `light` (Read the diff.), reading `git diff {earlier}..{head}` and the messages in `git log --reverse {earlier}..{head}`, then record it with `mergelint verdict {head} <verdict> --by <your name> --head {head}` (no verdict was recorded at head {head})\n"
         )
     );
     let on_top = format!("{} depth=light after={earlier}", verdict("PASS"));
@@ -866,10 +868,10 @@ fn a_person_who_names_themselves_as_the_verifier_of_their_own_change_is_not_one(
 fn a_verdict_is_offered_to_build_on_only_where_the_rules_would_take_what_is_built_on_it() {
     let (head, earlier) = ("b".repeat(40), "a".repeat(40));
     let whole = format!(
-        "do: verify the head at the depth `full`, then record it with `mergelint verdict 7 <verdict> --by <your name>` (no verdict was recorded at head {head})\n"
+        "do: verify the head at the depth `full`, then record it with `mergelint verdict 7 <verdict> --by <your name> --head {head}` (no verdict was recorded at head {head})\n"
     );
     let built_on = format!(
-        "do: read the verdict at {earlier} and verify what changed since it, 2 commits at the depth `light` (Read the diff.), then record it with `mergelint verdict 7 <verdict> --by <your name>` (no verdict was recorded at head {head})\n"
+        "do: read the verdict at {earlier} and verify what changed since it, 2 commits at the depth `light` (Read the diff.), reading `git diff {earlier}..{head}` and the messages in `git log --reverse {earlier}..{head}`, then record it with `mergelint verdict 7 <verdict> --by <your name> --head {head}` (no verdict was recorded at head {head})\n"
     );
     let with_pstack = BUILDING.replace(
         "extends = [\"mergelint/recommended\"]",

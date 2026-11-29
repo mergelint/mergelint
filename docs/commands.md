@@ -592,14 +592,26 @@ do next, and who does it.
 
 ```text
 author: run `mergelint check 7` in a clean checkout of the head (no checks were recorded at head 4f0c...)
-verifier: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name>` (no verdict was recorded at head 4f0c...)
-verifier: verify the head at the depth `light` (Run the checks, read the diff.), then record it with `mergelint verdict 7 <verdict> --by <your name>` (no verdict was recorded at head 4f0c...)
+verifier: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name> --head 4f0c...` (no verdict was recorded at head 4f0c...)
+verifier: verify the head at the depth `light` (Run the checks, read the diff.), then record it with `mergelint verdict 7 <verdict> --by <your name> --head 4f0c...` (no verdict was recorded at head 4f0c...)
+verifier: read the verdict at 9a1b... and verify what changed since it, 1 commit at the depth `light` (Read the diff.), reading `git diff 9a1b.....4f0c...` and the messages in `git log --reverse 9a1b.....4f0c...`, then record it with `mergelint verdict 7 <verdict> --by <your name> --head 4f0c...` (no verdict was recorded at head 4f0c...)
 wait: the CI check "build" has not finished
 done: can merge
 ```
 
 When the repository names depths, the verifier's line says at which one this
 change is to be verified and what that depth asks.
+
+The verifier's line names the head by its full hash in the `verdict` it asks
+for, so the verdict can be recorded without a checkout of the head and is
+refused if the head moves meanwhile. When the commit the verification starts
+from is known, the line also says how to read what is to be verified with git,
+by full hashes: `git diff <commit>..<head>` and its messages in
+`git log --reverse <commit>..<head>` when it builds on an earlier verdict,
+`git diff <base>...<head>` for the whole of a commit's change since the
+default branch. For the whole of a pull request the base is not known here,
+and the line says nothing of how to read it. The commits have to be fetched
+first.
 
 Every finding that stops the merge names who owes it and what they do. The
 order is fixed: what the author owes comes first, because it changes the head;
@@ -668,7 +680,7 @@ verifiers do not do the same work. Run it before verifying.
 
 ```text
 depth: light (Run the checks, read the diff.)
-started: verifier-a is verifying 4f0c...; record the verdict with `mergelint verdict 7 <verdict> --by verifier-a`
+started: verifier-a is verifying 4f0c...; record the verdict with `mergelint verdict 7 <verdict> --by verifier-a --head 4f0c...`
 ```
 
 Writes `mergelint-verify-start sha=<head> by=<name>` as a comment and reads the

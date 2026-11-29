@@ -446,7 +446,7 @@ fn starting_to_verify_says_so_when_where_the_change_stands_cannot_be_worked_out(
     assert_eq!(
         text(output.stdout),
         format!(
-            "started: verifier-a is verifying {head}; record the verdict with `mergelint verdict 7 <verdict> --by verifier-a`\n"
+            "started: verifier-a is verifying {head}; record the verdict with `mergelint verdict 7 <verdict> --by verifier-a --head {head}`\n"
         )
     );
     assert_eq!(output.status.code(), Some(0));
@@ -472,7 +472,7 @@ fn starting_to_verify_is_recorded_on_the_change_and_says_what_is_asked() {
     assert_eq!(
         text(output.stdout),
         format!(
-            "now: it cannot merge yet. Next, the author: run `mergelint check 7` in a clean checkout of the head.\ndepth: light (Read it.)\nstarted: verifier-a is verifying {head}; record the verdict with `mergelint verdict 7 <verdict> --by verifier-a`\n"
+            "now: it cannot merge yet. Next, the author: run `mergelint check 7` in a clean checkout of the head.\ndepth: light (Read it.)\nstarted: verifier-a is verifying {head}; record the verdict with `mergelint verdict 7 <verdict> --by verifier-a --head {head}`\n"
         )
     );
     assert_eq!(output.status.code(), Some(0));
@@ -612,7 +612,7 @@ fn the_comment_is_completed_with_where_the_change_stands_and_older_records_are_r
     let output = checkout.check();
     let shown = text(output.stdout);
     assert!(
-        shown.contains("now: it cannot merge yet. Next, the verifier: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name>`.\n"),
+        shown.contains(&format!("now: it cannot merge yet. Next, the verifier: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name> --head {}`.\n", checkout.head)),
         "{shown}"
     );
     assert_eq!(

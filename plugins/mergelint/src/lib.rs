@@ -127,7 +127,26 @@ fn asked_of_the_verifier(change: &Change, wanted: &Wanted, place: &str) -> Strin
             at_depth(wanted.depth.as_ref(), wanted.ask.as_ref())
         ),
     };
-    format!("{what}, then record it with `mergelint verdict <change> <verdict> --by <your name>`")
+    let head = &change.head;
+    let from = match &wanted.since {
+        Some(since) => Some(format!("{}..", since.after)),
+        None => change
+            .span
+            .as_ref()
+            .and_then(|span| span.base.as_ref())
+            .map(|base| format!("{base}...")),
+    };
+    let reading = from
+        .map(|from| {
+            format!(
+                ", reading `git diff {from}{head}` and the messages in `git log --reverse {}{head}`",
+                from.trim_end_matches('.').to_owned() + ".."
+            )
+        })
+        .unwrap_or_default();
+    format!(
+        "{what}{reading}, then record it with `mergelint verdict <change> <verdict> --by <your name> --head {head}`"
+    )
 }
 
 fn uncovered(change: &Change, wanted: &Wanted, newest: &Record) -> Option<String> {
