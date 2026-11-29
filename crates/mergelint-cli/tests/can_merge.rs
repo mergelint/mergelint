@@ -1007,3 +1007,39 @@ fn the_accounts_whose_records_count_are_the_ones_the_default_branch_names() {
         )
     );
 }
+
+#[test]
+fn where_only_the_change_can_say_which_repository_it_is_in_naming_it_by_its_url_is_suggested() {
+    let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "rules-then-nowhere").unwrap();
+    let tools = folder.join("tools");
+    github_cli(&tools, &folder).unwrap();
+    let program = mergelint_fakes::script(
+        &folder,
+        "our-forge",
+        "case \"$1\" in rules) echo '{\"text\":\"extends = [\\\"mergelint/recommended\\\"]\"}' ;; *) exit 9 ;; esac",
+    )
+    .unwrap();
+    fs::write(
+        folder.join("mergelint.toml"),
+        format!(
+            "extends = [\"mergelint/recommended\"]\n\n[forge]\ncommand = \"{}\"\n",
+            program.display()
+        ),
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_mergelint"))
+        .args(["can-merge", "7"])
+        .current_dir(&folder)
+        .env("PATH", format!("{}:/bin:/usr/bin", tools.display()))
+        .env("GIT_CEILING_DIRECTORIES", folder.parent().unwrap())
+        .env_remove("GITHUB_REPOSITORY")
+        .env_remove("GITHUB_TOKEN")
+        .env_remove("GH_TOKEN")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(3));
+    assert_eq!(
+        text(output.stderr),
+        "mergelint: mergelint cannot tell which repository this is; set GITHUB_REPOSITORY to owner/name, add an origin remote, or name the change by its URL\n"
+    );
+}
