@@ -17,6 +17,15 @@ record, and `audit` for each change it reads. It runs only for a change that
 `when.paths` takes, and its findings stand at the rule's level. Nothing stops
 a command that does not finish: like a check, it is waited for.
 
+It runs every time a change is judged, from the start: an agent that asks
+`next` again and again waits for it each time, and `audit` runs it once for
+each change it reads. Nothing of it is remembered. Keep a rule's command to
+what answers at once, such as reading the description or the paths, and put
+what takes minutes, such as building the change merged onto the default
+branch, under `[checks]`, whose passes are remembered for the files they ran
+on. A command may also remember its own answers, by the head and the base it
+is given.
+
 The command line is taken from the `mergelint.toml` that judges, the default
 branch's once it has one, so a change does not choose which commands judge it
 by editing its own. It runs in the checkout, though, so a script it names is
