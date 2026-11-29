@@ -250,3 +250,5 @@ denied, the tests, then `cargo xtask rules`:
 - purity of the pure crates
 - no comments in Rust other than doc comments and `// SAFETY:`
 - no lint levels set in code
+- in the pages under `docs/` and `skills/` and at the root, every block of
+  code is closed by a fence on a line of its own

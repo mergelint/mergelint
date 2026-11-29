@@ -1,4 +1,5 @@
 mod layers;
+mod pages;
 mod source;
 
 use std::fs;
@@ -9,7 +10,7 @@ use std::process::{Command, ExitCode};
 const USAGE: &str = "Usage: cargo xtask <command>
 
 Commands:
-  rules  Check dependency directions, purity and source rules
+  rules  Check dependency directions, purity, source rules and pages
   check  Run formatting, clippy, the tests and the rules
 ";
 
@@ -108,10 +109,32 @@ fn rules(root: &Path) -> Vec<String> {
             }
         }
     }
+    let mut pages = files(&root.join("docs"), "md");
+    pages.extend(files(&root.join("skills"), "md"));
+    if let Ok(entries) = fs::read_dir(root) {
+        pages.extend(entries.flatten().map(|entry| entry.path()).filter(|path| {
+            path.is_file() && path.extension().is_some_and(|extension| extension == "md")
+        }));
+    }
+    for page in pages {
+        let shown = page
+            .strip_prefix(root)
+            .unwrap_or(&page)
+            .display()
+            .to_string();
+        match fs::read_to_string(&page) {
+            Ok(text) => problems.extend(pages::problems(&shown, &text)),
+            Err(error) => problems.push(format!("{shown} could not be read: {error}")),
+        }
+    }
     problems
 }
 
 fn rust_files(folder: &Path) -> Vec<PathBuf> {
+    files(folder, "rs")
+}
+
+fn files(folder: &Path, kind: &str) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut waiting = vec![folder.to_path_buf()];
     while let Some(next) = waiting.pop() {
@@ -124,7 +147,7 @@ fn rust_files(folder: &Path) -> Vec<PathBuf> {
                 if path.file_name().is_some_and(|name| name != "target") {
                     waiting.push(path);
                 }
-            } else if path.extension().is_some_and(|extension| extension == "rs") {
+            } else if path.extension().is_some_and(|extension| extension == kind) {
                 found.push(path);
             }
         }

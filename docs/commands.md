@@ -648,7 +648,9 @@ do on this change, and nothing is owed.
 ```text
 not run, not for the paths this change touches: mac-ui
 nothing to run here; nothing was recorded
-``` `mergelint/checks-pass-at-head` then asks that every check
+```
+
+`mergelint/checks-pass-at-head` then asks that every check
 the change needs, those whose paths it touches, passed at the head, by the
 newest record about it: one with its name or one about every check. It names
 the checks still missing or failed, and the `--only` that records them. Plain
