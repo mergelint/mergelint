@@ -68,11 +68,11 @@ pub fn checks(
     replaces: Option<&Sha>,
 ) -> Card {
     let failed = tried.failed.len();
-    let all = config.checks.len() - tried.skipped.len();
+    let ran = config.checks.len() - tried.skipped.len();
     let (title, outcome) = if failed == 0 {
         ("### ✅ Checks passed", "all of them passed".to_owned())
     } else {
-        ("### ❌ Checks failed", format!("{failed} of {all} failed"))
+        ("### ❌ Checks failed", format!("{failed} of {ran} failed"))
     };
     let mut rows = String::new();
     for check in &config.checks {
@@ -91,10 +91,21 @@ pub fn checks(
             cell(&check.run)
         ));
     }
+    let on = commit(head, span);
+    let said = match (tried.skipped.is_empty(), ran) {
+        (true, _) => format!(
+            "The checks this repository declares in `mergelint.toml` were run on {on}, and {outcome}."
+        ),
+        (false, 0) => format!(
+            "None of the checks this repository declares in `mergelint.toml` is for the paths this change touches, so none was run on {on}."
+        ),
+        (false, _) => format!(
+            "The checks this repository declares in `mergelint.toml` for the paths this change touches were run on {on}, and {outcome}."
+        ),
+    };
     let mut text = hidden(lines);
     text.push_str(&format!(
-        "{title}\n\nThe checks this repository declares in `mergelint.toml` were run on {}, and {outcome}.\n\n| Check | Command | Result |\n| --- | --- | --- |\n{rows}\n",
-        commit(head, span)
+        "{title}\n\n{said}\n\n| Check | Command | Result |\n| --- | --- | --- |\n{rows}\n"
     ));
     if failed > 0 {
         text.push_str(

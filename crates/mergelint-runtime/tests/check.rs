@@ -451,6 +451,59 @@ fn a_check_for_paths_the_change_does_not_touch_is_not_run_and_the_others_record_
 }
 
 #[test]
+fn a_change_no_check_is_for_records_a_pass_and_says_none_was_run() {
+    let untouched = Forge {
+        paths: vec!["docs/guide.md".to_owned()],
+        ..forge("b")
+    };
+    let quiet = desk("b", true);
+    let config =
+        parse("[checks.screens]\nrun = \"screens\"\nwhen = { paths = [\"ui/**\"] }\n").unwrap();
+    let checked = check(
+        bench(&untouched, &quiet),
+        "7",
+        &config,
+        false,
+        Told::default(),
+    )
+    .unwrap();
+    assert!(quiet.ran.borrow().is_empty() && checked.tried.failed.is_empty());
+    let written = untouched.written.borrow();
+    assert!(
+        written[0].contains("result=pass\n")
+            && written[0].contains("None of the checks this repository declares in `mergelint.toml` is for the paths this change touches, so none was run on commit `bbbbbbbbbbbb`."),
+        "{}",
+        written[0]
+    );
+}
+
+#[test]
+fn a_failure_is_counted_among_the_checks_that_ran_for_these_paths() {
+    let untouched = Forge {
+        paths: vec!["docs/guide.md".to_owned()],
+        ..forge("b")
+    };
+    let first = desk("b", true);
+    let config = parse(
+        "[checks.lint]\nrun = \"broken lint\"\n\n[checks.screens]\nrun = \"screens\"\nwhen = { paths = [\"ui/**\"] }\n",
+    )
+    .unwrap();
+    check(
+        bench(&untouched, &first),
+        "7",
+        &config,
+        false,
+        Told::default(),
+    )
+    .unwrap();
+    assert!(
+        untouched.written.borrow()[0].contains("for the paths this change touches were run on commit `bbbbbbbbbbbb`, and 1 of 1 failed."),
+        "{}",
+        untouched.written.borrow()[0]
+    );
+}
+
+#[test]
 fn a_failing_check_does_not_stop_the_others_and_a_fail_is_recorded_with_their_names() {
     let (forge, desk) = (forge("b"), desk("b", true));
     let checked = check(
