@@ -9,8 +9,8 @@ use mergelint_ports::{
     Turn, Unreplayed,
 };
 use mergelint_runtime::{
-    Bench, CheckError, Checked, Dock, Hold, How, Landing, Machine, Recorded, Started, Told, check,
-    land, rehearse, submit, verify_start,
+    Askers, Bench, CheckError, Checked, Dock, Hold, How, Landing, Machine, Recorded, Started, Told,
+    check, land, rehearse, submit, verify_start,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -376,7 +376,10 @@ fn bench<'a>(forge: &'a Forge, desk: &'a Desk) -> Bench<'a> {
         records: forge,
         machine: machine(desk),
         rules: Some(&RULES),
-        oracle: None,
+        askers: Askers {
+            oracle: None,
+            commands: None,
+        },
     }
 }
 
@@ -1102,7 +1105,10 @@ fn where_the_change_stands_is_judged_with_the_oracle_as_can_merge_would() {
     let config = parse("").unwrap();
     let asking = |oracle| Bench {
         rules: Some(&ASKING),
-        oracle,
+        askers: Askers {
+            oracle,
+            commands: None,
+        },
         ..bench(&forge, &desk)
     };
     let doubted = verdict(
@@ -1602,7 +1608,10 @@ fn dock(forge: &Forge) -> Dock<'_> {
         changes: forge,
         records: forge,
         lander: forge,
-        oracle: None,
+        askers: Askers {
+            oracle: None,
+            commands: None,
+        },
         rules: &RULES,
     }
 }

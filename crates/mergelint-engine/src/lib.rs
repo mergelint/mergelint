@@ -4,9 +4,9 @@ mod next;
 pub use next::{Next, next};
 
 use mergelint_model::{
-    Actor, Answers, Change, DeclaredRule, Delta, Demand, Depth, Finding, Found, Level, Options,
-    Part, Question, Record, RecordKind, RuleId, Scope, SettingKind, Severity, Sha, Since, Verdict,
-    Wanted, is_name,
+    Actor, Answer, Answers, Change, DeclaredRule, Delta, Demand, Depth, Finding, Found, Level,
+    Options, Part, Question, Record, RecordKind, RuleId, Scope, SettingKind, Severity, Sha, Since,
+    Verdict, Wanted, is_name,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
@@ -58,6 +58,7 @@ enum Judge {
         state: State,
     },
     Heading(String),
+    Command(String),
 }
 
 #[derive(Debug, Clone)]
@@ -73,6 +74,7 @@ impl Rule {
     pub fn asks(&self) -> bool {
         matches!(self.judge, Judge::Answer { .. })
     }
+
 
     fn applies(&self, change: &Change) -> bool {
         touches(&self.when, &change.paths)
@@ -194,6 +196,7 @@ impl Registry {
         }
         let judge = match &declared.demand {
             Demand::Heading(heading) => Judge::Heading(heading.clone()),
+            Demand::Command(command) => Judge::Command(command.clone()),
             Demand::Answer {
                 ask,
                 otherwise,
@@ -412,7 +415,18 @@ impl Ruleset {
                     ask: ask.clone(),
                     state: state(change),
                 }),
-                Judge::Facts(_) | Judge::Heading(_) => None,
+                Judge::Facts(_) | Judge::Heading(_) | Judge::Command(_) => None,
+            })
+            .collect()
+    }
+
+    pub fn commands(&self, change: &Change) -> Vec<(RuleId, String)> {
+        self.rules
+            .iter()
+            .filter(|(rule, _, _)| rule.applies(change))
+            .filter_map(|(rule, _, _)| match &rule.judge {
+                Judge::Command(command) => Some((rule.id.clone(), command.clone())),
+                Judge::Facts(_) | Judge::Heading(_) | Judge::Answer { .. } => None,
             })
             .collect()
     }
@@ -491,16 +505,31 @@ pub fn evaluate_since(
                     ),
                 ),
             )],
+            Judge::Command(command) => match answers.get(&rule.id) {
+                Some(Ok(Answer::Found(found))) => found
+                    .iter()
+                    .cloned()
+                    .map(|found| (*severity, found))
+                    .collect(),
+                Some(Err(reason)) => vec![(
+                    *severity,
+                    Found::nobody(format!("`{command}` could not judge this change: {reason}")),
+                )],
+                Some(Ok(Answer::Likelihood(_))) | None => vec![(
+                    *severity,
+                    Found::nobody(format!("`{command}` was not run for this change")),
+                )],
+            },
             Judge::Answer { ask, otherwise, .. } => match answers.get(&rule.id) {
-                Some(Ok(likelihood)) if likelihood.holds() => Vec::new(),
-                Some(Ok(likelihood)) if likelihood.fails() => vec![(
+                Some(Ok(Answer::Likelihood(likelihood))) if likelihood.holds() => Vec::new(),
+                Some(Ok(Answer::Likelihood(likelihood))) if likelihood.fails() => vec![(
                     *severity,
                     Found::author(
                         otherwise.clone(),
                         &format!("change the description so that the answer to \"{ask}\" is yes"),
                     ),
                 )],
-                Some(Ok(likelihood)) => vec![(
+                Some(Ok(Answer::Likelihood(likelihood))) => vec![(
                     Severity::Warn,
                     Found::nobody(format!(
                         "the answer to \"{ask}\" was unsure, at {likelihood}"
@@ -510,7 +539,7 @@ pub fn evaluate_since(
                     Severity::Warn,
                     Found::nobody(format!("not judged: {reason}")),
                 )],
-                None => vec![(
+                Some(Ok(Answer::Found(_))) | None => vec![(
                     Severity::Warn,
                     Found::nobody(format!("not judged: no oracle answered \"{ask}\"")),
                 )],

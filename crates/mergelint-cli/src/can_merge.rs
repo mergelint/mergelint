@@ -1,9 +1,11 @@
 use crate::oracle;
 use crate::plugins;
+use mergelint_adapter_local::Local;
 use mergelint_engine::{Next, Report, next};
 use mergelint_model::{Role, Severity};
-use mergelint_runtime::{Outside, judge as judge_change};
+use mergelint_runtime::{Askers, Outside, judge as judge_change};
 use serde_json::{Value, json};
+use std::path::Path;
 
 const FILE: &str = "mergelint.toml";
 
@@ -12,9 +14,13 @@ pub fn judge(reference: &str) -> Result<Report, String> {
     let registry = plugins::registry().map_err(|error| error.to_string())?;
     let reference = &crate::forge::resolved(reference)?;
     let jev = oracle::of(&config)?;
+    let local = Local::new(Path::new("."));
     let outside = Outside {
         changes: forge.changes(),
-        oracle: oracle::port(&jev),
+        askers: Askers {
+            oracle: oracle::port(&jev),
+            commands: Some(&local),
+        },
     };
     judge_change(outside, reference, &registry, &config).map_err(|error| match error {
         mergelint_runtime::JudgeError::Rules(error) => format!("{FILE}: {error}"),

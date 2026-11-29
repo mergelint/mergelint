@@ -2,7 +2,7 @@ use mergelint_config::parse;
 use mergelint_engine::{Asked, Judgment, Plugin, Registry, RuleDefinition};
 use mergelint_model::{Actor, Change, Found, Likelihood, Options, Question, Severity, Sha, Wanted};
 use mergelint_ports::{ChangeSource, Oracle, OracleError, SourceError};
-use mergelint_runtime::{JudgeError, Outside, judge};
+use mergelint_runtime::{Askers, JudgeError, Outside, judge};
 
 #[derive(Debug)]
 struct OneChange;
@@ -84,7 +84,10 @@ fn registry() -> Registry {
 fn alone() -> Outside<'static> {
     Outside {
         changes: &OneChange,
-        oracle: None,
+        askers: Askers {
+            oracle: None,
+            commands: None,
+        },
     }
 }
 
@@ -137,7 +140,10 @@ fn the_oracles_answer_decides_a_rule_that_asks() {
     let config = parse(ASKING).unwrap();
     let with = |oracle: &'static Says| Outside {
         changes: &OneChange,
-        oracle: Some(oracle),
+        askers: Askers {
+            oracle: Some(oracle),
+            commands: None,
+        },
     };
     let yes = judge(with(&Says(Some(0.9))), "7", &registry(), &config).unwrap();
     assert!(yes.findings.is_empty());

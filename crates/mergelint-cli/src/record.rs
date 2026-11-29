@@ -4,7 +4,7 @@ use crate::oracle;
 use mergelint_adapter_local::Local;
 use mergelint_model::{Sha, Verdict};
 use mergelint_runtime::{
-    Bench, Dock, Hold, How, Landing, Started, land as land_change, submit as submit_change,
+    Askers, Bench, Dock, Hold, How, Landing, Started, land as land_change, submit as submit_change,
     verdict as record_verdict, verify_start,
 };
 use std::path::Path;
@@ -37,7 +37,10 @@ pub fn verdict(
         records: forge.records(),
         machine: machine(&local),
         rules: rules.as_ref().ok(),
-        oracle: oracle::port(&jev),
+        askers: Askers {
+            oracle: oracle::port(&jev),
+            commands: Some(&local),
+        },
     };
     let how = How {
         notes: notes.as_deref(),
@@ -70,7 +73,10 @@ pub fn submit(reference: &str, by: &str) -> Result<String, String> {
         records: forge.records(),
         machine: machine(&local),
         rules: rules.as_ref().ok(),
-        oracle: oracle::port(&jev),
+        askers: Askers {
+            oracle: oracle::port(&jev),
+            commands: Some(&local),
+        },
     };
     let recorded =
         submit_change(bench, reference, by, &config).map_err(|error| error.to_string())?;
@@ -92,7 +98,10 @@ pub fn start(reference: &str, by: &str, take_over: bool) -> Result<Started, Stri
         records: forge.records(),
         machine: machine(&local),
         rules: rules.as_ref().ok(),
-        oracle: oracle::port(&jev),
+        askers: Askers {
+            oracle: oracle::port(&jev),
+            commands: Some(&local),
+        },
     };
     verify_start(bench, reference, by, take_over, &config).map_err(|error| error.to_string())
 }
@@ -153,11 +162,15 @@ pub fn land(reference: &str, by: Option<&str>) -> Result<Landing, String> {
     let (config, forge) = settled()?;
     let rules = rules(&config)?;
     let jev = oracle::of(&config)?;
+    let local = Local::new(Path::new("."));
     let dock = Dock {
         changes: forge.changes(),
         records: forge.records(),
         lander: forge.lander(),
-        oracle: oracle::port(&jev),
+        askers: Askers {
+            oracle: oracle::port(&jev),
+            commands: Some(&local),
+        },
         rules: &rules,
     };
     land_change(dock, reference, by, &config).map_err(|error| error.to_string())

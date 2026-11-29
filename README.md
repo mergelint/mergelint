@@ -84,6 +84,7 @@ skill.
 - [docs/record-format.md](docs/record-format.md): the lines that record a check or a verdict
 - [docs/commands.md](docs/commands.md): the commands
 - [docs/forge-command.md](docs/forge-command.md): supporting a forge other than GitHub with a command of your own
+- [docs/rule-command.md](docs/rule-command.md): a rule of your own as a command, in any language
 - [AGENTS.md](AGENTS.md): how to work in this repository
 
 ## Build

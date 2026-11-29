@@ -353,6 +353,7 @@ version = "0.0.0"
 dependencies = [
  "mergelint-model",
  "mergelint-ports",
+ "serde_json",
 ]
 
 [[package]]

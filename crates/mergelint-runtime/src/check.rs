@@ -1,3 +1,4 @@
+use crate::Askers;
 use crate::card::{self, Card};
 use mergelint_config::{CheckCommand, Config};
 use mergelint_engine::{
@@ -8,8 +9,8 @@ use mergelint_model::{
     is_agent_name,
 };
 use mergelint_ports::{
-    ChangeSource, Checkout, Lander, LocalError, Oracle, PassCache, RecordWriter, Runner,
-    SourceError, Unreplayed,
+    ChangeSource, Checkout, Lander, LocalError, PassCache, RecordWriter, Runner, SourceError,
+    Unreplayed,
 };
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -30,7 +31,7 @@ pub struct Bench<'a> {
     pub records: &'a dyn RecordWriter,
     pub machine: Machine<'a>,
     pub rules: Option<&'a Ruleset>,
-    pub oracle: Option<&'a dyn Oracle>,
+    pub askers: Askers<'a>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,7 +77,7 @@ pub struct Dock<'a> {
     pub changes: &'a dyn ChangeSource,
     pub records: &'a dyn RecordWriter,
     pub lander: &'a dyn Lander,
-    pub oracle: Option<&'a dyn Oracle>,
+    pub askers: Askers<'a>,
     pub rules: &'a Ruleset,
 }
 
@@ -507,7 +508,7 @@ fn seen_again(
             Some(after),
         ));
     };
-    let answers = crate::asked(bench.oracle, rules, &after);
+    let answers = crate::asked(bench.askers, rules, &after);
     let since = match crate::since_last_verdict(
         bench.changes,
         reference,
@@ -707,7 +708,7 @@ pub fn verify_start(
         standing,
     };
     let nothing_owed = bench.rules.is_some_and(|rules| {
-        let answers = crate::asked(bench.oracle, rules, &before);
+        let answers = crate::asked(bench.askers, rules, &before);
         next(&evaluate(&before, rules, &answers)) == Next::Done
     });
     if nothing_owed {
@@ -755,7 +756,7 @@ pub fn land(
     let by = named(by)?;
     dock.lander.admits(reference).map_err(CheckError::Source)?;
     let change = dock.changes.change(reference).map_err(CheckError::Source)?;
-    let answers = crate::asked(dock.oracle, dock.rules, &change);
+    let answers = crate::asked(dock.askers, dock.rules, &change);
     let report = evaluate(&change, dock.rules, &answers);
     if report.blocked() {
         return Ok(Landing::Refused(report));

@@ -2,8 +2,8 @@ use mergelint_engine::{
     Asked, Judgment, Plugin, PresetDefinition, Registry, RegistryError, RuleDefinition, evaluate,
 };
 use mergelint_model::{
-    Actor, Answers, Change, DeclaredRule, Demand, Found, Level, Likelihood, Options, Part, RuleId,
-    Setting, SettingKind, Severity, Sha, Wanted,
+    Actor, Answer, Answers, Change, DeclaredRule, Demand, Found, Level, Likelihood, Options, Part,
+    RuleId, Setting, SettingKind, Severity, Sha, Wanted,
 };
 
 fn change() -> Change {
@@ -219,7 +219,9 @@ fn asked(probability: Option<f64>) -> Vec<(Severity, String)> {
         .map(|probability| {
             (
                 id("sample/kind"),
-                Ok(Likelihood::from_probability(probability).unwrap()),
+                Ok(Answer::Likelihood(
+                    Likelihood::from_probability(probability).unwrap(),
+                )),
             )
         })
         .into_iter()
@@ -373,7 +375,9 @@ fn a_declared_rule_asks_its_question_about_the_part_it_names() {
     }
     let no: Answers = [(
         id("team/ours"),
-        Ok(Likelihood::from_probability(0.1).unwrap()),
+        Ok(Answer::Likelihood(
+            Likelihood::from_probability(0.1).unwrap(),
+        )),
     )]
     .into_iter()
     .collect();
@@ -413,4 +417,59 @@ fn an_oracle_that_failed_warns_with_its_reason_and_never_blocks() {
     assert_eq!(report.findings[0].severity, Severity::Warn);
     assert_eq!(report.findings[0].message, "not judged: the oracle is down");
     assert!(!report.blocked());
+}
+
+#[test]
+fn a_rule_that_runs_a_command_finds_what_the_command_found_and_stops_the_merge_when_it_could_not() {
+    let rule = declared(&["src/**"], Demand::Command("scripts/judge".to_owned()));
+    let mut registry = registry();
+    registry.declare(&rule).unwrap();
+    let ruleset = registry
+        .ruleset(&[], &[level("team/ours", Severity::Error, &[])])
+        .unwrap();
+    let touching = Change {
+        paths: vec!["src/lib.rs".to_owned()],
+        ..change()
+    };
+    assert_eq!(
+        ruleset.commands(&touching),
+        [(id("team/ours"), "scripts/judge".to_owned())]
+    );
+    assert!(ruleset.commands(&change()).is_empty());
+    assert!(
+        evaluate(&change(), &ruleset, &Answers::new())
+            .findings
+            .is_empty()
+    );
+    let judged = |answer: Option<Result<Answer, String>>| -> Vec<(Severity, String)> {
+        let answers: Answers = answer
+            .map(|answer| (id("team/ours"), answer))
+            .into_iter()
+            .collect();
+        evaluate(&touching, &ruleset, &answers)
+            .findings
+            .into_iter()
+            .map(|finding| (finding.severity, finding.message))
+            .collect()
+    };
+    let found = Found::author("it does not compile merged".to_owned(), "fix it");
+    assert_eq!(
+        judged(Some(Ok(Answer::Found(vec![found])))),
+        [(Severity::Error, "it does not compile merged".to_owned())]
+    );
+    assert!(judged(Some(Ok(Answer::Found(Vec::new())))).is_empty());
+    assert_eq!(
+        judged(Some(Err("it exited with 2".to_owned()))),
+        [(
+            Severity::Error,
+            "`scripts/judge` could not judge this change: it exited with 2".to_owned()
+        )]
+    );
+    assert_eq!(
+        judged(None),
+        [(
+            Severity::Error,
+            "`scripts/judge` was not run for this change".to_owned()
+        )]
+    );
 }

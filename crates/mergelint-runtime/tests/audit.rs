@@ -2,7 +2,7 @@ use mergelint_config::parse;
 use mergelint_engine::{Asked, Judgment, Plugin, Registry, RuleDefinition};
 use mergelint_model::{Actor, Change, Found, Likelihood, Options, Question, Sha, Wanted};
 use mergelint_ports::{Merged, MergedSource, Oracle, OracleError, SourceError};
-use mergelint_runtime::{JudgeError, audit};
+use mergelint_runtime::{Askers, JudgeError, audit};
 use std::cell::Cell;
 
 fn change(body: &str) -> Change {
@@ -99,7 +99,7 @@ fn each_merged_change_is_judged_by_the_rules_in_force_and_one_that_cannot_be_rea
         asked: Cell::new(0),
     };
     let config = parse("[rules]\n\"sample/described\" = \"error\"\n").unwrap();
-    let audited = audit(&history, None, 3, &registry(), &config).unwrap();
+    let audited = audit(&history, Askers::default(), 3, &registry(), &config).unwrap();
     assert_eq!(history.asked.get(), 3);
     let outcomes: Vec<(&str, Option<bool>)> = audited
         .iter()
@@ -122,7 +122,7 @@ fn a_file_naming_an_unknown_rule_is_refused_before_anything_is_listed() {
     };
     let config = parse("[rules]\n\"sample/missing\" = \"error\"\n").unwrap();
     assert!(matches!(
-        audit(&history, None, 3, &registry(), &config).unwrap_err(),
+        audit(&history, Askers::default(), 3, &registry(), &config).unwrap_err(),
         JudgeError::Rules(_)
     ));
     assert_eq!(history.asked.get(), 0);
@@ -134,7 +134,17 @@ fn an_oracle_answers_for_every_merged_change_when_there_is_one() {
         asked: Cell::new(0),
     };
     let config = parse("[rules]\n\"sample/explained\" = \"error\"\n").unwrap();
-    let audited = audit(&history, Some(&OnlyTheExplained), 3, &registry(), &config).unwrap();
+    let audited = audit(
+        &history,
+        Askers {
+            oracle: Some(&OnlyTheExplained),
+            commands: None,
+        },
+        3,
+        &registry(),
+        &config,
+    )
+    .unwrap();
     let blocked: Vec<Option<bool>> = audited
         .iter()
         .map(|one| one.outcome.as_ref().ok().map(|report| report.blocked()))

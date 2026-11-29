@@ -5,7 +5,9 @@ use mergelint_adapter_local::Local;
 use mergelint_config::Config;
 use mergelint_engine::Ruleset;
 use mergelint_model::Sha;
-use mergelint_runtime::{Bench, Checked, Machine, Run, Told, Tried, check, rehearse, resolve};
+use mergelint_runtime::{
+    Askers, Bench, Checked, Machine, Run, Told, Tried, check, rehearse, resolve,
+};
 use std::fs;
 use std::path::Path;
 
@@ -67,7 +69,10 @@ pub fn record(
         records: forge.records(),
         machine: machine(&local),
         rules: rules.as_ref().ok(),
-        oracle: oracle::port(&jev),
+        askers: Askers {
+            oracle: oracle::port(&jev),
+            commands: Some(&local),
+        },
     };
     let told = Told { author, replaces };
     check(bench, reference, &config, fresh, told).map_err(|error| error.to_string())

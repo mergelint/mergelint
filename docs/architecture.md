@@ -90,7 +90,7 @@ A plugin's tests may use another plugin; its code may not.
 | --- | --- | --- | --- |
 | A plugin in this repository | conventions many teams share | Rust, compiled into the binary | built |
 | The repository's `mergelint.toml` | a team's own rules | a condition over facts, or one yes/no question; no code | built |
-| A command the repository names | what a condition cannot express | any language; the change as JSON on standard input, findings as JSON on standard output | planned |
+| A command the repository names | what a condition cannot express | any language; the change as JSON on standard input, findings as JSON on standard output; see [rule-command.md](rule-command.md) | built |
 
 A rule from any source has an id, a level and findings, and is listed, turned
 off and reported the same way. A rule declared in `mergelint.toml` stays pure.
@@ -228,8 +228,12 @@ about   = "title"
   - `ask = "..."`: a yes/no question, judged like any rule that asks. `about`
     is `title`, `body` or `description` (both; the default). `otherwise` is the
     message when the answer is no.
+  - `run = "..."`: a command that reads the change as JSON and prints its
+    findings; see [rule-command.md](rule-command.md).
 
-A declared rule is data the engine interprets. It runs no code and stays pure.
+A declared rule with `require` or `ask` is data the engine interprets; it runs
+no code and stays pure. One with `run` has its command run before judging, as
+an oracle is asked, and the engine judges what it printed.
 
 ## Repository checks
 

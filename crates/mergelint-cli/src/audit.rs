@@ -1,17 +1,23 @@
 use crate::check::settled;
 use crate::oracle;
 use crate::plugins;
+use mergelint_adapter_local::Local;
 use mergelint_model::{Severity, Sha};
-use mergelint_runtime::{Audited, audit};
+use mergelint_runtime::{Askers, Audited, audit};
 use std::collections::BTreeMap;
+use std::path::Path;
 
 pub fn run(limit: usize) -> Result<String, String> {
     let (config, forge) = settled()?;
     let registry = plugins::registry().map_err(|error| error.to_string())?;
     let jev = oracle::of(&config)?;
+    let local = Local::new(Path::new("."));
     let audited = audit(
         forge.history(),
-        oracle::port(&jev),
+        Askers {
+            oracle: oracle::port(&jev),
+            commands: Some(&local),
+        },
         limit,
         &registry,
         &config,

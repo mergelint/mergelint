@@ -169,6 +169,7 @@ struct RawRule {
     ask: Option<String>,
     otherwise: Option<String>,
     about: Option<String>,
+    run: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -438,8 +439,17 @@ fn declare(rule: &str, raw: RawRule) -> Result<DeclaredRule, String> {
     if when.iter().any(|pattern| pattern.trim().is_empty()) {
         return Err("has an empty pattern in when.paths".to_owned());
     }
-    let demand = match (raw.require, raw.ask) {
-        (Some(require), None) => {
+    if raw.run.is_some() && (raw.otherwise.is_some() || raw.about.is_some()) {
+        return Err("uses otherwise or about, which belong to ask".to_owned());
+    }
+    let demand = match (raw.require, raw.ask, raw.run) {
+        (None, None, Some(run)) => {
+            if run.trim().is_empty() {
+                return Err("runs an empty command".to_owned());
+            }
+            Demand::Command(run)
+        }
+        (Some(require), None, None) => {
             if raw.otherwise.is_some() || raw.about.is_some() {
                 return Err("uses otherwise or about, which belong to ask".to_owned());
             }
@@ -448,7 +458,7 @@ fn declare(rule: &str, raw: RawRule) -> Result<DeclaredRule, String> {
             }
             Demand::Heading(require.heading)
         }
-        (None, Some(ask)) => {
+        (None, Some(ask), None) => {
             if ask.trim().is_empty() {
                 return Err("asks an empty question".to_owned());
             }
@@ -471,7 +481,7 @@ fn declare(rule: &str, raw: RawRule) -> Result<DeclaredRule, String> {
                 about,
             }
         }
-        _ => return Err("needs exactly one of require and ask".to_owned()),
+        _ => return Err("needs exactly one of require, ask and run".to_owned()),
     };
     Ok(DeclaredRule {
         id,
@@ -557,12 +567,22 @@ mod tests {
             "summary = \"The title says what changes.\"\n",
             "level = \"warn\"\n",
             "ask = \"Does this title say what behaviour changes?\"\n",
-            "about = \"title\"\n",
+            "about = \"title\"\n\n",
+            "[rule.\"team/merged-compiles\"]\n",
+            "summary = \"It compiles merged onto the default branch.\"\n",
+            "run = \"scripts/merged-compile\"\n",
         ))
         .unwrap();
         assert_eq!(
             config.declared,
             [
+                DeclaredRule {
+                    id: RuleId::parse("team/merged-compiles").unwrap(),
+                    summary: "It compiles merged onto the default branch.".to_owned(),
+                    severity: Severity::Error,
+                    when: Vec::new(),
+                    demand: Demand::Command("scripts/merged-compile".to_owned()),
+                },
                 DeclaredRule {
                     id: RuleId::parse("team/migration-needs-plan").unwrap(),
                     summary: "A migration comes with a plan.".to_owned(),
@@ -590,10 +610,13 @@ mod tests {
     #[test]
     fn a_declared_rule_that_does_not_hold_together_says_why() {
         let cases = [
-            ("summary = \"S\"\n", "needs exactly one of require and ask"),
+            (
+                "summary = \"S\"\n",
+                "needs exactly one of require, ask and run",
+            ),
             (
                 "summary = \"S\"\nask = \"Q?\"\nrequire = { heading = \"H\" }\n",
-                "needs exactly one of require and ask",
+                "needs exactly one of require, ask and run",
             ),
             ("summary = \" \"\nask = \"Q?\"\n", "needs a summary"),
             (
@@ -611,6 +634,15 @@ mod tests {
             (
                 "summary = \"S\"\nrequire = { heading = \"\" }\n",
                 "requires an empty heading",
+            ),
+            (
+                "summary = \"S\"\nrun = \"x\"\nask = \"Q?\"\n",
+                "needs exactly one of require, ask and run",
+            ),
+            ("summary = \"S\"\nrun = \" \"\n", "runs an empty command"),
+            (
+                "summary = \"S\"\nrun = \"x\"\notherwise = \"no\"\n",
+                "uses otherwise or about, which belong to ask",
             ),
             (
                 "summary = \"S\"\nask = \"Q?\"\nwhen = { paths = [\"\"] }\n",

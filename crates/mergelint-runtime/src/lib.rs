@@ -12,15 +12,15 @@ use mergelint_config::Config;
 use mergelint_engine::{
     Registry, RegistryError, Report, Ruleset, evaluate, evaluate_since, worth_building_on,
 };
-use mergelint_model::{Answers, Change, Delta, Level, Options};
-use mergelint_ports::{ChangeSource, MergedSource, Oracle, SourceError};
+use mergelint_model::{Answer, Answers, Change, Delta, Level, Options};
+use mergelint_ports::{ChangeSource, MergedSource, Oracle, RuleCommand, SourceError};
 use std::error::Error;
 use std::fmt;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Outside<'a> {
     pub changes: &'a dyn ChangeSource,
-    pub oracle: Option<&'a dyn Oracle>,
+    pub askers: Askers<'a>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,14 +71,27 @@ pub struct Audited {
     pub outcome: Result<Report, SourceError>,
 }
 
-pub(crate) fn asked(oracle: Option<&dyn Oracle>, ruleset: &Ruleset, change: &Change) -> Answers {
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Askers<'a> {
+    pub oracle: Option<&'a dyn Oracle>,
+    pub commands: Option<&'a dyn RuleCommand>,
+}
+
+pub(crate) fn asked(askers: Askers<'_>, ruleset: &Ruleset, change: &Change) -> Answers {
     let mut answers = Answers::new();
-    if let Some(oracle) = oracle {
+    if let Some(oracle) = askers.oracle {
         for question in ruleset.questions(change) {
             let answer = oracle
                 .likelihood(&question)
+                .map(Answer::Likelihood)
                 .map_err(|error| error.to_string());
             answers.insert(question.rule, answer);
+        }
+    }
+    if let Some(commands) = askers.commands {
+        for (rule, command) in ruleset.commands(change) {
+            let found = commands.judge(&rule, &command, change).map(Answer::Found);
+            answers.insert(rule, found);
         }
     }
     answers
@@ -86,7 +99,7 @@ pub(crate) fn asked(oracle: Option<&dyn Oracle>, ruleset: &Ruleset, change: &Cha
 
 pub fn audit(
     history: &dyn MergedSource,
-    oracle: Option<&dyn Oracle>,
+    askers: Askers<'_>,
     limit: usize,
     registry: &Registry,
     config: &Config,
@@ -106,7 +119,7 @@ pub fn audit(
                 .map(|span| span.commits),
             outcome: merged
                 .change
-                .map(|change| evaluate(&change, &ruleset, &asked(oracle, &ruleset, &change))),
+                .map(|change| evaluate(&change, &ruleset, &asked(askers, &ruleset, &change))),
         })
         .collect())
 }
@@ -122,7 +135,7 @@ pub fn judge(
         .changes
         .change(reference)
         .map_err(JudgeError::Source)?;
-    let answers = asked(outside.oracle, &ruleset, &change);
+    let answers = asked(outside.askers, &ruleset, &change);
     let since = since_last_verdict(
         outside.changes,
         reference,

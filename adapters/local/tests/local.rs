@@ -782,3 +782,57 @@ fn when_git_cannot_list_the_paths_the_work_touches_none_are_given() {
     fs::remove_file(clone.join(".git/objects").join(&tree[..2]).join(&tree[2..])).unwrap();
     assert_eq!(local.touched().unwrap(), None);
 }
+
+#[test]
+fn a_rule_command_gets_the_change_as_json_and_its_findings_are_read() {
+    use mergelint_model::{Actor, Change, Found, RuleId};
+    use mergelint_ports::RuleCommand;
+    let folder = repository("rule-command");
+    let change = Change {
+        head: mergelint_model::Sha::parse(&"b".repeat(40)).unwrap(),
+        author: Actor::Agent("worker".to_owned()),
+        title: "feat: add search".to_owned(),
+        body: "![shot](/Users/me/shot.png)".to_owned(),
+        paths: vec!["ui/search.tsx".to_owned()],
+        ci: Vec::new(),
+        span: None,
+        records: Vec::new(),
+        rejected: Vec::new(),
+    };
+    let rule = RuleId::parse("team/no-local-images").unwrap();
+    let local = Local::new(&folder);
+    let script = "cat > heard.json; printf '%s' '{\"findings\":[{\"message\":\"the description links an image on a disk\",\"action\":\"upload it\"},{\"message\":\"looked\",\"owed_by\":\"nobody\"}]}'";
+    assert_eq!(
+        local.judge(&rule, script, &change).unwrap(),
+        [
+            Found::author(
+                "the description links an image on a disk".to_owned(),
+                "upload it"
+            ),
+            Found::nobody("looked".to_owned()),
+        ]
+    );
+    let heard: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(folder.join("heard.json")).unwrap()).unwrap();
+    assert_eq!(heard["rule"], "team/no-local-images");
+    assert_eq!(heard["head"], "b".repeat(40));
+    assert_eq!(heard["body"], "![shot](/Users/me/shot.png)");
+    assert_eq!(heard["paths"][0], "ui/search.tsx");
+    let refused = |script: &str| local.judge(&rule, script, &change).unwrap_err();
+    assert_eq!(
+        refused("echo broken >&2; exit 2"),
+        "it exited with 2: broken"
+    );
+    assert!(refused("echo nope").starts_with("it printed no JSON: "));
+    assert_eq!(refused("echo '{}'"), "its JSON has no list of findings");
+    assert_eq!(
+        refused("echo '{\"findings\":[{\"message\":\"m\"}]}'"),
+        "it gave the finding \"m\" without the action that answers it"
+    );
+    assert_eq!(
+        refused(
+            "echo '{\"findings\":[{\"message\":\"m\",\"owed_by\":\"boss\",\"action\":\"a\"}]}'"
+        ),
+        "it gave a finding owed by \"boss\"; use author, verifier or nobody"
+    );
+}

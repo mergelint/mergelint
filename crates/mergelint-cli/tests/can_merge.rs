@@ -55,7 +55,7 @@ fn asked_where_prepared(
     Command::new(env!("CARGO_BIN_EXE_mergelint"))
         .args(arguments)
         .current_dir(&folder)
-        .env("PATH", &tools)
+        .env("PATH", format!("{}:/bin:/usr/bin", tools.display()))
         .env("GITHUB_REPOSITORY", "acme/widgets")
         .env_remove("GITHUB_TOKEN")
         .env_remove("GH_TOKEN")
@@ -1214,6 +1214,56 @@ fn can_merge_and_next_say_the_same_in_json() {
             &serde_json::json!(true),
             &serde_json::json!("warn"),
             &serde_json::json!("nobody")
+        )
+    );
+}
+
+#[test]
+fn a_rule_the_repository_names_a_command_for_judges_with_what_the_command_finds() {
+    let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "rule-command").unwrap();
+    let finds = mergelint_fakes::script(
+        &folder,
+        "finds",
+        "/bin/cat > heard.json; printf '%s' '{\"findings\":[{\"message\":\"it does not compile merged\",\"action\":\"fix it on the new base\"}]}'",
+    )
+    .unwrap();
+    let fails =
+        mergelint_fakes::script(&folder, "fails", "echo 'no compiler' >&2; exit 3").unwrap();
+    let config = |command: &std::path::Path| {
+        format!(
+            "extends = [\"mergelint/recommended\"]\n\n[rule.\"team/merged\"]\nsummary = \"It compiles merged.\"\nwhen = {{ paths = [\"db/**\"] }}\nrun = \"{}\"\n",
+            command.display()
+        )
+    };
+    let records = [checks(), ("hubot", verdict("PASS"))];
+    let found = asked_where_prepared(
+        "rule-command",
+        Some(&config(&finds)),
+        &records,
+        &["can-merge", "7"],
+    );
+    assert_eq!(found.status.code(), Some(1));
+    assert_eq!(
+        text(found.stdout),
+        "error  team/merged  it does not compile merged\ncannot merge\n"
+    );
+    let heard: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(folder.join("heard.json")).unwrap()).unwrap();
+    assert_eq!(
+        (heard["rule"].as_str(), heard["paths"][0].as_str()),
+        (Some("team/merged"), Some("db/migrations/001.sql"))
+    );
+    let failed = asked_where_prepared(
+        "rule-command",
+        Some(&config(&fails)),
+        &records,
+        &["can-merge", "7"],
+    );
+    assert_eq!(
+        text(failed.stdout),
+        format!(
+            "error  team/merged  `{}` could not judge this change: it exited with 3: no compiler\ncannot merge\n",
+            fails.display()
         )
     );
 }

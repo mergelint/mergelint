@@ -275,7 +275,10 @@ the merge. It does not mean you may skip a step the user asked for.
   `not judged` means a question went unanswered; say so, and do not answer it
   for the tool.
 - When `can-merge` says something is missing, do that thing. Do not argue with
-  the finding in the pull request description; rules do not read prose.
+  the finding in the pull request description; rules do not read prose. A
+  rule may be a command the repository runs; its findings are answered the
+  same way, and one saying the command `could not judge this change` is for
+  whoever looks after that command, not a reason to work around it.
 
 ## Commands
 

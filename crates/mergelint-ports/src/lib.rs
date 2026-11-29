@@ -1,4 +1,4 @@
-use mergelint_model::{Change, Delta, Likelihood, Moment, Question, Sha};
+use mergelint_model::{Change, Delta, Found, Likelihood, Moment, Question, RuleId, Sha};
 use std::error::Error;
 use std::fmt;
 
@@ -59,6 +59,10 @@ impl Error for OracleError {}
 
 pub trait Oracle: fmt::Debug {
     fn likelihood(&self, question: &Question) -> Result<Likelihood, OracleError>;
+}
+
+pub trait RuleCommand: fmt::Debug {
+    fn judge(&self, rule: &RuleId, command: &str, change: &Change) -> Result<Vec<Found>, String>;
 }
 
 pub trait Lander: fmt::Debug {

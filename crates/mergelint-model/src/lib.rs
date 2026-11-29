@@ -170,6 +170,7 @@ pub enum Demand {
         otherwise: String,
         about: Part,
     },
+    Command(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -854,7 +855,13 @@ pub struct Question {
     pub state: String,
 }
 
-pub type Answers = BTreeMap<RuleId, Result<Likelihood, String>>;
+#[derive(Debug, Clone, PartialEq)]
+pub enum Answer {
+    Likelihood(Likelihood),
+    Found(Vec<Found>),
+}
+
+pub type Answers = BTreeMap<RuleId, Result<Answer, String>>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
