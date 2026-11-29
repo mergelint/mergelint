@@ -6,11 +6,16 @@ run = "cargo xtask check"
 [[verify]]
 name = "light"
 only = ["docs/**", "**/*.md", "skills/**", "**/tests/**", "crates/mergelint-fakes/**"]
-ask = "Run the checks with `mergelint check --fresh --show`, read the diff, and confirm each changed sentence or test is true of the code. No stand-ins, no other repositories; about five minutes."
+ask = "Read the diff without running anything and answer: is each changed sentence true of the code at the head, and does each changed test check what its name says? About two minutes."
+
+[[verify]]
+name = "standard"
+only = ["crates/**", "plugins/**", "xtask/**"]
+ask = "Read the diff and the messages and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested? The checks passed at this head; run something only where a claim can be settled no other way. About three minutes."
 
 [[verify]]
 name = "full"
-ask = "Run the checks with `mergelint check --fresh --show`, read the diff against what the commit messages claim, then try for real the five things most likely to be wrong. Stop at about twenty minutes and say what was not tried."
+ask = "Answer, with file and line, whether each claim is backed by a test that exercises it, whether there is a change nobody mentions, and whether anything that held before stops holding or being tested; then try for real, in a checkout of the head, the three things most likely to be wrong in how git or GitHub is driven. Stop at about fifteen minutes and say what was not tried."
 
 [records]
 reverify = "since-last-verdict"
