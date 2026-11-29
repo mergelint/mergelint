@@ -114,7 +114,7 @@ fn shown(tried: &Tried, show: bool) -> String {
     }
     if tried.unscoped {
         note(
-            "mergelint: checks that name paths ran too, because git here does not say where this work left the default branch (refs/remotes/origin/HEAD)\n",
+            "mergelint: checks that name paths ran too, because git here cannot say which paths this work touches since it left the default branch (refs/remotes/origin/HEAD)\n",
         );
     }
     text

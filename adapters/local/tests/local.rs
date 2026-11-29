@@ -661,7 +661,27 @@ fn a_merge_and_a_submodule_bump_count_however_git_is_set_to_show_logs_and_diffs(
         &[&files[..], &["pull", "--quiet"]].concat(),
     );
     git(&clone, &["add", "ui/sub"]);
-    git(&clone, &["commit", "--quiet", "--message", "bump sub"]);
+    let key = root.join("signing");
+    let made = Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+        .arg(&key)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    git(
+        &clone,
+        &[
+            "-c",
+            "gpg.format=ssh",
+            "-c",
+            &format!("user.signingkey={}", key.display()),
+            "commit",
+            "--quiet",
+            "--gpg-sign",
+            "--message",
+            "bump sub, signed",
+        ],
+    );
     let expected = Some(vec![
         ".gitmodules".to_owned(),
         "ui/sub".to_owned(),
@@ -677,4 +697,56 @@ fn a_merge_and_a_submodule_bump_count_however_git_is_set_to_show_logs_and_diffs(
         git(&clone, &["config", key, value]);
     }
     assert_eq!(Local::new(&clone).touched().unwrap(), expected);
+}
+
+#[test]
+fn a_submodule_bumped_and_not_committed_counts_however_git_is_set_to_ignore_it() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("touched-bumped");
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    let files = ["-c", "protocol.file.allow=always"];
+    git(&root, &["init", "--quiet", "sub"]);
+    git(
+        &root.join("sub"),
+        &["commit", "--quiet", "--allow-empty", "--message", "one"],
+    );
+    git(&root, &["init", "--quiet", "origin"]);
+    let origin = root.join("origin");
+    git(
+        &origin,
+        &[
+            &files[..],
+            &["submodule", "--quiet", "add", "../sub", "ui/sub"],
+        ]
+        .concat(),
+    );
+    git(&origin, &["commit", "--quiet", "--message", "add sub"]);
+    git(
+        &root,
+        &[
+            &files[..],
+            &[
+                "clone",
+                "--quiet",
+                "--recurse-submodules",
+                "origin",
+                "clone",
+            ],
+        ]
+        .concat(),
+    );
+    let clone = root.join("clone");
+    git(&clone, &["config", "diff.ignoreSubmodules", "all"]);
+    git(&clone, &["config", "submodule.ui/sub.ignore", "all"]);
+    let local = Local::new(&clone);
+    assert_eq!(local.touched().unwrap(), Some(Vec::new()));
+    git(
+        &root.join("sub"),
+        &["commit", "--quiet", "--allow-empty", "--message", "two"],
+    );
+    git(
+        &clone.join("ui/sub"),
+        &[&files[..], &["pull", "--quiet", "origin", "HEAD"]].concat(),
+    );
+    assert_eq!(local.touched().unwrap(), Some(vec!["ui/sub".to_owned()]));
 }

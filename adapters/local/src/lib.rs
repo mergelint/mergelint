@@ -45,6 +45,102 @@ impl Local {
         }
     }
 
+    fn paths_since_the_default_branch(&self) -> Option<Vec<String>> {
+        let left = self
+            .git(&["merge-base", "HEAD", "refs/remotes/origin/HEAD"], None)
+            .ok()?;
+        let commits = self
+            .git_said(&["rev-list", &format!("{left}..HEAD")], None)
+            .ok()?;
+        let committed = self
+            .git_fed(
+                &[
+                    "diff-tree",
+                    "--stdin",
+                    "--no-commit-id",
+                    "-r",
+                    "-m",
+                    "--name-only",
+                    "--no-renames",
+                    "--ignore-submodules=none",
+                    "-z",
+                ],
+                &commits,
+            )
+            .ok()?;
+        let uncommitted = self
+            .git_said(
+                &[
+                    "diff-index",
+                    "--name-only",
+                    "--no-renames",
+                    "--ignore-submodules=none",
+                    "-z",
+                    "HEAD",
+                ],
+                None,
+            )
+            .ok()?;
+        let untracked = self
+            .git_said(
+                &[
+                    "ls-files",
+                    "-z",
+                    "--others",
+                    "--exclude-standard",
+                    "--full-name",
+                    "--",
+                    ":/",
+                ],
+                None,
+            )
+            .ok()?;
+        let mut paths: Vec<String> = committed
+            .split(|byte| *byte == 0)
+            .chain(uncommitted.split(|byte| *byte == 0))
+            .chain(untracked.split(|byte| *byte == 0))
+            .filter(|path| !path.is_empty())
+            .map(|path| String::from_utf8_lossy(path).into_owned())
+            .collect();
+        paths.sort();
+        paths.dedup();
+        Some(paths)
+    }
+
+    fn git_fed(&self, arguments: &[&str], input: &[u8]) -> Result<Vec<u8>, LocalError> {
+        let asked = arguments.join(" ");
+        let mut child = Command::new("git")
+            .args(arguments)
+            .current_dir(&self.folder)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| LocalError(format!("git did not start: {error}")))?;
+        let feeding = child.stdin.take().map(|mut stdin| {
+            let input = input.to_vec();
+            std::thread::spawn(move || stdin.write_all(&input))
+        });
+        let output = child
+            .wait_with_output()
+            .map_err(|error| LocalError(format!("git {asked} did not finish: {error}")))?;
+        if let Some(feeding) = feeding {
+            feeding
+                .join()
+                .map_err(|_| LocalError(format!("git {asked} could not be fed")))?
+                .map_err(|error| LocalError(format!("git {asked} could not be fed: {error}")))?;
+        }
+        if output.status.success() {
+            Ok(output.stdout)
+        } else {
+            Err(LocalError(format!(
+                "git {asked} failed in {}: {}",
+                self.folder.display(),
+                String::from_utf8_lossy(&output.stderr).trim()
+            )))
+        }
+    }
+
     fn index_copied_to(&self, copy: &Path) -> std::io::Result<()> {
         let index = self.folder.join(
             self.git(&["rev-parse", "--git-path", "index"], None)
@@ -212,58 +308,7 @@ impl Local {
 
 impl Checkout for Local {
     fn touched(&self) -> Result<Option<Vec<String>>, LocalError> {
-        let Ok(left) = self.git(&["merge-base", "HEAD", "refs/remotes/origin/HEAD"], None) else {
-            return Ok(None);
-        };
-        let committed = self.git_said(
-            &[
-                "log",
-                "--diff-merges=separate",
-                "--name-only",
-                "--no-renames",
-                "--no-relative",
-                "--ignore-submodules=none",
-                "--no-show-signature",
-                "-z",
-                "--format=",
-                &format!("{left}..HEAD"),
-            ],
-            None,
-        )?;
-        let uncommitted = self.git_said(
-            &[
-                "diff",
-                "HEAD",
-                "--name-only",
-                "--no-renames",
-                "--no-relative",
-                "--ignore-submodules=none",
-                "-z",
-            ],
-            None,
-        )?;
-        let untracked = self.git_said(
-            &[
-                "ls-files",
-                "-z",
-                "--others",
-                "--exclude-standard",
-                "--full-name",
-                "--",
-                ":/",
-            ],
-            None,
-        )?;
-        let mut paths: Vec<String> = committed
-            .split(|byte| *byte == 0)
-            .chain(uncommitted.split(|byte| *byte == 0))
-            .chain(untracked.split(|byte| *byte == 0))
-            .filter(|path| !path.is_empty())
-            .map(|path| String::from_utf8_lossy(path).into_owned())
-            .collect();
-        paths.sort();
-        paths.dedup();
-        Ok(Some(paths))
+        Ok(self.paths_since_the_default_branch())
     }
 
     fn head(&self) -> Result<Sha, LocalError> {

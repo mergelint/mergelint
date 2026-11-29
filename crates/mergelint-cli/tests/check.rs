@@ -1001,7 +1001,7 @@ fn checks_that_name_paths_run_without_a_change_where_git_cannot_say_what_the_wor
         .unwrap();
     let said = text(output.stderr);
     assert!(
-        said.ends_with("mergelint: checks that name paths ran too, because git here does not say where this work left the default branch (refs/remotes/origin/HEAD)\n"),
+        said.ends_with("mergelint: checks that name paths ran too, because git here cannot say which paths this work touches since it left the default branch (refs/remotes/origin/HEAD)\n"),
         "{said}"
     );
     assert_eq!(
