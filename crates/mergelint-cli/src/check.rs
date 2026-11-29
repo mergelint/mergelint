@@ -106,6 +106,12 @@ fn shown(tried: &Tried, show: bool) -> String {
             tried.reused.join(", ")
         ));
     }
+    if !tried.skipped.is_empty() {
+        text.push_str(&format!(
+            "not run, not for the paths this change touches: {}\n",
+            tried.skipped.join(", ")
+        ));
+    }
     text
 }
 

@@ -404,6 +404,53 @@ fn every_declared_check_runs_and_a_pass_is_recorded_at_the_head() {
 }
 
 #[test]
+fn a_check_for_paths_the_change_does_not_touch_is_not_run_and_the_others_record_a_pass() {
+    let untouched = Forge {
+        paths: vec!["docs/guide.md".to_owned()],
+        ..forge("b")
+    };
+    let first = desk("b", true);
+    let config = parse(
+        "[checks.lint]\nrun = \"lint .\"\n\n[checks.screens]\nrun = \"screens\"\nwhen = { paths = [\"ui/**\"] }\n",
+    )
+    .unwrap();
+    let checked = check(
+        bench(&untouched, &first),
+        "7",
+        &config,
+        false,
+        Told::default(),
+    )
+    .unwrap();
+    assert_eq!(checked.tried.skipped, ["screens"]);
+    assert_eq!(*first.ran.borrow(), ["lint ."]);
+    let written = untouched.written.borrow();
+    assert!(
+        written[0].contains("result=pass\n")
+            && written[0].contains(
+                "| `lint` | `lint .` | ✅ passed |\n| `screens` | `screens` | ➖ not run: not for the paths this change touches |\n"
+            ),
+        "{}",
+        written[0]
+    );
+    let touched = Forge {
+        paths: vec!["ui/home.tsx".to_owned()],
+        ..forge("b")
+    };
+    let second = desk("b", true);
+    let checked = check(
+        bench(&touched, &second),
+        "7",
+        &config,
+        true,
+        Told::default(),
+    )
+    .unwrap();
+    assert!(checked.tried.skipped.is_empty());
+    assert_eq!(*second.ran.borrow(), ["lint .", "screens"]);
+}
+
+#[test]
 fn a_failing_check_does_not_stop_the_others_and_a_fail_is_recorded_with_their_names() {
     let (forge, desk) = (forge("b"), desk("b", true));
     let checked = check(

@@ -75,12 +75,15 @@ impl Rule {
     }
 
     fn applies(&self, change: &Change) -> bool {
-        self.when.is_empty()
-            || change
-                .paths
-                .iter()
-                .any(|path| self.when.iter().any(|pattern| glob::matches(pattern, path)))
+        touches(&self.when, &change.paths)
     }
+}
+
+pub fn touches(when: &[String], paths: &[String]) -> bool {
+    when.is_empty()
+        || paths
+            .iter()
+            .any(|path| when.iter().any(|pattern| glob::matches(pattern, path)))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

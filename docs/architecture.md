@@ -160,7 +160,9 @@ run = "pnpm vitest run"
 - `extends`: presets, applied in order.
 - `[rules]`: a level (`off`, `warn`, `error`), or a level and options.
 - `[checks.<name>]`: a command that checks the repository. `mergelint check`
-  runs them all.
+  runs them all; `mergelint check <change>` runs those whose
+  `when = { paths = [...] }` the change touches, and every one that names no
+  paths.
 - `[records] prefix`: the first word of this repository's records, `mergelint`
   when left out.
 - `[records] writers`: accounts whose records count besides those that can

@@ -55,6 +55,7 @@ impl Default for Config {
 pub struct CheckCommand {
     pub name: String,
     pub run: String,
+    pub when: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,6 +65,7 @@ pub enum ConfigError {
     UnknownLevel { rule: String, level: String },
     InvalidOption { rule: String, option: String },
     InvalidCheck(String),
+    EmptyCheckPattern(String),
     InvalidPrefix(String),
     InvalidForge,
     InvalidOracle,
@@ -119,6 +121,12 @@ impl fmt::Display for ConfigError {
                 formatter,
                 "[checks.{name}] needs a name of lowercase words joined by hyphens and a command to run"
             ),
+            Self::EmptyCheckPattern(name) => {
+                write!(
+                    formatter,
+                    "[checks.{name}] has an empty pattern in when.paths"
+                )
+            }
         }
     }
 }
@@ -136,6 +144,7 @@ enum RawLevel {
 #[serde(deny_unknown_fields)]
 struct RawCheck {
     run: String,
+    when: Option<RawWhen>,
 }
 
 #[derive(Deserialize)]
@@ -322,9 +331,14 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
         if !is_name(&name) || check.run.trim().is_empty() {
             return Err(ConfigError::InvalidCheck(name));
         }
+        let when = check.when.map(|when| when.paths).unwrap_or_default();
+        if when.iter().any(|pattern| pattern.trim().is_empty()) {
+            return Err(ConfigError::EmptyCheckPattern(name));
+        }
         checks.push(CheckCommand {
             name,
             run: check.run,
+            when,
         });
     }
     let (prefix, writers, reverify, carry) = match file.records {
@@ -492,7 +506,10 @@ mod tests {
             "\"pstack/repro-before-fix\" = \"warn\"\n",
             "\"mergelint/verdict-covers-head\" = \"off\"\n\n",
             "[checks.test]\n",
-            "run = \"pnpm vitest run\"\n",
+            "run = \"pnpm vitest run\"\n\n",
+            "[checks.screens]\n",
+            "run = \"pnpm screens\"\n",
+            "when = { paths = [\"ui/**\"] }\n",
         ))
         .unwrap();
         assert_eq!(config.extends, ["pstack/recommended"]);
@@ -514,10 +531,18 @@ mod tests {
         );
         assert_eq!(
             config.checks,
-            [CheckCommand {
-                name: "test".to_owned(),
-                run: "pnpm vitest run".to_owned()
-            }]
+            [
+                CheckCommand {
+                    name: "screens".to_owned(),
+                    run: "pnpm screens".to_owned(),
+                    when: vec!["ui/**".to_owned()],
+                },
+                CheckCommand {
+                    name: "test".to_owned(),
+                    run: "pnpm vitest run".to_owned(),
+                    when: Vec::new(),
+                },
+            ]
         );
     }
 
@@ -742,6 +767,12 @@ mod tests {
                 ConfigError::InvalidCheck(_)
             ));
         }
+        assert_eq!(
+            parse("[checks.test]\nrun = \"x\"\nwhen = { paths = [\" \"] }\n")
+                .unwrap_err()
+                .to_string(),
+            "[checks.test] has an empty pattern in when.paths"
+        );
         for syntax in [
             "extend = []\n",
             "[checks.test]\nrun = \"x\"\nshell = true\n",

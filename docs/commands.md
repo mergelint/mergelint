@@ -491,7 +491,11 @@ Run at the root of a checkout of the change's head, where
    checkout; a file put there is compared with the commit like any other. A
    record names a commit; the checks must have run on exactly that commit.
 2. Runs every `[checks.<name>]` command with `sh`, in order, without input.
-   One failing does not stop the rest.
+   One failing does not stop the rest. A check that names paths,
+   `when = { paths = ["ui/**"] }`, runs only when the change touches one of
+   them; for any other change it is not run, and the comment says so. When no
+   check concerns the change, nothing runs and the record says `result=pass`:
+   every check the repository asks of these paths passed.
 3. Writes one comment on the pull request or the commit. It holds the record,
    `mergelint-checks sha=<head> result=pass` or `result=fail`, out of sight,
    and says for readers which checks ran, with which commands, on which commit,
@@ -508,7 +512,8 @@ carry, it looks for such a commit by itself as well. See "Carrying a verdict
 across a rebase".
 
 Prints `ran and passed: <names>` for the checks that passed, and what they
-printed only with `--show`. For one that failed, prints its name,
+printed only with `--show`, and `not run, not for the paths this change
+touches: <names>` for the checks that name other paths. For one that failed, prints its name,
 its command and its output. The last line is `checks passed at <sha>; recorded`
 or `checks failed at <sha>: <names>; recorded`.
 

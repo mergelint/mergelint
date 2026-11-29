@@ -1,6 +1,8 @@
 use crate::card::{self, Card};
-use mergelint_config::Config;
-use mergelint_engine::{Next, Report, Ruleset, evaluate, evaluate_since, next, wanted_since};
+use mergelint_config::{CheckCommand, Config};
+use mergelint_engine::{
+    Next, Report, Ruleset, evaluate, evaluate_since, next, touches, wanted_since,
+};
 use mergelint_model::{
     Actor, Change, REPLACED_AT_MOST, Record, RecordKind, Scope, Severity, Sha, Verdict, Wanted,
     is_agent_name,
@@ -43,6 +45,7 @@ pub struct Tried {
     pub passed: Vec<Run>,
     pub failed: Vec<Run>,
     pub reused: Vec<String>,
+    pub skipped: Vec<String>,
     pub unremembered: Option<String>,
 }
 
@@ -161,7 +164,19 @@ pub fn rehearse(machine: Machine<'_>, config: &Config, fresh: bool) -> Result<Tr
     if config.checks.is_empty() {
         return Err(CheckError::NoChecks);
     }
-    let mut tried = Tried::default();
+    run_checks(machine, config.checks.iter().collect(), Vec::new(), fresh)
+}
+
+fn run_checks(
+    machine: Machine<'_>,
+    checks: Vec<&CheckCommand>,
+    skipped: Vec<String>,
+    fresh: bool,
+) -> Result<Tried, CheckError> {
+    let mut tried = Tried {
+        skipped,
+        ..Tried::default()
+    };
     let tree = match machine.checkout.tree() {
         Ok(tree) => Some(tree),
         Err(why) => {
@@ -169,7 +184,7 @@ pub fn rehearse(machine: Machine<'_>, config: &Config, fresh: bool) -> Result<Tr
             None
         }
     };
-    for check in &config.checks {
+    for check in checks {
         let _turn = tree
             .as_deref()
             .filter(|_| !fresh)
@@ -332,7 +347,12 @@ pub fn check(
     let author = named(told.author)?;
     let before = at_head(bench, reference)?;
     let checkout = before.head.clone();
-    let tried = rehearse(bench.machine, config, fresh)?;
+    let (concerned, unconcerned): (Vec<&CheckCommand>, Vec<&CheckCommand>) = config
+        .checks
+        .iter()
+        .partition(|check| touches(&check.when, &before.paths));
+    let skipped = unconcerned.iter().map(|check| check.name.clone()).collect();
+    let tried = run_checks(bench.machine, concerned, skipped, fresh)?;
     let kind = RecordKind::Checks {
         passed: tried.failed.is_empty(),
     };

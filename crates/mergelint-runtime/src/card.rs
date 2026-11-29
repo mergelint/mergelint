@@ -68,7 +68,7 @@ pub fn checks(
     replaces: Option<&Sha>,
 ) -> Card {
     let failed = tried.failed.len();
-    let all = config.checks.len();
+    let all = config.checks.len() - tried.skipped.len();
     let (title, outcome) = if failed == 0 {
         ("### ✅ Checks passed", "all of them passed".to_owned())
     } else {
@@ -78,6 +78,8 @@ pub fn checks(
     for check in &config.checks {
         let result = if tried.failed.iter().any(|failed| failed.name == check.name) {
             "❌ failed"
+        } else if tried.skipped.contains(&check.name) {
+            "➖ not run: not for the paths this change touches"
         } else if tried.reused.contains(&check.name) {
             "✅ passed (not run again: these exact files had already passed)"
         } else {

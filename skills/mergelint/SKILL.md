@@ -248,6 +248,9 @@ the merge. It does not mean you may skip a step the user asked for.
   2.34 or newer); tell the user rather than working around it.
 - Run the checks through `mergelint check`, not by calling the test command
   yourself first. Calling it yourself is a second run that nothing remembers.
+- A check that names paths with `when.paths` runs for `mergelint check
+  <change>` only when the change touches them. `mergelint check` without a
+  change knows no change, so it runs every check.
 - Do not run `mergelint check` in a loop while nothing changes.
 - Do not verify a head another verifier has started on. `mergelint
   verify-start` and `mergelint next --as verifier` both say when one has.

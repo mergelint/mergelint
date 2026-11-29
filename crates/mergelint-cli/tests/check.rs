@@ -964,3 +964,23 @@ fn the_checks_that_run_are_the_checkouts_while_the_default_branch_judges() {
         "{shown}"
     );
 }
+
+#[test]
+fn a_check_for_other_paths_is_said_not_to_have_run_and_the_rest_record_a_pass() {
+    let config = "extends = [\"mergelint/recommended\"]\n\n[checks.files]\nrun = \"ls mergelint.toml\"\n\n[checks.screens]\nrun = \"false\"\nwhen = { paths = [\"ui/**\"] }\n";
+    let checkout = checkout("check-scoped", config);
+    let mut pull = Pull::at(&checkout.head);
+    pull.files = vec!["mergelint.toml".to_owned()];
+    fs::write(checkout.root.join("graphql.json"), pull.reply()).unwrap();
+    pull.comments = vec![just_written(&checkout.head)];
+    fs::write(checkout.root.join("graphql-after.json"), pull.reply()).unwrap();
+    let output = checkout.check();
+    let shown = text(output.stdout);
+    assert!(
+        shown.starts_with(
+            "ran and passed: files\nnot run, not for the paths this change touches: screens\n"
+        ) && shown.ends_with(&format!("checks passed at {}; recorded\n", checkout.head)),
+        "{shown}"
+    );
+    assert_eq!(output.status.code(), Some(0));
+}
