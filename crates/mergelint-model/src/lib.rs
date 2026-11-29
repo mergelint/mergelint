@@ -640,6 +640,7 @@ pub struct Change {
     pub paths: Vec<String>,
     pub ci: Vec<CiCheck>,
     pub span: Option<Span>,
+    pub proposed: Proposed,
     pub records: Vec<Record>,
     pub rejected: Vec<String>,
 }
@@ -673,6 +674,15 @@ pub struct Pull {
     pub ci: Vec<CiCheck>,
     pub span: Option<Span>,
     pub comments: Vec<Comment>,
+    pub proposed: Proposed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Proposed {
+    pub draft: bool,
+    pub labels: Vec<String>,
+    pub into: Option<String>,
+    pub default_branch: Option<String>,
 }
 
 fn record_lines(text: &str) -> Vec<&str> {
@@ -822,6 +832,7 @@ impl Change {
             paths: pull.paths,
             ci: pull.ci,
             span: pull.span,
+            proposed: pull.proposed,
             records,
             rejected,
         }
@@ -1251,6 +1262,7 @@ mod tests {
             paths: vec!["src/list.rs".to_owned()],
             ci: Vec::new(),
             span: None,
+            proposed: Default::default(),
             comments,
         };
         Change::assemble(pull, "mergelint")
@@ -1375,6 +1387,7 @@ mod tests {
             paths: Vec::new(),
             ci: Vec::new(),
             span: None,
+            proposed: Default::default(),
             comments: vec![
                 on_earlier(format!("mergelint-verdict sha={earlier} verdict=FAIL")),
                 on_earlier(format!(
@@ -1576,6 +1589,7 @@ mod tests {
                 paths: Vec::new(),
                 ci: Vec::new(),
                 span: None,
+                proposed: Default::default(),
                 records: records.clone(),
                 rejected: Vec::new(),
             };
@@ -1671,6 +1685,7 @@ mod tests {
                 paths: Vec::new(),
                 ci: Vec::new(),
                 span: None,
+                proposed: Default::default(),
                 records: records.clone(),
                 rejected: Vec::new(),
             }
@@ -1692,6 +1707,7 @@ mod tests {
             paths: Vec::new(),
             ci: Vec::new(),
             span: None,
+            proposed: Default::default(),
             records: long,
             rejected: Vec::new(),
         }
@@ -1771,6 +1787,7 @@ mod tests {
                 paths: Vec::new(),
                 ci: Vec::new(),
                 span: None,
+                proposed: Default::default(),
                 records: records.clone(),
                 rejected: Vec::new(),
             };

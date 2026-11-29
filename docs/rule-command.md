@@ -59,6 +59,9 @@ The change, as JSON on standard input:
 }
 ```
 
+It also carries `draft`, `labels`, `into`, the branch a pull request merges
+into, and `default_branch`, the last two `null` when unknown.
+
 `span` is `null` when the forge does not say what the change runs since, and
 its `base` may be `null`. A record's `kind` is `submit`, `checks`,
 `verify-start`, `verdict` or `landed`; `checks` adds `passed`, `verdict` adds

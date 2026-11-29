@@ -1,7 +1,7 @@
 use mergelint_engine::{Judgment, Plugin, PresetDefinition, RuleDefinition};
 use mergelint_model::{
-    BUILT_ON_AT_MOST, Change, Found, NO_VERDICT, Options, Outcome, Record, RecordKind, Severity,
-    Unfounded, Verdict, Wanted,
+    BUILT_ON_AT_MOST, Change, Found, NO_VERDICT, Options, Outcome, Record, RecordKind, Setting,
+    SettingKind, Severity, Unfounded, Verdict, Wanted,
 };
 
 pub fn plugin() -> Plugin {
@@ -31,6 +31,24 @@ pub fn plugin() -> Plugin {
                 summary: "Every record on the change can be read.",
                 options: &[],
                 judgment: Judgment::Facts(records_hold_together),
+            },
+            RuleDefinition {
+                name: "not-draft",
+                summary: "A pull request still marked as a draft does not merge.",
+                options: &[],
+                judgment: Judgment::Facts(not_draft),
+            },
+            RuleDefinition {
+                name: "not-held",
+                summary: "A change carrying a label that holds it does not merge.",
+                options: &[("labels", SettingKind::Text)],
+                judgment: Judgment::Facts(not_held),
+            },
+            RuleDefinition {
+                name: "targets-default-branch",
+                summary: "A pull request merges into the default branch.",
+                options: &[],
+                judgment: Judgment::Facts(targets_default_branch),
             },
         ],
         presets: vec![PresetDefinition {
@@ -272,6 +290,43 @@ fn verdict_covers_head(change: &Change, _: &Options, wanted: &Wanted) -> Vec<Fou
             )
             .held_by(change.verifying()),
         ],
+    }
+}
+
+fn not_draft(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
+    if !change.proposed.draft {
+        return Vec::new();
+    }
+    vec![Found::author(
+        "the pull request is still a draft".to_owned(),
+        "mark it ready for review once nothing else stops it",
+    )]
+}
+
+const HOLDING: &str = "hold";
+
+fn not_held(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
+    let holding = match options.get("labels") {
+        Some(Setting::Text(labels)) => labels.as_str(),
+        _ => HOLDING,
+    };
+    let holding: Vec<&str> = holding.split(',').map(str::trim).collect();
+    change
+        .proposed
+        .labels
+        .iter()
+        .filter(|label| holding.contains(&label.as_str()))
+        .map(|label| Found::nobody(format!("the change is labelled {label}, which holds it")))
+        .collect()
+}
+
+fn targets_default_branch(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
+    match (&change.proposed.into, &change.proposed.default_branch) {
+        (Some(into), Some(default)) if into != default => vec![Found::author(
+            format!("the pull request merges into {into}, not the default branch {default}"),
+            &format!("retarget it to {default}, or land what it is stacked on first"),
+        )],
+        _ => Vec::new(),
     }
 }
 

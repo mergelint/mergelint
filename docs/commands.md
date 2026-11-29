@@ -501,6 +501,21 @@ CI that will never run. Where workflows leave some changes out, for instance
 by the paths they touch, give the repository one job that runs for every
 change and reports, so that every head has at least one check to wait for.
 
+Three rules read how a pull request is proposed, and are off unless the
+repository turns them on:
+
+- `mergelint/not-draft` stops a pull request still marked as a draft.
+- `mergelint/not-held` stops a change carrying a label that holds it: `hold`,
+  or the labels `labels = "hold,rebasing"` names, joined by commas. It is owed
+  by nobody here: whoever put the label on takes it off.
+- `mergelint/targets-default-branch` stops a pull request that merges into
+  another branch than the default one, such as one stacked on another.
+
+GitHub gives the draft, the labels and both branches with the pull request; a
+pull request with more labels than GitHub lists at once is not judged. A
+commit without a pull request is no draft, has no labels and merges into the
+default branch.
+
 A change whose files are listed only in part is not
 judged: a rule limited to some paths could be skipped without anyone knowing.
 

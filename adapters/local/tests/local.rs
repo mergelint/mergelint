@@ -796,6 +796,7 @@ fn a_rule_command_gets_the_change_as_json_and_its_findings_are_read() {
         paths: vec!["ui/search.tsx".to_owned()],
         ci: Vec::new(),
         span: None,
+        proposed: Default::default(),
         records: Vec::new(),
         rejected: Vec::new(),
     };
@@ -819,6 +820,13 @@ fn a_rule_command_gets_the_change_as_json_and_its_findings_are_read() {
     assert_eq!(heard["head"], "b".repeat(40));
     assert_eq!(heard["body"], "![shot](/Users/me/shot.png)");
     assert_eq!(heard["paths"][0], "ui/search.tsx");
+    assert_eq!(
+        (
+            heard["draft"].as_bool(),
+            heard["labels"].as_array().map(Vec::len)
+        ),
+        (Some(false), Some(0))
+    );
     let refused = |script: &str| local.judge(&rule, script, &change).unwrap_err();
     assert_eq!(
         refused("echo broken >&2; exit 2"),

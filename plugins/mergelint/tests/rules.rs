@@ -52,6 +52,7 @@ fn found(rule: &str, records: Vec<Record>) -> Vec<String> {
         paths: Vec::new(),
         ci: Vec::new(),
         span: None,
+        proposed: Default::default(),
         records,
         rejected: Vec::new(),
     };
@@ -138,6 +139,7 @@ fn a_record_that_could_not_be_read_is_reported_as_a_warning() {
         paths: Vec::new(),
         ci: Vec::new(),
         span: None,
+        proposed: Default::default(),
         records: vec![checks(true, "b"), verdict(Verdict::Pass, "b")],
         rejected: vec![
             "sha is missing in the record \"mergelint-verdict verdict=PASS\"".to_owned(),
@@ -204,6 +206,7 @@ fn the_recommended_preset_needs_both_checks_and_a_verdict_at_head() {
             paths: Vec::new(),
             ci: Vec::new(),
             span: None,
+            proposed: Default::default(),
             records,
             rejected: Vec::new(),
         };
@@ -243,6 +246,7 @@ fn ci(checks: &[(&str, Outcome)]) -> Vec<String> {
             })
             .collect(),
         span: None,
+        proposed: Default::default(),
         records: Vec::new(),
         rejected: Vec::new(),
     };
@@ -353,6 +357,7 @@ fn asked_over(
         paths: paths.iter().map(|path| (*path).to_owned()).collect(),
         ci: Vec::new(),
         span,
+        proposed: Default::default(),
         records,
         rejected: Vec::new(),
     };
@@ -524,6 +529,7 @@ fn a_verdict_that_is_owed_says_who_has_started_verifying() {
             paths: Vec::new(),
             ci: Vec::new(),
             span: None,
+            proposed: Default::default(),
             records,
             rejected: Vec::new(),
         };
@@ -576,6 +582,7 @@ fn judged(
         paths: paths.iter().map(|path| (*path).to_owned()).collect(),
         ci: Vec::new(),
         span: None,
+        proposed: Default::default(),
         records,
         rejected: Vec::new(),
     };
@@ -779,6 +786,7 @@ fn checked(records: Vec<Record>, paths: &[&str]) -> Vec<(String, String)> {
         paths: paths.iter().map(|path| (*path).to_owned()).collect(),
         ci: Vec::new(),
         span: None,
+        proposed: Default::default(),
         records,
         rejected: Vec::new(),
     };
@@ -838,5 +846,112 @@ fn checks_recorded_one_by_one_on_several_machines_add_up_to_what_the_change_need
     assert_eq!(
         checked(vec![checks(false, "b")], &ui)[0].0,
         format!("the newest checks at head {head} failed")
+    );
+}
+
+fn proposed_found(
+    rule: &str,
+    options: Options,
+    proposed: mergelint_model::Proposed,
+) -> Vec<(String, String)> {
+    let registry = Registry::with([mergelint_plugin_mergelint::plugin()]).unwrap();
+    let only = Level {
+        rule: RuleId::parse(rule).unwrap(),
+        severity: Severity::Error,
+        options,
+    };
+    let ruleset = registry.ruleset(&[], &[only]).unwrap();
+    let change = Change {
+        head: sha("b"),
+        author: Actor::Agent("worker".to_owned()),
+        title: String::new(),
+        body: String::new(),
+        paths: Vec::new(),
+        ci: Vec::new(),
+        span: None,
+        proposed,
+        records: Vec::new(),
+        rejected: Vec::new(),
+    };
+    evaluate(&change, &ruleset, &Answers::new())
+        .findings
+        .into_iter()
+        .map(|finding| (finding.message, finding.action))
+        .collect()
+}
+
+#[test]
+fn a_draft_a_held_change_and_one_aimed_away_from_the_default_branch_do_not_merge() {
+    use mergelint_model::{Proposed, Setting};
+    let ready = Proposed {
+        into: Some("main".to_owned()),
+        default_branch: Some("main".to_owned()),
+        labels: vec!["ui".to_owned()],
+        ..Proposed::default()
+    };
+    assert!(proposed_found("mergelint/not-draft", Options::new(), ready.clone()).is_empty());
+    assert_eq!(
+        proposed_found(
+            "mergelint/not-draft",
+            Options::new(),
+            Proposed {
+                draft: true,
+                ..ready.clone()
+            }
+        ),
+        [(
+            "the pull request is still a draft".to_owned(),
+            "mark it ready for review once nothing else stops it".to_owned()
+        )]
+    );
+    let labelled = |labels: &[&str]| Proposed {
+        labels: labels.iter().map(|label| (*label).to_owned()).collect(),
+        ..ready.clone()
+    };
+    assert!(proposed_found("mergelint/not-held", Options::new(), ready.clone()).is_empty());
+    assert_eq!(
+        proposed_found("mergelint/not-held", Options::new(), labelled(&["hold"]))[0].0,
+        "the change is labelled hold, which holds it"
+    );
+    let ours: Options = [(
+        "labels".to_owned(),
+        Setting::Text("team:hold, rebasing".to_owned()),
+    )]
+    .into_iter()
+    .collect();
+    assert!(proposed_found("mergelint/not-held", ours.clone(), labelled(&["hold"])).is_empty());
+    assert_eq!(
+        proposed_found("mergelint/not-held", ours, labelled(&["rebasing", "ui"]))[0].0,
+        "the change is labelled rebasing, which holds it"
+    );
+    assert!(
+        proposed_found(
+            "mergelint/targets-default-branch",
+            Options::new(),
+            ready.clone()
+        )
+        .is_empty()
+    );
+    assert!(
+        proposed_found(
+            "mergelint/targets-default-branch",
+            Options::new(),
+            Proposed::default()
+        )
+        .is_empty()
+    );
+    assert_eq!(
+        proposed_found(
+            "mergelint/targets-default-branch",
+            Options::new(),
+            Proposed {
+                into: Some("feature/search".to_owned()),
+                ..ready
+            }
+        ),
+        [(
+            "the pull request merges into feature/search, not the default branch main".to_owned(),
+            "retarget it to main, or land what it is stacked on first".to_owned()
+        )]
     );
 }

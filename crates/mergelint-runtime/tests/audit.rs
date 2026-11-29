@@ -14,6 +14,7 @@ fn change(body: &str) -> Change {
         paths: Vec::new(),
         ci: Vec::new(),
         span: None,
+        proposed: Default::default(),
         records: Vec::new(),
         rejected: Vec::new(),
     }

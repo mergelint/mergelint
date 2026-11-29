@@ -18,6 +18,7 @@ impl ChangeSource for OneChange {
                 paths: Vec::new(),
                 ci: Vec::new(),
                 span: None,
+                proposed: Default::default(),
                 records: Vec::new(),
                 rejected: Vec::new(),
             })

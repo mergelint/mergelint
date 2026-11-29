@@ -167,6 +167,7 @@ impl ChangeSource for Forge {
             paths: self.paths.clone(),
             ci: Vec::new(),
             span: self.span.clone(),
+            proposed: Default::default(),
             records,
             rejected,
         })

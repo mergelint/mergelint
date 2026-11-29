@@ -47,6 +47,10 @@ fn described(rule: &RuleId, change: &Change) -> Value {
             .map(|check| json!({ "name": check.name, "outcome": outcome(check.outcome) }))
             .collect::<Vec<_>>(),
         "records": change.records.iter().map(record).collect::<Vec<_>>(),
+        "draft": change.proposed.draft,
+        "labels": change.proposed.labels,
+        "into": change.proposed.into,
+        "default_branch": change.proposed.default_branch,
     })
 }
 

@@ -18,6 +18,9 @@ pub struct Pull {
     pub more_checks: Option<String>,
     pub commits: u64,
     pub merged_at: Option<String>,
+    pub draft: bool,
+    pub labels: Vec<String>,
+    pub into: String,
 }
 
 impl Pull {
@@ -39,6 +42,9 @@ impl Pull {
             more_checks: None,
             commits: 1,
             merged_at: None,
+            draft: false,
+            labels: Vec::new(),
+            into: "main".to_owned(),
         }
     }
 
@@ -56,6 +62,13 @@ impl Pull {
             "headRefOid": self.head,
             "title": self.title,
             "body": self.body,
+            "isDraft": self.draft,
+            "baseRefName": self.into,
+            "baseRepository": { "defaultBranchRef": { "name": "main" } },
+            "labels": {
+                "totalCount": self.labels.len(),
+                "nodes": self.labels.iter().map(|name| json!({ "name": name })).collect::<Vec<Value>>()
+            },
             "changedFiles": self.changed_files.unwrap_or(files.len() as u64),
             "author": {
                 "login": self.opened_by,

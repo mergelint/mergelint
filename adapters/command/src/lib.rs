@@ -1,4 +1,6 @@
-use mergelint_model::{Actor, Change, CiCheck, Comment, Moment, Outcome, Pull, Sha, Span};
+use mergelint_model::{
+    Actor, Change, CiCheck, Comment, Moment, Outcome, Proposed, Pull, Sha, Span,
+};
 use mergelint_ports::{
     ChangeSource, Lander, Merged, MergedSource, RecordWriter, RulesSource, SourceError,
 };
@@ -131,6 +133,34 @@ impl CommandForge {
         let span = pull["commits"]
             .as_u64()
             .map(|commits| Span { base, commits });
+        let labels = match &pull["labels"] {
+            Value::Null => Vec::new(),
+            Value::Array(labels) => labels
+                .iter()
+                .map(|label| {
+                    label
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| SourceError("a label is not text".to_owned()))
+                })
+                .collect::<Result<Vec<String>, SourceError>>()?,
+            _ => return Err(SourceError("labels is not a list".to_owned())),
+        };
+        let branch = |field: &str| match &pull[field] {
+            Value::Null => Ok(None),
+            Value::String(name) => Ok(Some(name.clone())),
+            _ => Err(SourceError(format!("{field} is not text"))),
+        };
+        let proposed = Proposed {
+            draft: match &pull["draft"] {
+                Value::Null => false,
+                Value::Bool(draft) => *draft,
+                _ => return Err(SourceError("draft is not true or false".to_owned())),
+            },
+            labels,
+            into: branch("into")?,
+            default_branch: branch("default_branch")?,
+        };
         let pull = Pull {
             head,
             opened_by,
@@ -140,6 +170,7 @@ impl CommandForge {
             ci,
             span,
             comments,
+            proposed,
         };
         Ok(Change::assemble(pull, &self.prefix))
     }

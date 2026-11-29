@@ -16,7 +16,10 @@ fn rules_lists_every_plugins_rules_and_presets() {
         text,
         "mergelint/checks-pass-at-head  Every check the change needs passed at its head, recorded all at once or one by one.\n\
          mergelint/ci-passes  Every CI check the forge reports for the change's head passed.\n\
+         mergelint/not-draft  A pull request still marked as a draft does not merge.\n\
+         mergelint/not-held  A change carrying a label that holds it does not merge.\n\
          mergelint/records-hold-together  Every record on the change can be read.\n\
+         mergelint/targets-default-branch  A pull request merges into the default branch.\n\
          mergelint/verdict-covers-head  The newest verdict recorded at the change's head passes.\n\
          pstack/author-not-verifier  No verdict at the change's head, and none it builds on, comes from the change's author.\n\
          pstack/description-says-why  The description says why the change is needed. (asks an oracle)\n\

@@ -27,6 +27,7 @@ fn landed(head: char, paths: &[&str], said: &[(String, u32)]) -> Change {
             paths: paths.iter().map(|path| (*path).to_owned()).collect(),
             ci: Vec::new(),
             span: None,
+            proposed: Default::default(),
             comments,
         },
         "mergelint",

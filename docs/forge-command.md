@@ -53,6 +53,11 @@ that is not one of the three counts as failed. A comment may also carry
 `mergelint stats` measures with it, and a comment without it is left out of
 the times.
 
+`"draft"` (true or false), `"labels"` (a list of names), `"into"` (the branch
+the change is to merge into) and `"default_branch"` are optional, false, empty
+or unknown when left out; the rules `mergelint/not-draft`,
+`mergelint/not-held` and `mergelint/targets-default-branch` read them.
+
 `"commits"` is optional: how many commits the change is. With it, what
 mergelint writes says that a change is the last of several commits. `"base"`,
 the full hash of the commit the change is based on, may go with it, and is

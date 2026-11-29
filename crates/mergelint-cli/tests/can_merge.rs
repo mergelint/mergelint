@@ -1267,3 +1267,39 @@ fn a_rule_the_repository_names_a_command_for_judges_with_what_the_command_finds(
         )
     );
 }
+
+#[test]
+fn a_draft_a_held_pull_request_and_one_stacked_on_another_branch_are_stopped_where_the_rules_are_on()
+ {
+    let config = "extends = [\"mergelint/recommended\"]\n\n[rules]\n\"mergelint/not-draft\" = \"error\"\n\"mergelint/not-held\" = \"error\"\n\"mergelint/targets-default-branch\" = \"error\"\n";
+    let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "proposed").unwrap();
+    github_cli(&folder.join("tools"), &folder).unwrap();
+    fs::write(folder.join("mergelint.toml"), config).unwrap();
+    let head = "b".repeat(40);
+    let mut pull = Pull::at(&head);
+    pull.comments = vec![
+        comment("hubot", "MEMBER", &checks().1, "00"),
+        comment("hubot", "MEMBER", &verdict("PASS"), "01"),
+    ];
+    pull.draft = true;
+    pull.labels = vec!["hold".to_owned(), "ui".to_owned()];
+    pull.into = "feature/search".to_owned();
+    fs::write(folder.join("graphql.json"), pull.reply()).unwrap();
+    let output = at(&folder, &[], &["can-merge", "7"]);
+    assert_eq!(
+        text(output.stdout),
+        "error  mergelint/not-draft  the pull request is still a draft\n\
+         error  mergelint/not-held  the change is labelled hold, which holds it\n\
+         error  mergelint/targets-default-branch  the pull request merges into feature/search, not the default branch main\n\
+         cannot merge\n"
+    );
+    let mut ready = pull;
+    ready.draft = false;
+    ready.labels = vec!["ui".to_owned()];
+    ready.into = "main".to_owned();
+    fs::write(folder.join("graphql.json"), ready.reply()).unwrap();
+    assert_eq!(
+        text(at(&folder, &[], &["can-merge", "7"]).stdout),
+        "can merge\n"
+    );
+}

@@ -49,6 +49,7 @@ fn change(body: &str, records: Vec<Record>) -> Change {
         paths: Vec::new(),
         ci: Vec::new(),
         span: None,
+        proposed: Default::default(),
         records,
         rejected: Vec::new(),
     }

@@ -1,4 +1,6 @@
-use mergelint_model::{Actor, Change, CiCheck, Comment, Moment, Outcome, Pull, Sha, Span};
+use mergelint_model::{
+    Actor, Change, CiCheck, Comment, Moment, Outcome, Proposed, Pull, Sha, Span,
+};
 use mergelint_ports::SourceError;
 use serde_json::Value;
 
@@ -44,6 +46,7 @@ pub fn replaced(
         paths: Vec::new(),
         ci: Vec::new(),
         span: None,
+        proposed: Default::default(),
         comments: said(comments, writers)?,
     };
     Ok(Change::assemble(on_commit, prefix).replaced_at(at).cloned())
@@ -113,6 +116,30 @@ pub fn read(
         base: pull["base"].as_str().and_then(|base| Sha::parse(base).ok()),
         commits,
     });
+    let labels = pull["labels"]
+        .as_array()
+        .ok_or_else(|| missing("labels"))?
+        .iter()
+        .map(|label| {
+            label
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| missing("label name"))
+        })
+        .collect::<Result<Vec<String>, SourceError>>()?;
+    if pull["labelsTotal"].as_u64() != u64::try_from(labels.len()).ok() {
+        return Err(SourceError(format!(
+            "{reference} has more labels than GitHub listed; it cannot be judged from part of them"
+        )));
+    }
+    let proposed = Proposed {
+        draft: pull["isDraft"]
+            .as_bool()
+            .ok_or_else(|| missing("isDraft"))?,
+        labels,
+        into: pull["baseRefName"].as_str().map(str::to_owned),
+        default_branch: pull["defaultBranch"].as_str().map(str::to_owned),
+    };
     let pull = Pull {
         head,
         opened_by,
@@ -122,6 +149,7 @@ pub fn read(
         ci,
         span,
         comments,
+        proposed,
     };
     Ok(Change::assemble(pull, prefix))
 }

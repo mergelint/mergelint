@@ -1606,3 +1606,25 @@ fn the_rules_are_the_whole_of_mergelint_toml_on_the_default_branch_or_none_when_
             .starts_with("mergelint cannot tell which repository this is")
     );
 }
+
+#[test]
+fn a_pull_request_says_whether_it_is_a_draft_its_labels_and_where_it_merges_and_all_of_its_labels_are_read()
+ {
+    let mut pull = Pull::at(&head());
+    pull.draft = true;
+    pull.labels = vec!["hold".to_owned()];
+    pull.into = "feature/search".to_owned();
+    let mut cut: Value = serde_json::from_str(&pull.reply()).unwrap();
+    cut["data"]["repository"]["pullRequest"]["labels"]["totalCount"] = json!(101);
+    let (url, _) = http(vec![("200 OK", pull.reply()), ("200 OK", cut.to_string())]).unwrap();
+    let github = api(&url);
+    let proposed = github.change("7").unwrap().proposed;
+    assert!(proposed.draft);
+    assert_eq!(proposed.labels, ["hold"]);
+    assert_eq!(proposed.into.as_deref(), Some("feature/search"));
+    assert_eq!(proposed.default_branch.as_deref(), Some("main"));
+    assert_eq!(
+        github.change("7").unwrap_err().0,
+        "7 has more labels than GitHub listed; it cannot be judged from part of them"
+    );
+}

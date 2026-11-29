@@ -284,3 +284,34 @@ fn a_merged_change_may_say_when_it_was_merged_and_one_that_says_it_wrongly_is_no
         "merged_at: \"soon\" is not a time such as 2026-11-27T04:15:25Z"
     );
 }
+
+#[test]
+fn a_change_may_say_it_is_a_draft_its_labels_and_where_it_merges() {
+    let mut said = pull(json!([]));
+    said["draft"] = json!(true);
+    said["labels"] = json!(["hold"]);
+    said["into"] = json!("feature/search");
+    said["default_branch"] = json!("main");
+    let proposed = forge(&printing("proposed", &said))
+        .change("42")
+        .unwrap()
+        .proposed;
+    assert!(proposed.draft);
+    assert_eq!(proposed.labels, ["hold"]);
+    assert_eq!(proposed.into.as_deref(), Some("feature/search"));
+    assert_eq!(proposed.default_branch.as_deref(), Some("main"));
+    let plain = forge(&printing("proposed-plain", &pull(json!([]))))
+        .change("42")
+        .unwrap()
+        .proposed;
+    assert_eq!(plain, mergelint_model::Proposed::default());
+    let mut wrong = pull(json!([]));
+    wrong["draft"] = json!("yes");
+    assert_eq!(
+        forge(&printing("proposed-wrong", &wrong))
+            .change("42")
+            .unwrap_err()
+            .0,
+        "draft is not true or false"
+    );
+}

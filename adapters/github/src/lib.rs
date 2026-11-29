@@ -15,7 +15,7 @@ use transport::{Cli, Http, Transport};
 
 const HEAD: &str = "fragment head on Commit { comments(first: 100) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } pageInfo { hasNextPage endCursor } } } }";
 const MORE_OF_HEAD: &str = "query($owner: String!, $name: String!, $sha: GitObjectID!, $comments: String, $checks: String, $withComments: Boolean!, $withChecks: Boolean!) { repository(owner: $owner, name: $name) { object(oid: $sha) { ... on Commit { comments(first: 100, after: $comments) @include(if: $withComments) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } statusCheckRollup @include(if: $withChecks) { contexts(first: 100, after: $checks) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } pageInfo { hasNextPage endCursor } } } } } } }";
-const PULL: &str = "fragment pull on PullRequest { number headRefOid title body changedFiles author { login __typename } comments(first: 100, after: $comments) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } files(first: 100, after: $files) { nodes { path changeType } pageInfo { hasNextPage endCursor } } commits(last: 1) { totalCount nodes { commit { ...head } } } }";
+const PULL: &str = "fragment pull on PullRequest { number headRefOid title body changedFiles isDraft baseRefName baseRepository { defaultBranchRef { name } } labels(first: 100) { totalCount nodes { name } } author { login __typename } comments(first: 100, after: $comments) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } files(first: 100, after: $files) { nodes { path changeType } pageInfo { hasNextPage endCursor } } commits(last: 1) { totalCount nodes { commit { ...head } } } }";
 const ONE: &str = "query($owner: String!, $name: String!, $number: Int!, $comments: String, $files: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { ...pull } } }";
 const MINIMIZE: &str = "mutation($id: ID!) { minimizeComment(input: {subjectId: $id, classifier: OUTDATED}) { minimizedComment { isMinimized } } }";
 const BRANCH: &str = "query($owner: String!, $name: String!, $branch: String!, $after: String) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $branch, first: 100, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number isCrossRepository headRefName } pageInfo { hasNextPage endCursor } } } }";
@@ -690,7 +690,10 @@ fn commit_sheet(object: &Value, head: Head, since: Since) -> Value {
         "files": files,
         "base": since.base,
         "commits": since.commits,
-        "statusCheckRollup": head.checks
+        "statusCheckRollup": head.checks,
+        "isDraft": false,
+        "labels": [],
+        "labelsTotal": 0
     })
 }
 
@@ -813,7 +816,15 @@ fn shaped(node: &Value, head: Head) -> Value {
         "commits": node["commits"]["totalCount"],
         "onCommit": head.comments,
         "files": nodes(&node["files"]),
-        "statusCheckRollup": head.checks
+        "statusCheckRollup": head.checks,
+        "isDraft": node["isDraft"],
+        "baseRefName": node["baseRefName"],
+        "defaultBranch": node["baseRepository"]["defaultBranchRef"]["name"],
+        "labels": nodes(&node["labels"])
+            .iter()
+            .map(|label| label["name"].clone())
+            .collect::<Vec<Value>>(),
+        "labelsTotal": node["labels"]["totalCount"]
     })
 }
 
