@@ -693,6 +693,7 @@ fn a_merge_and_a_submodule_bump_count_however_git_is_set_to_show_logs_and_diffs(
         ("diff.ignoreSubmodules", "all"),
         ("diff.relative", "true"),
         ("log.showSignature", "true"),
+        ("submodule.ui/sub.ignore", "all"),
     ] {
         git(&clone, &["config", key, value]);
     }
@@ -749,4 +750,35 @@ fn a_submodule_bumped_and_not_committed_counts_however_git_is_set_to_ignore_it()
         &[&files[..], &["pull", "--quiet", "origin", "HEAD"]].concat(),
     );
     assert_eq!(local.touched().unwrap(), Some(vec!["ui/sub".to_owned()]));
+}
+
+#[test]
+fn when_git_cannot_list_the_paths_the_work_touches_none_are_given() {
+    let origin = repository("touched-broken-origin");
+    let clone = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("touched-broken-clone");
+    let _ = fs::remove_dir_all(&clone);
+    git(
+        origin.parent().unwrap(),
+        &[
+            "clone",
+            "--quiet",
+            origin.to_str().unwrap(),
+            clone.to_str().unwrap(),
+        ],
+    );
+    fs::write(clone.join("work.txt"), "work\n").unwrap();
+    git(&clone, &["add", "work.txt"]);
+    git(&clone, &["commit", "--quiet", "--message", "work"]);
+    fs::write(clone.join("more.txt"), "more\n").unwrap();
+    git(&clone, &["add", "more.txt"]);
+    git(&clone, &["commit", "--quiet", "--message", "more"]);
+    let local = Local::new(&clone);
+    assert_eq!(
+        local.touched().unwrap(),
+        Some(vec!["more.txt".to_owned(), "work.txt".to_owned()])
+    );
+    let tree = git(&clone, &["rev-parse", "HEAD~1^{tree}"]);
+    let tree = tree.trim();
+    fs::remove_file(clone.join(".git/objects").join(&tree[..2]).join(&tree[2..])).unwrap();
+    assert_eq!(local.touched().unwrap(), None);
 }
