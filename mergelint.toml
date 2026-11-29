@@ -10,7 +10,7 @@ ask = "Read the diff without running anything and answer: is each changed senten
 
 [[verify]]
 name = "standard"
-only = ["crates/**", "plugins/**", "xtask/**"]
+only = ["crates/**", "plugins/**", "xtask/**", "docs/**", "**/*.md", "skills/**"]
 ask = "Read the diff and the messages and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested? The checks passed at this head; run something only where a claim can be settled no other way. About three minutes."
 
 [[verify]]
