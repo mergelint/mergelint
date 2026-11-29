@@ -1,4 +1,4 @@
-use mergelint_model::{Actor, Change, CiCheck, Comment, Outcome, Pull, Sha, Span};
+use mergelint_model::{Actor, Change, CiCheck, Comment, Moment, Outcome, Pull, Sha, Span};
 use mergelint_ports::SourceError;
 use serde_json::Value;
 
@@ -22,6 +22,9 @@ fn said(comments: &[Value], writers: &[String]) -> Result<Vec<Comment>, SourceEr
             text: body.to_owned(),
             id: comment["id"].as_str().map(str::to_owned),
             on: comment["on"].as_str().and_then(|on| Sha::parse(on).ok()),
+            written: comment["createdAt"]
+                .as_str()
+                .and_then(|written| Moment::parse(written).ok()),
         });
     }
     Ok(said)

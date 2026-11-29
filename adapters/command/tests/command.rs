@@ -1,7 +1,7 @@
 #![cfg(unix)]
 
 use mergelint_adapter_command::CommandForge;
-use mergelint_model::{Actor, Outcome, RecordKind, Sha, Verdict};
+use mergelint_model::{Actor, Moment, Outcome, RecordKind, Sha, Verdict};
 use mergelint_ports::{ChangeSource, Lander, MergedSource, RecordWriter, RulesSource};
 use serde_json::{Value, json};
 use std::fs;
@@ -234,5 +234,32 @@ fn the_command_says_what_mergelint_toml_the_default_branch_has_or_that_it_has_no
             .unwrap_err()
             .0
             .contains("has no text")
+    );
+}
+
+#[test]
+fn a_comment_may_say_when_it_was_written_and_its_records_keep_that() {
+    let sha = "b".repeat(40);
+    let pass = format!("mergelint-verdict sha={sha} verdict=PASS");
+    let change = forge(&printing(
+        "written",
+        &pull(json!([
+            { "writer": "hubot", "may_record": true, "text": pass, "written": "2026-11-27T10:05:00Z" },
+            { "writer": "hubot", "may_record": true, "text": pass }
+        ])),
+    ))
+    .change("42")
+    .unwrap();
+    let written: Vec<Option<Moment>> = change.records.iter().map(|record| record.written).collect();
+    assert_eq!(written, [Moment::parse("2026-11-27T10:05:00Z").ok(), None]);
+    let refused = forge(&printing(
+        "written-wrong",
+        &pull(json!([{ "writer": "hubot", "may_record": true, "text": pass, "written": "yesterday" }])),
+    ))
+    .change("42")
+    .unwrap_err();
+    assert_eq!(
+        refused.0,
+        "a comment's written: \"yesterday\" is not a time such as 2026-11-27T04:15:25Z"
     );
 }

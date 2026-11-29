@@ -1,4 +1,4 @@
-use mergelint_model::{Actor, Change, CiCheck, Comment, Outcome, Pull, Sha, Span};
+use mergelint_model::{Actor, Change, CiCheck, Comment, Moment, Outcome, Pull, Sha, Span};
 use mergelint_ports::{
     ChangeSource, Lander, Merged, MergedSource, RecordWriter, RulesSource, SourceError,
 };
@@ -98,6 +98,19 @@ impl CommandForge {
         let mut comments = Vec::new();
         for comment in list("comments")? {
             let writer = text(comment, "writer")?;
+            let written = match comment.get("written") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(written)) => {
+                    Some(Moment::parse(written).map_err(|invalid| {
+                        SourceError(format!("a comment's written: {invalid}"))
+                    })?)
+                }
+                Some(_) => {
+                    return Err(SourceError(
+                        "a comment's written is not text, such as 2026-11-27T04:15:25Z".to_owned(),
+                    ));
+                }
+            };
             comments.push(Comment {
                 may_record: comment["may_record"].as_bool() == Some(true)
                     || self.writers.contains(&writer),
@@ -105,6 +118,7 @@ impl CommandForge {
                 text: text(comment, "text")?,
                 id: None,
                 on: None,
+                written,
             });
         }
         let base = match pull["base"].as_str() {

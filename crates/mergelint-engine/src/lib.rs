@@ -444,6 +444,7 @@ pub fn worth_building_on(change: &Change, delta: &Delta, ruleset: &Ruleset) -> b
             by: Actor::Agent(String::new()),
             account: Actor::Person(String::new()),
             comment: None,
+            written: None,
             scope: Scope {
                 depth,
                 after,

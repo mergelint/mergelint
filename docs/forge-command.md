@@ -48,7 +48,10 @@ it asks.
 | `comments` | every comment on the change, oldest first, with its full text; for a commit that replaces an earlier one after a rebase, that commit's comments too, since mergelint follows `replaces=` only on GitHub |
 
 Every field above is required. Use an empty list, not a missing one. An outcome
-that is not one of the three counts as failed.
+that is not one of the three counts as failed. A comment may also carry
+`"written"`, when it was written, as a time such as `2026-11-27T04:15:25Z`;
+`mergelint stats` measures with it, and a comment without it is left out of
+the times.
 
 `"commits"` is optional: how many commits the change is. With it, what
 mergelint writes says that a change is the last of several commits. `"base"`,

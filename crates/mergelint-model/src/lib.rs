@@ -203,6 +203,100 @@ impl fmt::Display for Actor {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Moment(i64);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvalidMoment(pub String);
+
+impl fmt::Display for InvalidMoment {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "\"{}\" is not a time such as 2026-11-27T04:15:25Z",
+            self.0
+        )
+    }
+}
+
+impl Error for InvalidMoment {}
+
+impl Moment {
+    pub fn parse(text: &str) -> Result<Self, InvalidMoment> {
+        let invalid = || InvalidMoment(text.to_owned());
+        let bytes = text.as_bytes();
+        let number = |from: usize, to: usize| -> Result<i64, InvalidMoment> {
+            let part = bytes.get(from..to).ok_or_else(invalid)?;
+            if part.is_empty() || !part.iter().all(u8::is_ascii_digit) {
+                return Err(invalid());
+            }
+            std::str::from_utf8(part)
+                .ok()
+                .and_then(|digits| digits.parse().ok())
+                .ok_or_else(invalid)
+        };
+        let at = |index: usize, byte: u8| bytes.get(index) == Some(&byte);
+        if !(at(4, b'-')
+            && at(7, b'-')
+            && (at(10, b'T') || at(10, b't'))
+            && at(13, b':')
+            && at(16, b':'))
+        {
+            return Err(invalid());
+        }
+        let (year, month, day) = (number(0, 4)?, number(5, 7)?, number(8, 10)?);
+        let (hour, minute, second) = (number(11, 13)?, number(14, 16)?, number(17, 19)?);
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        let days_in_month = match month {
+            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+            4 | 6 | 9 | 11 => 30,
+            2 if leap => 29,
+            2 => 28,
+            _ => return Err(invalid()),
+        };
+        if !(1..=days_in_month).contains(&day) || hour > 23 || minute > 59 || second > 60 {
+            return Err(invalid());
+        }
+        let mut rest = 19;
+        if at(rest, b'.') {
+            rest += 1;
+            let digits = bytes[rest..]
+                .iter()
+                .take_while(|byte| byte.is_ascii_digit())
+                .count();
+            if digits == 0 {
+                return Err(invalid());
+            }
+            rest += digits;
+        }
+        let offset = match bytes.get(rest..) {
+            Some(b"Z" | b"z") => 0,
+            Some([sign @ (b'+' | b'-'), _, _, b':', _, _]) => {
+                let (hours, minutes) = (number(rest + 1, rest + 3)?, number(rest + 4, rest + 6)?);
+                if hours > 23 || minutes > 59 {
+                    return Err(invalid());
+                }
+                let minutes = hours * 60 + minutes;
+                if *sign == b'+' { minutes } else { -minutes }
+            }
+            _ => return Err(invalid()),
+        };
+        let shifted = if month <= 2 { year - 1 } else { year };
+        let era = shifted.div_euclid(400);
+        let of_era = shifted - era * 400;
+        let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+        let of_cycle = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
+        let days = era * 146_097 + of_cycle - 719_468;
+        Ok(Self(
+            days * 86_400 + hour * 3_600 + minute * 60 + second.min(59) - offset * 60,
+        ))
+    }
+
+    pub fn seconds_since(self, earlier: Self) -> i64 {
+        self.0 - earlier.0
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Comment {
     pub writer: Actor,
@@ -210,6 +304,7 @@ pub struct Comment {
     pub text: String,
     pub id: Option<String>,
     pub on: Option<Sha>,
+    pub written: Option<Moment>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -283,6 +378,7 @@ pub struct Record {
     pub by: Actor,
     pub account: Actor,
     pub comment: Option<String>,
+    pub written: Option<Moment>,
     pub scope: Scope,
 }
 
@@ -429,6 +525,7 @@ impl Record {
             by,
             account: writer.clone(),
             comment: None,
+            written: None,
             scope: Scope {
                 since,
                 depth,
@@ -685,6 +782,7 @@ impl Change {
                     }
                     Some(Ok(record)) => records.push(Record {
                         comment: comment.id.clone(),
+                        written: comment.written,
                         ..record
                     }),
                     Some(Err(invalid)) => rejected.push(invalid.0),
@@ -904,6 +1002,7 @@ mod tests {
                 by: Actor::Agent("verifier".to_owned()),
                 account: person("octo"),
                 comment: None,
+                written: None,
                 scope: Scope::default(),
             }))
         );
@@ -1115,6 +1214,7 @@ mod tests {
                 text: text.clone(),
                 id: Some(format!("c{index}")),
                 on: None,
+                written: i64::try_from(index).ok().map(Moment),
             })
             .collect();
         let pull = Pull {
@@ -1131,6 +1231,55 @@ mod tests {
     }
 
     #[test]
+    fn a_time_is_read_as_seconds_since_1970_in_utc() {
+        let read = |text: &str| Moment::parse(text).map(|moment| moment.0);
+        assert_eq!(read("1970-01-01T00:00:00Z"), Ok(0));
+        assert_eq!(read("2026-11-27T04:15:25Z"), Ok(1_795_752_925));
+        assert_eq!(read("2026-11-27T13:15:25+09:00"), Ok(1_795_752_925));
+        assert_eq!(read("2026-11-26T23:15:25-05:00"), Ok(1_795_752_925));
+        assert_eq!(read("2026-11-27T04:15:25.123Z"), Ok(1_795_752_925));
+        assert_eq!(read("2024-02-29T00:00:00Z"), Ok(1_709_164_800));
+        assert_eq!(read("2000-03-01T00:00:00Z"), Ok(951_868_800));
+        assert_eq!(read("1969-12-31T23:59:59Z"), Ok(-1));
+        for wrong in [
+            "",
+            "2026-11-27",
+            "2026-11-27 04:15:25Z",
+            "2026-11-27T04:15:25",
+            "2026-13-01T00:00:00Z",
+            "2026-02-29T00:00:00Z",
+            "1900-02-29T00:00:00Z",
+            "2026-11-31T00:00:00Z",
+            "2026-11-27T24:00:00Z",
+            "2026-11-27T04:60:00Z",
+            "2026-11-27T04:15:25.Z",
+            "2026-11-27T04:15:25+0900",
+            "2026-11-27T04:15:25+24:00",
+            "2026-11-27T04:15:25Zjunk",
+            "２026-11-27T04:15:25Z",
+            "+026-11-27T04:15:25Z",
+        ] {
+            assert_eq!(read(wrong), Err(InvalidMoment(wrong.to_owned())), "{wrong}");
+        }
+        assert_eq!(Moment(100).seconds_since(Moment(40)), 60);
+    }
+
+    #[test]
+    fn a_record_keeps_the_time_its_comment_was_written() {
+        let head = "b".repeat(40);
+        let change = assembled(&[
+            ("octo", format!("mergelint-checks sha={head} result=pass")),
+            (
+                "hubot",
+                format!("mergelint-verdict sha={head} verdict=PASS"),
+            ),
+        ]);
+        let written: Vec<Option<Moment>> =
+            change.records.iter().map(|record| record.written).collect();
+        assert_eq!(written, [Some(Moment(0)), Some(Moment(1))]);
+    }
+
+    #[test]
     fn a_record_in_a_comment_written_on_a_commit_counts_only_when_it_is_about_that_commit() {
         let (head, earlier) = ("b".repeat(40), "a".repeat(40));
         let on_earlier = |text: String| Comment {
@@ -1139,6 +1288,7 @@ mod tests {
             text,
             id: None,
             on: Sha::parse(&earlier).ok(),
+            written: None,
         };
         let pull = Pull {
             head: Sha::parse(&head).unwrap(),
@@ -1289,6 +1439,7 @@ mod tests {
             by: Actor::Agent(by.to_owned()),
             account: person("octo"),
             comment: None,
+            written: None,
             scope: Scope::default(),
         };
         let start = |by: &str, from: Option<&str>| {
@@ -1368,6 +1519,7 @@ mod tests {
             by: Actor::Agent("someone".to_owned()),
             account: person("octo"),
             comment: None,
+            written: None,
             scope: Scope {
                 replaces: replaces.cloned(),
                 ..Scope::default()
@@ -1479,6 +1631,7 @@ mod tests {
             by: Actor::Agent("verifier".to_owned()),
             account: person("octo"),
             comment: None,
+            written: None,
             scope: Scope::default(),
         };
         let after = |mut verdict: Record, earlier: &str| {

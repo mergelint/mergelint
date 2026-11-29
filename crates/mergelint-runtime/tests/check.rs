@@ -86,6 +86,7 @@ fn recorded(kind: RecordKind, at: &str, comment: &str) -> Record {
         by: Actor::Agent("someone".to_owned()),
         account: Actor::Person("octo".to_owned()),
         comment: Some(comment.to_owned()),
+        written: None,
         scope: Scope::default(),
     }
 }
