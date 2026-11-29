@@ -556,3 +556,50 @@ fn the_paths_touched_are_those_since_the_work_left_the_default_branch_committed_
     );
     assert_eq!(Local::new(&origin).touched().unwrap(), None);
 }
+
+#[test]
+fn the_paths_touched_take_in_every_commit_since_the_default_branch_whatever_git_is_set_to_show() {
+    let origin = repository("touched-stale-origin");
+    let clone = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("touched-stale-clone");
+    let _ = fs::remove_dir_all(&clone);
+    git(
+        origin.parent().unwrap(),
+        &[
+            "clone",
+            "--quiet",
+            origin.to_str().unwrap(),
+            clone.to_str().unwrap(),
+        ],
+    );
+    fs::create_dir_all(clone.join("ui")).unwrap();
+    fs::create_dir_all(clone.join("sub")).unwrap();
+    fs::write(clone.join("ui/x.tsx"), "main's\n").unwrap();
+    fs::write(clone.join("sub/mergelint.toml"), "").unwrap();
+    git(&clone, &["add", "."]);
+    git(
+        &clone,
+        &[
+            "commit",
+            "--quiet",
+            "--message",
+            "what main did since origin/HEAD was read",
+        ],
+    );
+    git(&clone, &["rm", "--quiet", "ui/x.tsx"]);
+    git(
+        &clone,
+        &["commit", "--quiet", "--message", "the work undoes it"],
+    );
+    git(&clone, &["config", "diff.relative", "true"]);
+    fs::write(clone.join("tracked.txt"), "changed\n").unwrap();
+    fs::write(clone.join(".git/info/exclude"), "*.log\n").unwrap();
+    fs::write(clone.join("ignored.log"), "noise\n").unwrap();
+    assert_eq!(
+        Local::new(&clone.join("sub")).touched().unwrap(),
+        Some(vec![
+            "sub/mergelint.toml".to_owned(),
+            "tracked.txt".to_owned(),
+            "ui/x.tsx".to_owned(),
+        ])
+    );
+}

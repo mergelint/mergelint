@@ -215,7 +215,30 @@ impl Checkout for Local {
         let Ok(left) = self.git(&["merge-base", "HEAD", "refs/remotes/origin/HEAD"], None) else {
             return Ok(None);
         };
-        let changed = self.git_said(&["diff", "--name-only", "-z", "--no-renames", &left], None)?;
+        let committed = self.git_said(
+            &[
+                "log",
+                "-m",
+                "--name-only",
+                "--no-renames",
+                "--no-relative",
+                "-z",
+                "--format=",
+                &format!("{left}..HEAD"),
+            ],
+            None,
+        )?;
+        let uncommitted = self.git_said(
+            &[
+                "diff",
+                "HEAD",
+                "--name-only",
+                "--no-renames",
+                "--no-relative",
+                "-z",
+            ],
+            None,
+        )?;
         let untracked = self.git_said(
             &[
                 "ls-files",
@@ -228,8 +251,9 @@ impl Checkout for Local {
             ],
             None,
         )?;
-        let mut paths: Vec<String> = changed
+        let mut paths: Vec<String> = committed
             .split(|byte| *byte == 0)
+            .chain(uncommitted.split(|byte| *byte == 0))
             .chain(untracked.split(|byte| *byte == 0))
             .filter(|path| !path.is_empty())
             .map(|path| String::from_utf8_lossy(path).into_owned())

@@ -514,9 +514,10 @@ The last line is `checks passed; nothing was recorded` or
 `checks failed: <names>; nothing was recorded`.
 
 A check that names paths runs only when the work here touches one of them:
-the files that differ from where `HEAD` left the default branch
-(`refs/remotes/origin/HEAD`), committed or not, under both names when renamed,
-and the files git does not track yet. It is not run otherwise, and `check`
+the files any commit since `HEAD` left the default branch
+(`refs/remotes/origin/HEAD`) touched, under both names when moved, the files
+changed and not committed, and the files git neither tracks nor ignores,
+whatever git is set to show. It is not run otherwise, and `check`
 says so as `check <change>` does. When git does not say where the default
 branch is, every check runs, and standard error says that the checks that name
 paths ran too. A stale `origin/HEAD` only makes the work look larger, so more
