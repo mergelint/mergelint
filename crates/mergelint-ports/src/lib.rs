@@ -97,6 +97,7 @@ pub trait Checkout: fmt::Debug {
     fn clean(&self) -> Result<bool, LocalError>;
     fn tree(&self) -> Result<String, LocalError>;
     fn tree_at(&self, commit: &Sha) -> Result<String, LocalError>;
+    fn tree_under(&self, tree: &str, keep: &dyn Fn(&str) -> bool) -> Result<String, LocalError>;
     fn replayed(&self, base_then: &Sha, head_then: &Sha, onto: &Sha) -> Result<String, Unreplayed>;
     fn touched(&self) -> Result<Option<Vec<String>>, LocalError>;
 }

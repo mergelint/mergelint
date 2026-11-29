@@ -346,6 +346,32 @@ impl Checkout for Local {
         self.git(&["write-tree"], Some(&index))
     }
 
+    fn tree_under(&self, tree: &str, keep: &dyn Fn(&str) -> bool) -> Result<String, LocalError> {
+        let listed = self.git_said(
+            &[
+                "--no-replace-objects",
+                "ls-tree",
+                "-r",
+                "-z",
+                "--full-tree",
+                tree,
+            ],
+            None,
+        )?;
+        let mut kept = Vec::new();
+        for entry in listed.split(|byte| *byte == 0) {
+            let Some(at) = entry.iter().position(|byte| *byte == b'\t') else {
+                continue;
+            };
+            if keep(&String::from_utf8_lossy(&entry[at + 1..])) {
+                kept.extend_from_slice(entry);
+                kept.push(0);
+            }
+        }
+        let key = self.git_fed(&["hash-object", "--stdin"], &kept)?;
+        Ok(String::from_utf8_lossy(&key).trim().to_owned())
+    }
+
     fn tree_at(&self, commit: &Sha) -> Result<String, LocalError> {
         self.git(
             &[

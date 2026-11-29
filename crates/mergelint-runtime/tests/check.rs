@@ -252,6 +252,7 @@ struct Desk {
     head: Sha,
     clean: bool,
     tree: RefCell<Option<String>>,
+    under_its_paths: RefCell<Option<String>>,
     ran: RefCell<Vec<String>>,
     remembered: RefCell<BTreeSet<(String, String, String)>>,
     waited: RefCell<Vec<String>>,
@@ -285,6 +286,13 @@ impl Checkout for Desk {
             .borrow()
             .clone()
             .ok_or_else(|| LocalError("not a checkout".to_owned()))
+    }
+
+    fn tree_under(&self, _: &str, _: &dyn Fn(&str) -> bool) -> Result<String, LocalError> {
+        self.under_its_paths
+            .borrow()
+            .clone()
+            .ok_or_else(|| LocalError("git could not list the files".to_owned()))
     }
 
     fn tree_at(&self, commit: &Sha) -> Result<String, LocalError> {
@@ -366,6 +374,7 @@ fn desk(head: &str, clean: bool) -> Desk {
         head: sha(head),
         clean,
         tree: RefCell::new(Some("tree-one".to_owned())),
+        under_its_paths: RefCell::new(Some("ui-one".to_owned())),
         ran: RefCell::new(Vec::new()),
         remembered: RefCell::new(BTreeSet::new()),
         waited: RefCell::new(Vec::new()),
@@ -2417,4 +2426,34 @@ fn a_draft_is_marked_ready_only_when_nothing_the_author_or_a_verifier_owes_is_le
         mergelint_runtime::Readying::NotDraft
     );
     assert!(ready.readied.borrow().is_empty());
+}
+
+#[test]
+fn a_check_reused_by_its_paths_holds_while_they_hold_and_by_the_whole_tree_when_they_cannot_be_listed()
+ {
+    let desk = desk("b", false);
+    let config = parse(
+        "[checks.screens]\nrun = \"pnpm screens\"\nwhen = { paths = [\"ui/**\"] }\nreuse = \"paths\"\n",
+    )
+    .unwrap();
+    rehearse(machine(&desk), &config, false).unwrap();
+    *desk.tree.borrow_mut() = Some("tree-two".to_owned());
+    let elsewhere = rehearse(machine(&desk), &config, false).unwrap();
+    assert_eq!(elsewhere.reused_by_paths, ["screens"]);
+    assert!(elsewhere.reused.is_empty());
+    *desk.under_its_paths.borrow_mut() = Some("ui-two".to_owned());
+    assert!(
+        rehearse(machine(&desk), &config, false)
+            .unwrap()
+            .reused_by_paths
+            .is_empty()
+    );
+    assert_eq!(desk.ran.borrow().len(), 2);
+    *desk.under_its_paths.borrow_mut() = None;
+    *desk.tree.borrow_mut() = Some("tree-three".to_owned());
+    rehearse(machine(&desk), &config, false).unwrap();
+    let unlisted = rehearse(machine(&desk), &config, false).unwrap();
+    assert_eq!(unlisted.reused, ["screens"]);
+    assert!(unlisted.reused_by_paths.is_empty());
+    assert_eq!(desk.ran.borrow().len(), 3);
 }

@@ -1,6 +1,6 @@
 use crate::Askers;
 use crate::card::{self, Card};
-use mergelint_config::{CheckCommand, Config};
+use mergelint_config::{CheckCommand, Config, Reuse};
 use mergelint_engine::{
     Next, Report, Ruleset, evaluate, evaluate_since, next, touches, wanted_since,
 };
@@ -46,6 +46,7 @@ pub struct Tried {
     pub passed: Vec<Run>,
     pub failed: Vec<Run>,
     pub reused: Vec<String>,
+    pub reused_by_paths: Vec<String>,
     pub skipped: Vec<String>,
     pub unscoped: bool,
     pub unremembered: Option<String>,
@@ -216,15 +217,23 @@ fn run_checks(
         }
     };
     for check in checks {
-        let _turn = tree
-            .as_deref()
+        let under_its_paths = match (check.reuse, tree.as_deref()) {
+            (Reuse::SamePaths, Some(tree)) => machine
+                .checkout
+                .tree_under(tree, &|path| touches(&check.when, &[path.to_owned()]))
+                .ok(),
+            _ => None,
+        };
+        let key = under_its_paths.as_deref().or(tree.as_deref());
+        let _turn = key
             .filter(|_| !fresh)
-            .map(|tree| machine.cache.turn(tree, &check.name));
-        let known = tree
-            .as_deref()
-            .filter(|tree| !fresh && machine.cache.passed(tree, &check.name, &check.run));
+            .map(|key| machine.cache.turn(key, &check.name));
+        let known = key.filter(|key| !fresh && machine.cache.passed(key, &check.name, &check.run));
         if known.is_some() {
-            tried.reused.push(check.name.clone());
+            match under_its_paths {
+                Some(_) => tried.reused_by_paths.push(check.name.clone()),
+                None => tried.reused.push(check.name.clone()),
+            }
             continue;
         }
         let ran = machine.runner.run(&check.run).map_err(CheckError::Local)?;
@@ -235,8 +244,8 @@ fn run_checks(
         };
         if ran.passed {
             tried.passed.push(run);
-            if let Some(tree) = &tree {
-                machine.cache.remember(tree, &check.name, &check.run);
+            if let Some(key) = key {
+                machine.cache.remember(key, &check.name, &check.run);
             }
         } else {
             tried.failed.push(run);
@@ -436,7 +445,8 @@ pub fn check(
                 .iter()
                 .chain(&tried.failed)
                 .map(|run| run.name.clone())
-                .chain(tried.reused.iter().cloned());
+                .chain(tried.reused.iter().cloned())
+                .chain(tried.reused_by_paths.iter().cloned());
             for name in ran {
                 let passed = !tried.failed.iter().any(|run| run.name == name);
                 lines.push(Record::compose(

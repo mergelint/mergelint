@@ -114,6 +114,12 @@ fn shown(tried: &Tried, show: bool) -> String {
             tried.reused.join(", ")
         ));
     }
+    if !tried.reused_by_paths.is_empty() {
+        text.push_str(&format!(
+            "not run again, passed earlier on exactly these files under their paths: {} (--fresh runs them)\n",
+            tried.reused_by_paths.join(", ")
+        ));
+    }
     if !tried.skipped.is_empty() {
         text.push_str(&format!(
             "not run, not for the paths this change touches: {}\n",

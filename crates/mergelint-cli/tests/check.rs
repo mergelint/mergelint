@@ -1044,3 +1044,80 @@ fn only_the_checks_named_run_and_a_name_that_is_not_one_is_refused() {
         "mergelint: --only takes the names of checks joined by commas, not \"Mac_UI\"\n"
     );
 }
+
+fn pulled_at(checkout: &Checkout, files: &[&str]) -> String {
+    let head = git(&checkout.folder, &["rev-parse", "HEAD"]);
+    let mut pull = Pull::at(&head);
+    pull.files = files.iter().map(|file| (*file).to_owned()).collect();
+    fs::write(checkout.root.join("graphql.json"), pull.reply()).unwrap();
+    pull.comments = vec![just_written(&head)];
+    fs::write(checkout.root.join("graphql-after.json"), pull.reply()).unwrap();
+    let _ = fs::remove_file(checkout.root.join("posted"));
+    head
+}
+
+fn ran(checkout: &Checkout, check: &str) -> usize {
+    fs::read_to_string(checkout.root.join(check))
+        .map(|log| log.lines().count())
+        .unwrap_or(0)
+}
+
+#[test]
+fn a_check_reused_by_its_paths_is_not_run_again_after_a_rebase_that_brought_nothing_under_them() {
+    let checkout = checkout(
+        "check-reuses-by-paths",
+        "[checks.screens]\nrun = \"echo ran >> ../screens\"\nwhen = { paths = [\"ui/**\"] }\nreuse = \"paths\"\n\n[checks.ui-lint]\nrun = \"echo ran >> ../ui-lint\"\nwhen = { paths = [\"ui/**\"] }\n",
+    );
+    let folder = &checkout.folder;
+    let base = checkout.head.clone();
+    git(folder, &["switch", "--quiet", "-c", "work"]);
+    fs::create_dir_all(folder.join("ui")).unwrap();
+    fs::write(folder.join("ui/search.tsx"), "search\n").unwrap();
+    git(folder, &["add", "."]);
+    git(folder, &["commit", "--quiet", "--message", "search"]);
+    pulled_at(&checkout, &["ui/search.tsx"]);
+    let first = text(checkout.check().stdout);
+    assert!(
+        first.starts_with("ran and passed: screens, ui-lint\n"),
+        "{first}"
+    );
+    let main_moves = |name: &str, file: &str| {
+        git(folder, &["switch", "--quiet", "-c", name, &base]);
+        fs::create_dir_all(folder.join(file).parent().unwrap()).unwrap();
+        fs::write(folder.join(file), "elsewhere\n").unwrap();
+        git(folder, &["add", "."]);
+        git(folder, &["commit", "--quiet", "--message", "main moves"]);
+        git(folder, &["switch", "--quiet", "work"]);
+        git(folder, &["rebase", "--quiet", name]);
+    };
+    main_moves("docs-landed", "docs/guide.md");
+    let rebased = pulled_at(&checkout, &["ui/search.tsx"]);
+    let second = text(checkout.check().stdout);
+    assert_eq!(
+        second,
+        format!(
+            "ran and passed: ui-lint\nnot run again, passed earlier on exactly these files under their paths: screens (--fresh runs them)\nnow: it can merge.\nchecks passed at {rebased}; recorded\n"
+        )
+    );
+    assert_eq!(
+        (ran(&checkout, "screens"), ran(&checkout, "ui-lint")),
+        (1, 2)
+    );
+    assert!(
+        checkout
+            .commented()
+            .unwrap()
+            .contains("not run again: the files under its paths had already passed")
+    );
+    main_moves("ui-landed", "ui/header.tsx");
+    pulled_at(&checkout, &["ui/search.tsx"]);
+    let third = text(checkout.check().stdout);
+    assert!(
+        third.starts_with("ran and passed: screens, ui-lint\n"),
+        "{third}"
+    );
+    assert_eq!(
+        (ran(&checkout, "screens"), ran(&checkout, "ui-lint")),
+        (2, 3)
+    );
+}

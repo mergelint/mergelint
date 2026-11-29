@@ -68,7 +68,8 @@ pub fn checks(
     replaces: Option<&Sha>,
 ) -> Card {
     let failed = tried.failed.len();
-    let ran = tried.passed.len() + tried.failed.len() + tried.reused.len();
+    let ran =
+        tried.passed.len() + tried.failed.len() + tried.reused.len() + tried.reused_by_paths.len();
     let (title, outcome) = if failed == 0 {
         ("### ✅ Checks passed", "all of them passed".to_owned())
     } else {
@@ -81,6 +82,7 @@ pub fn checks(
             .chain(&tried.failed)
             .any(|run| &run.name == name)
             || tried.reused.contains(name)
+            || tried.reused_by_paths.contains(name)
             || tried.skipped.contains(name)
     };
     let partial = config.checks.iter().any(|check| !in_this_run(&check.name));
@@ -96,6 +98,8 @@ pub fn checks(
             "➖ not run: not for the paths this change touches"
         } else if tried.reused.contains(&check.name) {
             "✅ passed (not run again: these exact files had already passed)"
+        } else if tried.reused_by_paths.contains(&check.name) {
+            "✅ passed (not run again: the files under its paths had already passed)"
         } else {
             "✅ passed"
         };

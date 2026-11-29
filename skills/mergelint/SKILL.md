@@ -263,7 +263,10 @@ the merge. It does not mean you may skip a step the user asked for.
   for `mergelint check` without a change the work in the checkout, touches
   them. When git cannot say where the work left the default branch, or
   cannot list the paths, `mergelint check` runs it anyway and says so on
-  standard error.
+  standard error. One that also says `reuse = "paths"` is not run again
+  while the files under its paths are as they were when it passed, after a
+  rebase too: `not run again, passed earlier on exactly these files under
+  their paths`.
 - Do not run `mergelint check` in a loop while nothing changes.
 - Do not verify a head another verifier has started on. `mergelint
   verify-start` and `mergelint next --as verifier` both say when one has.

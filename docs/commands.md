@@ -565,6 +565,29 @@ Committing those files does not change the tree, so `check <change>`
 after a passing `check` records the pass without running anything. A failure
 is never remembered. `--fresh` runs everything.
 
+A check that names paths can be remembered for the files under them alone:
+
+```toml
+[checks.screens]
+run = "pnpm screens"
+when = { paths = ["ui/**", "package.json", "pnpm-lock.yaml"] }
+reuse = "paths"
+```
+
+Its pass then holds while every file its paths match is exactly as it was,
+whatever changed elsewhere, so a rebase onto a default branch that brought
+nothing under those paths does not run it again:
+
+```text
+not run again, passed earlier on exactly these files under their paths: screens (--fresh runs them)
+```
+
+It is the repository's word that the check reads nothing outside its paths;
+name every file it depends on, the lockfile and the tool's settings too.
+`reuse = "paths"` without `when.paths`, or `reuse` with another value, is
+refused. When git cannot list the files under the paths, the check is
+remembered for the whole tree, as one without `reuse`.
+
 Two runs on exactly the same files do not both run a check. The second waits
 for the first and, when that passed, takes its pass; when it failed, runs the
 check itself. `--fresh` waits for nobody.

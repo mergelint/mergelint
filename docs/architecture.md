@@ -163,7 +163,9 @@ run = "pnpm vitest run"
   paths always runs. One with `when = { paths = [...] }` runs for
   `mergelint check <change>` when the change touches one of them, and for
   `mergelint check` when the work in the checkout does, since it left the
-  default branch.
+  default branch. With `reuse = "paths"` as well, a pass is remembered for
+  the files under those paths alone, and holds across a rebase that brings
+  nothing under them.
 - `[records] prefix`: the first word of this repository's records, `mergelint`
   when left out.
 - `[records] writers`: accounts whose records count besides those that can

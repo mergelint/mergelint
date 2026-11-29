@@ -56,6 +56,14 @@ pub struct CheckCommand {
     pub name: String,
     pub run: String,
     pub when: Vec<String>,
+    pub reuse: Reuse,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Reuse {
+    #[default]
+    SameFiles,
+    SamePaths,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +74,7 @@ pub enum ConfigError {
     InvalidOption { rule: String, option: String },
     InvalidCheck(String),
     EmptyCheckPattern(String),
+    InvalidReuse(String),
     InvalidPrefix(String),
     InvalidForge,
     InvalidOracle,
@@ -127,6 +136,10 @@ impl fmt::Display for ConfigError {
                     "[checks.{name}] has an empty pattern in when.paths"
                 )
             }
+            Self::InvalidReuse(name) => write!(
+                formatter,
+                "[checks.{name}] takes reuse = \"paths\" only, and only with when.paths"
+            ),
         }
     }
 }
@@ -145,6 +158,7 @@ enum RawLevel {
 struct RawCheck {
     run: String,
     when: Option<RawWhen>,
+    reuse: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -336,10 +350,16 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
         if when.iter().any(|pattern| pattern.trim().is_empty()) {
             return Err(ConfigError::EmptyCheckPattern(name));
         }
+        let reuse = match check.reuse.as_deref() {
+            None => Reuse::SameFiles,
+            Some("paths") if !when.is_empty() => Reuse::SamePaths,
+            Some(_) => return Err(ConfigError::InvalidReuse(name)),
+        };
         checks.push(CheckCommand {
             name,
             run: check.run,
             when,
+            reuse,
         });
     }
     let (prefix, writers, reverify, carry) = match file.records {
@@ -546,11 +566,13 @@ mod tests {
                     name: "screens".to_owned(),
                     run: "pnpm screens".to_owned(),
                     when: vec!["ui/**".to_owned()],
+                    reuse: Reuse::SameFiles,
                 },
                 CheckCommand {
                     name: "test".to_owned(),
                     run: "pnpm vitest run".to_owned(),
                     when: Vec::new(),
+                    reuse: Reuse::SameFiles,
                 },
             ]
         );
@@ -805,6 +827,22 @@ mod tests {
                 .to_string(),
             "[checks.test] has an empty pattern in when.paths"
         );
+        assert_eq!(
+            parse("[checks.e2e]\nrun = \"x\"\nwhen = { paths = [\"ui/**\"] }\nreuse = \"paths\"\n")
+                .unwrap()
+                .checks[0]
+                .reuse,
+            Reuse::SamePaths
+        );
+        for wrong in [
+            "[checks.e2e]\nrun = \"x\"\nreuse = \"paths\"\n",
+            "[checks.e2e]\nrun = \"x\"\nwhen = { paths = [\"ui/**\"] }\nreuse = \"files\"\n",
+        ] {
+            assert_eq!(
+                parse(wrong).unwrap_err().to_string(),
+                "[checks.e2e] takes reuse = \"paths\" only, and only with when.paths"
+            );
+        }
         for syntax in [
             "extend = []\n",
             "[checks.test]\nrun = \"x\"\nshell = true\n",
