@@ -79,8 +79,10 @@ Print `mergelint.toml` as it is on the default branch, the whole of it, or
 ```
 
 mergelint judges by this text rather than by the `mergelint.toml` in the
-directory it was run in, so that a change cannot loosen the rules it is judged
-by. A reply without `text` is an error.
+directory it was run in, so that editing that file in a change does not loosen
+the rules the change is judged by. The command asked is still the one the
+file in the directory names: a change that names another command is answered
+by that command, whatever it says. A reply without `text` is an error.
 
 ## `merged <limit>`
 

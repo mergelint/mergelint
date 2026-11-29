@@ -187,7 +187,8 @@ would replace, and its own count once it lands. Only `[checks]` come from the
 checkout, because `mergelint check` runs the checks the change brings; a
 change that weakens a check still passes it, until a person's approval for
 such changes is built. The forge is first reached as the `mergelint.toml` in
-the directory says, then as the default branch's says. Until the default
+the directory says, then as the default branch's says, so a change that names
+a `[forge] command` of its own is answered by that command. Until the default
 branch has a `mergelint.toml`, the one in the directory judges. When it cannot
 tell which repository this is, mergelint judges nothing rather than judge by
 the file in the directory.
