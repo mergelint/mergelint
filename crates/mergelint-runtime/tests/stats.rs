@@ -214,3 +214,42 @@ fn a_verdict_carried_across_a_rebase_counts_at_the_head_where_the_repository_let
     assert_eq!(kept_apart.changes[0].depth, None);
     assert_eq!(kept_apart.carried(), 1);
 }
+
+#[test]
+fn a_change_landed_without_a_landed_record_or_without_times_is_left_out_of_the_times() {
+    let (b, c) = (sha('b'), sha('c'));
+    let unlanded = landed(
+        'b',
+        &[],
+        &[
+            (format!("mergelint-checks sha={b} result=pass"), 0),
+            (format!("mergelint-verdict sha={b} verdict=PASS by=v"), 4),
+        ],
+    );
+    let mut untimed = landed(
+        'c',
+        &[],
+        &[
+            (format!("mergelint-checks sha={c} result=pass"), 0),
+            (format!("mergelint-verdict sha={c} verdict=PASS by=v"), 4),
+            (format!("mergelint-landed sha={c} as={c}"), 9),
+        ],
+    );
+    for record in &mut untimed.records {
+        record.written = None;
+    }
+    let stats = stats(&Listed(vec![unlanded, untimed]), 2, false).unwrap();
+    assert_eq!(stats.changes[0].spans.to_land, None);
+    assert_eq!(stats.changes[0].spans.verdict_to_land, None);
+    assert_eq!(stats.changes[0].spans.to_verdict, Some(240));
+    assert_eq!(stats.changes[1].spans, mergelint_runtime::Spans::default());
+    assert_eq!(stats.spread(|spans| spans.to_land), None);
+    assert_eq!(
+        stats.spread(|spans| spans.to_verdict),
+        Some(Spread {
+            median: 240,
+            longest: 240,
+            of: 1
+        })
+    );
+}
