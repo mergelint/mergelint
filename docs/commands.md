@@ -611,7 +611,7 @@ by full hashes: `git diff <commit>..<head>` and its messages in
 `git diff <base>...<head>` for the whole of a commit's change since the
 default branch. GitHub's pull requests are read without their base, so for
 the whole of one the line says nothing of how to read it; a `[forge] command`
-that gives a pull request's `base` gets the line a commit gets. The commits
+that gives a pull request's `base` and `commits` gets the line a commit gets. The commits
 have to be fetched first. A change named `HEAD` is named by the full hash of
 the commit checked out in every command `next` and `verify-start` print.
 
