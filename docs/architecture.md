@@ -16,7 +16,7 @@ Everything that touches the outside happens in `collect`. `judge` is pure.
 | --- | --- | --- | --- |
 | `crates/mergelint-model` | `Change`, `Record`, `Verdict`, `Finding`, `RuleId`, `DeclaredRule`, `Question`, `Likelihood` | nothing | yes |
 | `crates/mergelint-engine` | `Plugin`, `Registry`, `Ruleset`, `evaluate`, `next` | model | yes |
-| `crates/mergelint-ports` | `ChangeSource`, `MergedSource`, `RecordWriter`, `Lander`, `Checkout`, `Runner`, `PassCache`, `Oracle` | model | yes |
+| `crates/mergelint-ports` | `ChangeSource`, `RulesSource`, `MergedSource`, `RecordWriter`, `Lander`, `Checkout`, `Runner`, `PassCache`, `Oracle`, `RuleCommand` | model | yes |
 | `crates/mergelint-config` | `mergelint.toml` into `Config` | model; `serde`, `toml` | yes |
 | `crates/mergelint-runtime` | `judge`: resolve the rules, collect, ask, evaluate. `audit`: the same over merged changes. `check`: run the checks, record the result | model, engine, ports, config | yes |
 | `crates/mergelint-cli` | the `mergelint` binary | anything | no |
@@ -120,20 +120,23 @@ An adapter implements one port for one outside system.
 
 | Path | Port | Reaches |
 | --- | --- | --- |
-| `adapters/command` | `ChangeSource`, `MergedSource`, `RecordWriter`, `Lander` | whatever forge an executable named in `mergelint.toml` speaks for, over JSON; see [forge-command.md](forge-command.md) |
-| `adapters/github` | `ChangeSource`, `MergedSource`, `RecordWriter`, `Lander` | a pull request or a commit with its comments, files and CI results; the changes that landed last; writing a comment, completing the one just written, and folding outdated ones; merging a pull request or moving the default branch to a commit; marking a draft pull request ready for review. One set of queries, sent either with a token over HTTP or through `gh api` |
-| `adapters/local` | `Checkout`, `Runner`, `PassCache` | this machine: the commit checked out, whether it is clean and the tree of its files, through git; a command, through `sh`; passes remembered under `.git/mergelint/` |
+| `adapters/command` | `ChangeSource`, `RulesSource`, `MergedSource`, `RecordWriter`, `Lander` | whatever forge an executable named in `mergelint.toml` speaks for, over JSON; see [forge-command.md](forge-command.md) |
+| `adapters/github` | `ChangeSource`, `RulesSource`, `MergedSource`, `RecordWriter`, `Lander` | a pull request or a commit with its comments, files and CI results; the default branch's `mergelint.toml`; the changes that landed last; writing a comment, completing the one just written, and folding outdated ones; merging a pull request or moving the default branch to a commit; marking a draft pull request ready for review. One set of queries, sent either with a token over HTTP or through `gh api` |
+| `adapters/local` | `Checkout`, `Runner`, `PassCache`, `RuleCommand` | this machine: the commit checked out, whether it is clean, the tree of its files and the files the work touches, through git; a command, through `sh`; passes remembered under `.git/mergelint/`; a rule's own command, given the change on standard input |
 | `adapters/jev` | `Oracle` | TypeSafe's Jev over HTTP: one question as one Noul, the probability of yes back |
 
 Ports that exist: `ChangeSource` (a change and its records, by reference),
+`RulesSource` (the `mergelint.toml` on the default branch),
 `MergedSource` (the changes merged last),
 `RecordWriter` (a comment onto a change, completing the comment just written,
 folding comments that are outdated), `Lander` (a change onto the default
 branch, at exactly one commit, and a draft marked ready for review), `Checkout` (the commit checked out,
-whether it is clean, the tree of its files or of a commit, and a change
-replayed on another base), `Runner` (a command and whether it
-passed), `PassCache` (which checks passed on which tree) and `Oracle`
-(the likelihood that a question's answer is yes). Ports are added when
+whether it is clean, the tree of its files or of a commit, the key of the
+files under some paths in a tree, a change replayed on another base, and the
+files the work touches since it left the default branch), `Runner` (a
+command and whether it passed), `PassCache` (which checks passed on which
+tree), `Oracle` (the likelihood that a question's answer is yes) and
+`RuleCommand` (a rule's own command and the findings it gives). Ports are added when
 a command needs them, and each new outside system is one more folder under
 `adapters/`.
 
