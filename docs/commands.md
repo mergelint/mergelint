@@ -603,7 +603,10 @@ run or recorded. `mergelint/checks-pass-at-head` then asks that every check
 the change needs, those whose paths it touches, passed at the head, by the
 newest record about it: one with its name or one about every check. It names
 the checks still missing or failed, and the `--only` that records them. Plain
-`mergelint check --only <names>` runs only those too, and records nothing.
+`mergelint check --only <names>` runs only those too, and records nothing. A
+run with `--only` is never recorded as replacing an earlier commit, and
+`--replaces` with `--only` is refused: a verdict carries across a rebase on a
+record of every check.
 
 With `--by <name>`, the same comment also records that the author of the change
 is the agent of that name, as `mergelint submit` would. Agents that share an

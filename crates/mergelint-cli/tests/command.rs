@@ -128,3 +128,20 @@ fn an_empty_argument_is_refused_and_never_taken_for_some_change() {
         );
     }
 }
+
+#[test]
+fn replaces_goes_with_every_check_and_not_with_only() {
+    let output = mergelint(&[
+        "check",
+        "7",
+        "--only",
+        "rust",
+        "--replaces",
+        &"a".repeat(40),
+    ]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "mergelint: --replaces is recorded with every check, not with --only\n"
+    );
+}

@@ -2270,3 +2270,29 @@ fn checks_named_with_only_run_alone_and_each_is_recorded_on_its_own_line() {
     );
     assert!(idle.ran.borrow().is_empty() && docs.written.borrow().is_empty());
 }
+
+#[test]
+fn checks_named_with_only_are_never_recorded_as_replacing_an_earlier_commit() {
+    let forge = rebased();
+    let desk = replays_to("tree-one");
+    let config = parse(CARRYING).unwrap();
+    let only: Vec<String> = config
+        .checks
+        .iter()
+        .map(|check| check.name.clone())
+        .collect();
+    let checked = check(
+        bench(&forge, &desk),
+        "7",
+        &config,
+        false,
+        Told {
+            only: Some(&only),
+            ..Told::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(checked.replaced, None);
+    assert!(desk.replays_asked.borrow().is_empty());
+    assert!(!forge.written.borrow()[0].contains("replaces="));
+}

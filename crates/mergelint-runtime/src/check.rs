@@ -393,7 +393,7 @@ pub fn check(
         passed: tried.failed.is_empty(),
     };
     let since = reach(bench, reference, &before, config);
-    let replaced = if config.carries || told.replaces.is_some() {
+    let replaced = if told.only.is_none() && (config.carries || told.replaces.is_some()) {
         same_change(bench, &before, since.as_ref(), told.replaces)
     } else {
         None

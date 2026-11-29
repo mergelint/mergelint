@@ -270,6 +270,12 @@ fn main() -> ExitCode {
             if plain.is_empty() && given.value("--replaces").is_some() {
                 return fail(USAGE, USAGE_ERROR);
             }
+            if given.value("--replaces").is_some() && given.value("--only").is_some() {
+                return fail(
+                    "mergelint: --replaces is recorded with every check, not with --only\n",
+                    USAGE_ERROR,
+                );
+            }
             let replaces = match full_hash(
                 given.value("--replaces"),
                 "--replaces",
