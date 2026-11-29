@@ -1720,6 +1720,12 @@ fn a_change_from_somewhere_else_is_refused_before_it_is_read_or_judged() {
         CheckError::Source(SourceError("7 is somewhere else".to_owned()))
     );
     assert!(forge.landed.borrow().is_empty());
+    forge.draft = true;
+    assert_eq!(
+        mergelint_runtime::ready(dock(&forge), "7").unwrap_err(),
+        CheckError::Source(SourceError("7 is somewhere else".to_owned()))
+    );
+    assert!(forge.readied.borrow().is_empty());
 }
 
 const BUILDING: &str = "[records]\nreverify = \"since-last-verdict\"\n\n[[verify]]\nname = \"light\"\nonly = [\"docs/**\"]\nask = \"Read the diff.\"\n\n[[verify]]\nname = \"full\"\n";

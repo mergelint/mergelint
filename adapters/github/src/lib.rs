@@ -996,7 +996,7 @@ impl Lander for Github {
             return Ok(());
         }
         Err(SourceError(format!(
-            "{reference} is in {host}/{}/{}, and this is {}/{}/{}; a change is landed only from its own repository, by the mergelint.toml that is there",
+            "{reference} is in {host}/{}/{}, and this is {}/{}/{}; mergelint lands a change or marks it ready only from its own repository, by the mergelint.toml that is there",
             at.owner, at.name, self.host, here.owner, here.name
         )))
     }

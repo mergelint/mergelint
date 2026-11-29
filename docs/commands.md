@@ -770,7 +770,10 @@ the commit checked out in every command `next` and `verify-start` print.
 Every finding that stops the merge names who owes it and what they do. The
 order is fixed: what the author owes comes first, because it changes the head;
 then what nobody here can do, such as CI that is still running; then what a
-verifier owes. A warning owes nothing.
+verifier owes. A finding that comes after the rest, such as a draft's under
+`mergelint/not-draft`, changes that: what the author owes, then what a
+verifier owes, then that finding, and a wait owed by nobody only after it. A
+warning owes nothing.
 
 With `--as`, the answer is for that role: `do: ...` when it is theirs,
 `wait: the author acts first: ...` when it is someone else's.

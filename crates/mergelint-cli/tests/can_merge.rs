@@ -614,20 +614,22 @@ fn land_shows_the_warnings_it_landed_with_and_refuses_a_change_from_elsewhere() 
             "gitlab.com/acme/widgets",
         ),
     ] {
-        let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
-        let _ = fs::remove_dir_all(&folder);
-        let refused = asked(name, Some(config), &[], &["land", reference]);
-        assert_eq!(refused.status.code(), Some(3));
-        assert_eq!(
-            text(refused.stderr),
-            format!(
-                "mergelint: {reference} is in {there}, and this is github.com/acme/widgets; a change is landed only from its own repository, by the mergelint.toml that is there\n"
-            )
-        );
-        assert!(
-            !folder.join("asked").exists(),
-            "the forge was asked nothing"
-        );
+        for command in ["land", "ready"] {
+            let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+            let _ = fs::remove_dir_all(&folder);
+            let refused = asked(name, Some(config), &[], &[command, reference]);
+            assert_eq!(refused.status.code(), Some(3), "{command}");
+            assert_eq!(
+                text(refused.stderr),
+                format!(
+                    "mergelint: {reference} is in {there}, and this is github.com/acme/widgets; mergelint lands a change or marks it ready only from its own repository, by the mergelint.toml that is there\n"
+                )
+            );
+            assert!(
+                !folder.join("asked").exists(),
+                "the forge was asked nothing by {command}"
+            );
+        }
     }
 }
 
@@ -810,7 +812,7 @@ fn land_takes_its_own_host_from_the_server_the_environment_names() {
     );
     assert_eq!(
         text(elsewhere.stderr),
-        "mergelint: https://github.com/acme/widgets/pull/7 is in github.com/acme/widgets, and this is GHE.example.com/acme/widgets; a change is landed only from its own repository, by the mergelint.toml that is there\n"
+        "mergelint: https://github.com/acme/widgets/pull/7 is in github.com/acme/widgets, and this is GHE.example.com/acme/widgets; mergelint lands a change or marks it ready only from its own repository, by the mergelint.toml that is there\n"
     );
     assert_eq!(elsewhere.status.code(), Some(3));
     assert!(!folder.join("asked").exists());

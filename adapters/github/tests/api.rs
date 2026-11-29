@@ -1433,13 +1433,14 @@ fn a_change_in_another_repository_or_on_another_host_is_not_landed_from_this_one
         (commit.as_str(), "github.com/elsewhere/widgets"),
     ] {
         let refused = format!(
-            "{reference} is in {there}, and this is github.com/acme/widgets; a change is landed only from its own repository, by the mergelint.toml that is there"
+            "{reference} is in {there}, and this is github.com/acme/widgets; mergelint lands a change or marks it ready only from its own repository, by the mergelint.toml that is there"
         );
         assert_eq!(api.admits(reference).unwrap_err().0, refused);
         assert_eq!(
             api.land(reference, &at_head(), None).unwrap_err().0,
             refused
         );
+        assert_eq!(api.ready(reference, &at_head()).unwrap_err().0, refused);
     }
     for own in ["7", "#7", "fix/flicker", &head()] {
         assert_eq!(api.admits(own), Ok(()), "{own}");
