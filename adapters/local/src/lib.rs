@@ -218,10 +218,12 @@ impl Checkout for Local {
         let committed = self.git_said(
             &[
                 "log",
-                "-m",
+                "--diff-merges=separate",
                 "--name-only",
                 "--no-renames",
                 "--no-relative",
+                "--ignore-submodules=none",
+                "--no-show-signature",
                 "-z",
                 "--format=",
                 &format!("{left}..HEAD"),
@@ -235,6 +237,7 @@ impl Checkout for Local {
                 "--name-only",
                 "--no-renames",
                 "--no-relative",
+                "--ignore-submodules=none",
                 "-z",
             ],
             None,

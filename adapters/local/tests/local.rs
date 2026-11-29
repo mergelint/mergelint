@@ -603,3 +603,78 @@ fn the_paths_touched_take_in_every_commit_since_the_default_branch_whatever_git_
         ])
     );
 }
+
+#[test]
+fn a_merge_and_a_submodule_bump_count_however_git_is_set_to_show_logs_and_diffs() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("touched-merges");
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    let files = ["-c", "protocol.file.allow=always"];
+    git(&root, &["init", "--quiet", "sub"]);
+    git(
+        &root.join("sub"),
+        &["commit", "--quiet", "--allow-empty", "--message", "one"],
+    );
+    let origin = root.join("origin");
+    fs::create_dir_all(&origin).unwrap();
+    git(&origin, &["init", "--quiet"]);
+    fs::write(origin.join("tracked.txt"), "one\n").unwrap();
+    git(&origin, &["add", "."]);
+    git(&origin, &["commit", "--quiet", "--message", "first"]);
+    git(&root, &["clone", "--quiet", "origin", "clone"]);
+    let clone = root.join("clone");
+    git(
+        &clone,
+        &[
+            &files[..],
+            &["submodule", "--quiet", "add", "../sub", "ui/sub"],
+        ]
+        .concat(),
+    );
+    git(&clone, &["commit", "--quiet", "--message", "add sub"]);
+    fs::create_dir_all(origin.join("ui")).unwrap();
+    fs::write(origin.join("ui/x.tsx"), "main's\n").unwrap();
+    git(&origin, &["add", "."]);
+    git(
+        &origin,
+        &["commit", "--quiet", "--message", "main changes ui"],
+    );
+    git(&clone, &["fetch", "--quiet"]);
+    git(
+        &clone,
+        &[
+            "merge",
+            "--quiet",
+            "--strategy",
+            "ours",
+            "origin/HEAD",
+            "--message",
+            "keep ours",
+        ],
+    );
+    git(
+        &root.join("sub"),
+        &["commit", "--quiet", "--allow-empty", "--message", "two"],
+    );
+    git(
+        &clone.join("ui/sub"),
+        &[&files[..], &["pull", "--quiet"]].concat(),
+    );
+    git(&clone, &["add", "ui/sub"]);
+    git(&clone, &["commit", "--quiet", "--message", "bump sub"]);
+    let expected = Some(vec![
+        ".gitmodules".to_owned(),
+        "ui/sub".to_owned(),
+        "ui/x.tsx".to_owned(),
+    ]);
+    assert_eq!(Local::new(&clone).touched().unwrap(), expected);
+    for (key, value) in [
+        ("log.diffMerges", "off"),
+        ("diff.ignoreSubmodules", "all"),
+        ("diff.relative", "true"),
+        ("log.showSignature", "true"),
+    ] {
+        git(&clone, &["config", key, value]);
+    }
+    assert_eq!(Local::new(&clone).touched().unwrap(), expected);
+}
