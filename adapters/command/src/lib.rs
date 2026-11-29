@@ -177,16 +177,30 @@ impl MergedSource for CommandForge {
             .ok_or_else(|| SourceError("the forge command gave no list".to_owned()))?;
         Ok(pulls
             .iter()
-            .map(|entry| Merged {
-                reference: entry["reference"].as_str().unwrap_or_default().to_owned(),
-                title: entry["change"]["title"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_owned(),
-                change: match entry["error"].as_str() {
-                    Some(problem) => Err(SourceError(problem.to_owned())),
-                    None => self.read(&entry["change"]),
-                },
+            .map(|entry| {
+                let merged = match &entry["merged_at"] {
+                    Value::Null => Ok(None),
+                    Value::String(merged) => Moment::parse(merged)
+                        .map(Some)
+                        .map_err(|invalid| SourceError(format!("merged_at: {invalid}"))),
+                    _ => Err(SourceError(
+                        "merged_at is not text, such as 2026-11-27T04:15:25Z".to_owned(),
+                    )),
+                };
+                let change = match (entry["error"].as_str(), &merged) {
+                    (Some(problem), _) => Err(SourceError(problem.to_owned())),
+                    (None, Err(invalid)) => Err(invalid.clone()),
+                    (None, Ok(_)) => self.read(&entry["change"]),
+                };
+                Merged {
+                    reference: entry["reference"].as_str().unwrap_or_default().to_owned(),
+                    title: entry["change"]["title"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned(),
+                    change,
+                    merged: merged.ok().flatten(),
+                }
             })
             .collect())
     }

@@ -126,7 +126,7 @@ fn the_default_branch_is_walked_newest_first_as_pull_requests_and_commits_in_one
     );
     assert!(
         asked(&heard[1]).contains(
-            "fragment landed on Commit { oid associatedPullRequests(first: 5) { nodes { merged baseRefName mergeCommit { oid } repository { nameWithOwner } ...pull } } }"
+            "fragment landed on Commit { oid associatedPullRequests(first: 5) { nodes { merged mergedAt baseRefName mergeCommit { oid } repository { nameWithOwner } ...pull } } }"
         ),
         "{}",
         asked(&heard[1])

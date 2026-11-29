@@ -263,3 +263,24 @@ fn a_comment_may_say_when_it_was_written_and_its_records_keep_that() {
         "a comment's written: \"yesterday\" is not a time such as 2026-11-27T04:15:25Z"
     );
 }
+
+#[test]
+fn a_merged_change_may_say_when_it_was_merged_and_one_that_says_it_wrongly_is_not_read() {
+    let listed = |name: &str, merged_at: Value| {
+        forge(&printing(
+            name,
+            &json!([{ "reference": "!1", "merged_at": merged_at, "change": pull(json!([])) }]),
+        ))
+        .merged(1)
+        .unwrap()
+    };
+    let read = listed("merged-at", json!("2026-11-27T10:30:00Z"));
+    assert_eq!(read[0].merged, Moment::parse("2026-11-27T10:30:00Z").ok());
+    assert!(read[0].change.is_ok());
+    assert_eq!(listed("merged-at-none", Value::Null)[0].merged, None);
+    let wrong = listed("merged-at-wrong", json!("soon"));
+    assert_eq!(
+        wrong[0].change.as_ref().unwrap_err().0,
+        "merged_at: \"soon\" is not a time such as 2026-11-27T04:15:25Z"
+    );
+}

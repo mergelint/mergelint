@@ -99,7 +99,11 @@ Print the changes merged last, newest first, at most `limit` of them.
 ```
 
 `change` has the shape above. An entry the command could not read whole carries
-`error` instead and is reported as not judged.
+`error` instead and is reported as not judged. An entry may also carry
+`"merged_at"`, when the change was merged, as a time such as
+`2026-11-27T04:15:25Z`; `mergelint stats` ends a change's times there when it
+has no `landed` record. An entry whose `merged_at` is not such a time is not
+read.
 
 ## `land <reference> <head> [<method>]`
 

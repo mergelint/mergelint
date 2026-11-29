@@ -316,8 +316,8 @@ fn stats_says_how_the_changes_that_reached_the_default_branch_went() {
             format!("mergelint-verdict sha={head} verdict=PASS by=v"),
             "03",
         ),
-        record(format!("mergelint-landed sha={head} as={c}"), "10"),
     ];
+    second.merged_at = Some("2026-11-27T10:10:00Z".to_owned());
     let pulls = [
         (a.as_str(), Some(first.merged_into(HERE))),
         (c.as_str(), Some(second.merged_into(HERE))),

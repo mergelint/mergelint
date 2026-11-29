@@ -17,6 +17,7 @@ pub struct Pull {
     pub checks: Vec<Value>,
     pub more_checks: Option<String>,
     pub commits: u64,
+    pub merged_at: Option<String>,
 }
 
 impl Pull {
@@ -37,6 +38,7 @@ impl Pull {
             checks: Vec::new(),
             more_checks: None,
             commits: 1,
+            merged_at: None,
         }
     }
 
@@ -87,6 +89,7 @@ impl Pull {
         let mut node = self.node();
         if let Some(fields) = node.as_object_mut() {
             fields.insert("merged".to_owned(), json!(true));
+            fields.insert("mergedAt".to_owned(), json!(self.merged_at));
             fields.insert("baseRefName".to_owned(), json!("main"));
             fields.insert(
                 "repository".to_owned(),

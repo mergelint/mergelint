@@ -2,13 +2,13 @@ use crate::pull::read;
 use crate::{
     Github, HEAD, OWN, PULL, Repository, Since, between, commit_sheet, in_order, partial, shaped,
 };
-use mergelint_model::{Change, Record, RecordKind, Sha};
+use mergelint_model::{Change, Moment, Record, RecordKind, Sha};
 use mergelint_ports::{Merged, SourceError};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
 const LINE: &str = "query($owner: String!, $name: String!, $from: String!) { repository(owner: $owner, name: $name) { object(expression: $from) { ... on Commit { history(first: 100) { nodes { oid parents(first: 1) { nodes { oid } } } } } } } }";
-const LANDED: &str = "fragment landed on Commit { oid associatedPullRequests(first: 5) { nodes { merged baseRefName mergeCommit { oid } repository { nameWithOwner } ...pull } } }";
+const LANDED: &str = "fragment landed on Commit { oid associatedPullRequests(first: 5) { nodes { merged mergedAt baseRefName mergeCommit { oid } repository { nameWithOwner } ...pull } } }";
 const TIP: &str = "HEAD";
 pub(crate) const LOOKED_AT_ONCE: usize = 10;
 
@@ -172,6 +172,9 @@ impl Github {
             title: node["title"].as_str().unwrap_or_default().to_owned(),
             change: pull.and_then(|pull| read(&pull, &reference, &self.prefix, &self.writers)),
             reference,
+            merged: node["mergedAt"]
+                .as_str()
+                .and_then(|merged| Moment::parse(merged).ok()),
         }
     }
 
@@ -268,6 +271,7 @@ impl Github {
                             .unwrap_or_default()
                             .to_owned(),
                         change,
+                        merged: None,
                     });
                     match since {
                         Some(base) => Some(base),

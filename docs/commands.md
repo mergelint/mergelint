@@ -357,10 +357,11 @@ failed verification first:
 - The times are taken from when the comments holding the records were
   written: from the first `checks` record to the `landed` record, split at the
   newest passing verdict at the head. A change merged without
-  `mergelint land` has no `landed` record and is left out of the two times
-  that end at landing; its time to the passing verdict still counts. A change
-  whose forge does not say when its comments were written is left out of all
-  three. A median
+  `mergelint land` has no `landed` record and ends where the forge says it
+  was merged, as GitHub says for a pull request. A commit pushed without one
+  has no such time and is left out of the two times that end at landing; its
+  time to the passing verdict still counts. A change whose forge does not say
+  when its comments were written is left out of all three. A median
   of an even number is the mean of the middle two.
 - The depth is the one the newest passing verdict at the head names; `no depth
   named` counts those that name none. Where the repository lets verdicts carry,

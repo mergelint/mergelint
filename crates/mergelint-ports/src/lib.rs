@@ -1,4 +1,4 @@
-use mergelint_model::{Change, Delta, Likelihood, Question, Sha};
+use mergelint_model::{Change, Delta, Likelihood, Moment, Question, Sha};
 use std::error::Error;
 use std::fmt;
 
@@ -39,6 +39,7 @@ pub struct Merged {
     pub reference: String,
     pub title: String,
     pub change: Result<Change, SourceError>,
+    pub merged: Option<Moment>,
 }
 
 pub trait MergedSource: fmt::Debug {

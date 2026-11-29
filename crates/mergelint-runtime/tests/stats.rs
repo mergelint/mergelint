@@ -1,6 +1,6 @@
 use mergelint_model::{Actor, Change, Comment, Moment, Pull, Sha};
 use mergelint_ports::{Merged, MergedSource, SourceError};
-use mergelint_runtime::{Spread, stats};
+use mergelint_runtime::{Spans, Spread, stats};
 
 fn sha(letter: char) -> String {
     letter.to_string().repeat(40)
@@ -68,6 +68,7 @@ impl MergedSource for History {
             reference: reference.to_owned(),
             title: format!("title of {reference}"),
             change,
+            merged: None,
         };
         Ok(vec![
             merged("#2", Ok(first)),
@@ -127,6 +128,7 @@ impl MergedSource for Listed {
                 reference: format!("#{index}"),
                 title: String::new(),
                 change: Ok(change.clone()),
+                merged: None,
             })
             .collect())
     }
@@ -242,7 +244,7 @@ fn a_change_with_no_landed_record_has_no_time_to_landing_and_one_with_no_times_h
     assert_eq!(stats.changes[0].spans.to_land, None);
     assert_eq!(stats.changes[0].spans.verdict_to_land, None);
     assert_eq!(stats.changes[0].spans.to_verdict, Some(240));
-    assert_eq!(stats.changes[1].spans, mergelint_runtime::Spans::default());
+    assert_eq!(stats.changes[1].spans, Spans::default());
     assert_eq!(stats.spread(|spans| spans.to_land), None);
     assert_eq!(
         stats.spread(|spans| spans.to_verdict),
@@ -252,4 +254,52 @@ fn a_change_with_no_landed_record_has_no_time_to_landing_and_one_with_no_times_h
             of: 1
         })
     );
+}
+
+#[derive(Debug)]
+struct MergedBy(Change, Option<Moment>);
+
+impl MergedSource for MergedBy {
+    fn merged(&self, _: usize) -> Result<Vec<Merged>, SourceError> {
+        Ok(vec![Merged {
+            reference: "#5".to_owned(),
+            title: String::new(),
+            change: Ok(self.0.clone()),
+            merged: self.1,
+        }])
+    }
+}
+
+#[test]
+fn a_change_merged_another_way_ends_its_times_where_the_forge_says_it_was_merged() {
+    let b = sha('b');
+    let change = landed(
+        'b',
+        &[],
+        &[
+            (format!("mergelint-checks sha={b} result=pass"), 0),
+            (format!("mergelint-verdict sha={b} verdict=PASS by=v"), 4),
+        ],
+    );
+    let merged = Moment::parse("2026-11-27T10:30:00Z").ok();
+    let other_way = stats(&MergedBy(change, merged), 1, false).unwrap();
+    assert_eq!(
+        other_way.changes[0].spans,
+        Spans {
+            to_land: Some(1800),
+            to_verdict: Some(240),
+            verdict_to_land: Some(1560),
+        }
+    );
+    let landed_too = landed(
+        'b',
+        &[],
+        &[
+            (format!("mergelint-checks sha={b} result=pass"), 0),
+            (format!("mergelint-verdict sha={b} verdict=PASS by=v"), 4),
+            (format!("mergelint-landed sha={b} as={b}"), 9),
+        ],
+    );
+    let by_land = stats(&MergedBy(landed_too, merged), 1, false).unwrap();
+    assert_eq!(by_land.changes[0].spans.to_land, Some(540));
 }

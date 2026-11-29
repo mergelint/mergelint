@@ -97,9 +97,12 @@ fn summed(merged: Vec<Merged>, carries: bool) -> Stats {
         for path in &change.paths {
             *touched.entry(path.clone()).or_default() += 1;
         }
-        stats
-            .changes
-            .push(rounds(merged.reference, merged.title, &change));
+        stats.changes.push(rounds(
+            merged.reference,
+            merged.title,
+            &change,
+            merged.merged,
+        ));
     }
     let read = stats.changes.len();
     let mut hotspots: Vec<(String, usize)> = touched
@@ -118,7 +121,7 @@ fn between(from: Option<Moment>, to: Option<Moment>) -> Option<i64> {
         .filter(|seconds| *seconds >= 0)
 }
 
-fn rounds(reference: String, title: String, change: &Change) -> Rounds {
+fn rounds(reference: String, title: String, change: &Change, merged: Option<Moment>) -> Rounds {
     let verdicts: Vec<_> = change
         .records
         .iter()
@@ -139,7 +142,8 @@ fn rounds(reference: String, title: String, change: &Change) -> Rounds {
         .iter()
         .filter(|record| matches!(record.kind, RecordKind::Landed { .. }))
         .filter_map(|record| record.written)
-        .max();
+        .max()
+        .or(merged);
     let verdict_written = passed.and_then(|record| record.written);
     Rounds {
         reference,
