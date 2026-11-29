@@ -1043,3 +1043,83 @@ fn where_only_the_change_can_say_which_repository_it_is_in_naming_it_by_its_url_
         "mergelint: mergelint cannot tell which repository this is; set GITHUB_REPOSITORY to owner/name, add an origin remote, or name the change by its URL\n"
     );
 }
+
+#[test]
+fn can_merge_and_next_say_the_same_in_json() {
+    let head = "b".repeat(40);
+    let config = "extends = [\"mergelint/recommended\"]\n";
+    let json =
+        |output: Output| -> serde_json::Value { serde_json::from_slice(&output.stdout).unwrap() };
+    let blocked = asked(
+        "json-blocked",
+        Some(config),
+        &[checks()],
+        &["can-merge", "7", "--json"],
+    );
+    assert_eq!(blocked.status.code(), Some(1));
+    assert_eq!(
+        json(blocked),
+        serde_json::json!({
+            "can_merge": false,
+            "findings": [{
+                "rule": "mergelint/verdict-covers-head",
+                "level": "error",
+                "message": format!("no verdict was recorded at head {head}"),
+                "owed_by": "verifier",
+                "action": "verify the head, then record it with `mergelint verdict <change> <verdict> --by <your name> --head ".to_owned() + &head + "`",
+                "held_by": null
+            }]
+        })
+    );
+    let mine = asked(
+        "json-next-verifier",
+        Some(config),
+        &[checks()],
+        &[
+            "next",
+            "7",
+            "--as",
+            "verifier",
+            "--by",
+            "verifier-a",
+            "--json",
+        ],
+    );
+    assert_eq!(mine.status.code(), Some(0));
+    assert_eq!(
+        json(mine),
+        serde_json::json!({
+            "answer": "do",
+            "who": "verifier",
+            "action": format!("verify the head, then record it with `mergelint verdict 7 <verdict> --by verifier-a --head {head}`"),
+            "because": format!("no verdict was recorded at head {head}"),
+            "held_by": null
+        })
+    );
+    let theirs = asked(
+        "json-next-author",
+        Some(config),
+        &[checks()],
+        &["next", "7", "--as", "author", "--json"],
+    );
+    assert_eq!(json(theirs)["answer"], "wait");
+    let records = [checks(), ("hubot", verdict("PASS"))];
+    let done = asked(
+        "json-done",
+        Some(config),
+        &records,
+        &["next", "7", "--json"],
+    );
+    assert_eq!(json(done), serde_json::json!({ "answer": "done" }));
+    let fine = asked(
+        "json-can",
+        Some(config),
+        &records,
+        &["can-merge", "7", "--json"],
+    );
+    assert_eq!(fine.status.code(), Some(0));
+    assert_eq!(
+        json(fine),
+        serde_json::json!({ "can_merge": true, "findings": [] })
+    );
+}

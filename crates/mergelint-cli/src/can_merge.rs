@@ -3,6 +3,7 @@ use crate::plugins;
 use mergelint_engine::{Next, Report, next};
 use mergelint_model::{Role, Severity};
 use mergelint_runtime::{Outside, judge as judge_change};
+use serde_json::{Value, json};
 
 const FILE: &str = "mergelint.toml";
 
@@ -31,6 +32,34 @@ pub fn render_findings(report: &Report) -> String {
         text.push_str(&format!("{level}  {}  {}\n", finding.rule, finding.message));
     }
     text
+}
+
+fn level(severity: Severity) -> &'static str {
+    match severity {
+        Severity::Error => "error",
+        Severity::Warn | Severity::Off => "warn",
+    }
+}
+
+pub fn render_json(report: &Report) -> String {
+    let findings: Vec<Value> = report
+        .findings
+        .iter()
+        .map(|finding| {
+            json!({
+                "rule": finding.rule.to_string(),
+                "level": level(finding.severity),
+                "message": finding.message,
+                "owed_by": named(finding.owed_by),
+                "action": finding.action,
+                "held_by": finding.held_by.as_ref().map(ToString::to_string),
+            })
+        })
+        .collect();
+    format!(
+        "{}\n",
+        json!({ "can_merge": !report.blocked(), "findings": findings })
+    )
 }
 
 pub fn render(report: &Report) -> String {
@@ -65,42 +94,90 @@ pub fn held(holder: &str, reference: &str) -> String {
     )
 }
 
+enum Turn {
+    Unasked,
+    Yours,
+    Held(String),
+    Theirs,
+}
+
+fn turn(asking: Option<Role>, who: Role, holder: Option<String>, by: Option<&str>) -> Turn {
+    match (asking, holder) {
+        (None, _) => Turn::Unasked,
+        (Some(asking), Some(holder)) if asking == who && by != Some(holder.as_str()) => {
+            Turn::Held(holder)
+        }
+        (Some(asking), _) if asking == who => Turn::Yours,
+        (Some(_), _) => Turn::Theirs,
+    }
+}
+
 pub fn render_next(
     report: &Report,
     reference: &str,
     asking: Option<Role>,
     by: Option<&str>,
 ) -> String {
-    match (next(report), asking) {
-        (Next::Done, _) => "done: can merge\n".to_owned(),
-        (Next::Wait { because }, _) => format!("wait: {because}\n"),
-        (
-            Next::Do {
-                who,
-                action,
-                because,
-                held_by,
-            },
-            asking,
-        ) => {
+    match next(report) {
+        Next::Done => "done: can merge\n".to_owned(),
+        Next::Wait { because } => format!("wait: {because}\n"),
+        Next::Do {
+            who,
+            action,
+            because,
+            held_by,
+        } => {
             let action = action
                 .replace("<change>", reference)
                 .replace("<your name>", by.unwrap_or("<your name>"));
             let holder = held_by.map(|holder| holder.to_string());
-            match (asking, holder) {
-                (None, Some(holder)) => {
+            match (turn(asking, who, holder.clone(), by), holder) {
+                (Turn::Unasked, Some(holder)) => {
                     format!(
                         "{}: {action} ({because}; `{holder}` has started)\n",
                         named(who)
                     )
                 }
-                (None, None) => format!("{}: {action} ({because})\n", named(who)),
-                (Some(asking), Some(holder)) if asking == who && by != Some(holder.as_str()) => {
-                    format!("wait: {}\n", held(&holder, reference))
-                }
-                (Some(asking), _) if asking == who => format!("do: {action} ({because})\n"),
-                (Some(_), _) => format!("wait: the {} acts first: {action}\n", named(who)),
+                (Turn::Unasked, None) => format!("{}: {action} ({because})\n", named(who)),
+                (Turn::Held(holder), _) => format!("wait: {}\n", held(&holder, reference)),
+                (Turn::Yours, _) => format!("do: {action} ({because})\n"),
+                (Turn::Theirs, _) => format!("wait: the {} acts first: {action}\n", named(who)),
             }
         }
     }
+}
+
+pub fn render_next_json(
+    report: &Report,
+    reference: &str,
+    asking: Option<Role>,
+    by: Option<&str>,
+) -> String {
+    let value = match next(report) {
+        Next::Done => json!({ "answer": "done" }),
+        Next::Wait { because } => json!({ "answer": "wait", "because": because }),
+        Next::Do {
+            who,
+            action,
+            because,
+            held_by,
+        } => {
+            let action = action
+                .replace("<change>", reference)
+                .replace("<your name>", by.unwrap_or("<your name>"));
+            let holder = held_by.map(|holder| holder.to_string());
+            let answer = match turn(asking, who, holder.clone(), by) {
+                Turn::Unasked | Turn::Yours => "do",
+                Turn::Held(_) | Turn::Theirs => "wait",
+            };
+            json!({
+                "answer": answer,
+                "who": named(who),
+                "action": action,
+                "because": because,
+                "held_by": holder,
+            })
+        }
+    };
+    format!("{value}\n")
 }

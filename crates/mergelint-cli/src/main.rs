@@ -44,16 +44,18 @@ Commands:
                             Record that <name> has started verifying the head,
                             so that another verifier waits; says no when someone
                             else already has
-  can-merge <change>        Judge a change by the rules in the default branch's
-                            mergelint.toml
+  can-merge <change> [--json]
+                            Judge a change by the rules in the default branch's
+                            mergelint.toml; --json prints the findings as JSON
   land <change> [--by <name>]
                             Judge it the same way and, only when it can merge,
                             merge it: a pull request at exactly the head that
                             was judged, a commit by moving the default branch
                             forward to it. Records that it landed
-  next <change> [--as author|verifier] [--by <name>]
+  next <change> [--as author|verifier] [--by <name>] [--json]
                             The one next thing to do for the change; --by is
-                            who asks, for a verifier who has started
+                            who asks, for a verifier who has started; --json
+                            prints it as JSON
   audit [--limit <n>]       Judge the last changes that reached the default branch,
                             with or without a pull request, by today's rules
   rules                     List the rules and presets the installed plugins define
@@ -79,13 +81,22 @@ fn main() -> ExitCode {
             Ok(text) => say(&text),
             Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
         },
-        ["can-merge", reference] if !reference.starts_with('-') => {
+        ["can-merge", rest @ ..] => {
+            let Some((given, plain)) = options(rest, &[], &["--json"]) else {
+                return fail(USAGE, USAGE_ERROR);
+            };
+            let [reference] = plain.as_slice() else {
+                return fail(USAGE, USAGE_ERROR);
+            };
             match can_merge::judge(reference) {
-                Ok(report) if report.blocked() => {
-                    say(&can_merge::render(&report));
-                    ExitCode::from(NO)
+                Ok(report) => {
+                    let text = if given.has("--json") {
+                        can_merge::render_json(&report)
+                    } else {
+                        can_merge::render(&report)
+                    };
+                    answer(&text, !report.blocked())
                 }
-                Ok(report) => say(&can_merge::render(&report)),
                 Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
             }
         }
@@ -99,8 +110,13 @@ fn main() -> ExitCode {
             _ => fail(USAGE, USAGE_ERROR),
         },
         ["next", rest @ ..] => {
-            let Some((given, plain)) = options(rest, &["--as", "--by"], &[]) else {
+            let Some((given, plain)) = options(rest, &["--as", "--by"], &["--json"]) else {
                 return fail(USAGE, USAGE_ERROR);
+            };
+            let render = if given.has("--json") {
+                can_merge::render_next_json
+            } else {
+                can_merge::render_next
             };
             let role = match given.value("--as").map(can_merge::role) {
                 Some(None) => return fail(USAGE, USAGE_ERROR),
@@ -109,9 +125,8 @@ fn main() -> ExitCode {
             };
             match plain.as_slice() {
                 [reference] => told(forge::resolved(reference).and_then(|reference| {
-                    can_merge::judge(&reference).map(|report| {
-                        can_merge::render_next(&report, &reference, role, given.value("--by"))
-                    })
+                    can_merge::judge(&reference)
+                        .map(|report| render(&report, &reference, role, given.value("--by")))
                 })),
                 _ => fail(USAGE, USAGE_ERROR),
             }

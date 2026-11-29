@@ -3,7 +3,7 @@
 | Command | Does | State |
 | --- | --- | --- |
 | `mergelint audit [--limit <n>]` | judges the last changes that reached the default branch, with or without a pull request, by today's rules and counts what stops them | built |
-| `mergelint can-merge <change>` | judges one change by the rules in the default branch's `mergelint.toml` | built |
+| `mergelint can-merge <change> [--json]` | judges one change by the rules in the default branch's `mergelint.toml` | built |
 | `mergelint check` | runs the checks in `mergelint.toml` on this checkout as it is; records nothing | built |
 | `mergelint check <change> [--by <name>] [--replaces <commit>]` | runs them on the change's head and records the result, and with `--by` who the author is | built |
 | `mergelint submit <change> --by <name>` | records who the author of the change is | built |
@@ -11,7 +11,7 @@
 | `mergelint verify-start <change> --by <name> [--take-over]` | records that a verifier has started on the change's head, so that another one waits | built |
 | `mergelint land <change> [--by <name>]` | judges the change and, only when it can merge, merges it at exactly the head it judged; records that it landed | built |
 | `mergelint init [--extends <preset>]... [--check <name>=<command>]...` | writes a first `mergelint.toml` | built |
-| `mergelint next <change> [--as author\|verifier] [--by <name>]` | the one next thing to do for the change | built |
+| `mergelint next <change> [--as author\|verifier] [--by <name>] [--json]` | the one next thing to do for the change | built |
 | `mergelint rules` | lists the rules and presets the installed plugins define | built |
 | `mergelint --version` | prints the version | built |
 | `mergelint stats` | which changes failed verification more than once, and how long each step took | planned |
@@ -397,7 +397,7 @@ landed before the repository wrote records; that says the records were not
 there, not that the changes were bad. With an oracle configured, rules that ask
 a question are asked for every change listed.
 
-## `mergelint can-merge <change>`
+## `mergelint can-merge <change> [--json]`
 
 Run in a directory that holds `mergelint.toml`.
 
@@ -417,6 +417,30 @@ mergelint did not run the tests, and a `checks` record is what its writer says
 happened.
 
 An `error` stops the merge. A `warn` is shown and does not.
+
+With `--json`, the same answer is one JSON object, for a program to read
+instead of the lines; the exit code is the same:
+
+```json
+{
+  "can_merge": false,
+  "findings": [
+    {
+      "rule": "mergelint/verdict-covers-head",
+      "level": "error",
+      "message": "no verdict was recorded at head 4f0c...",
+      "owed_by": "verifier",
+      "action": "verify the head, then record it with `mergelint verdict <change> <verdict> --by <your name> --head 4f0c...`",
+      "held_by": null
+    }
+  ]
+}
+```
+
+`level` is `error` or `warn`; `owed_by` is `author`, `verifier` or `nobody`;
+`held_by` names the verifier who has started on the head, or is `null`. When
+the command cannot run, it prints no JSON: the reason goes to standard error
+and the exit code is `3`, as without `--json`.
 
 The CI checks the forge reports for the head are read with the change.
 `mergelint/ci-passes` requires all of them to have passed; it is off unless
@@ -591,7 +615,7 @@ mergelint init --check test="cargo test" --check lint="cargo clippy -- -D warnin
 mergelint does not guess the commands. Whoever runs `init` knows how the
 repository is tested; mergelint does not.
 
-## `mergelint next <change> [--as author|verifier] [--by <name>]`
+## `mergelint next <change> [--as author|verifier] [--by <name>] [--json]`
 
 Judges the change like `can-merge` and prints one line: the one thing to
 do next, and who does it.
@@ -639,6 +663,20 @@ wait: `verifier-b` started verifying this head; take it over with `mergelint ver
 ```
 
 The exit code is `0` whatever the answer; read the line.
+
+With `--json`, the answer is one JSON object. `answer` is `do`, `wait` or
+`done`, for whoever asks: without `--as`, `do` means someone has something to
+do, and `who` says who. For `do`, and for a `wait` because someone else acts
+first, it also gives `who` (`author`, `verifier` or `nobody`), the `action`
+with the change and the name filled in, `because`, and `held_by`. A `wait`
+for something nobody here can do, such as CI that is still running, gives only
+`because`:
+
+```json
+{"answer": "do", "who": "verifier", "action": "verify the head, then record it with `mergelint verdict 7 <verdict> --by verifier-a --head 4f0c...`", "because": "no verdict was recorded at head 4f0c...", "held_by": null}
+{"answer": "wait", "because": "the CI check \"build\" has not finished"}
+{"answer": "done"}
+```
 
 ## `mergelint submit <change> --by <name>`
 
