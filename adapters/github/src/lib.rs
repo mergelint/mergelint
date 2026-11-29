@@ -162,7 +162,7 @@ impl Github {
     fn here(&self) -> Result<Repository, SourceError> {
         self.repository.clone().ok_or_else(|| {
             SourceError(
-                "mergelint cannot tell which repository this is; set GITHUB_REPOSITORY to owner/name, add an origin remote, or name the change by its URL"
+                "mergelint cannot tell which repository this is; set GITHUB_REPOSITORY to owner/name or add an origin remote"
                     .to_owned(),
             )
         })
