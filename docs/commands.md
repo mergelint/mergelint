@@ -516,8 +516,9 @@ The last line is `checks passed; nothing was recorded` or
 A check that names paths runs only when the work here touches one of them:
 the files any commit since `HEAD` left the default branch
 (`refs/remotes/origin/HEAD`) touched, merges and submodules included, under
-both names when moved, the files changed and not committed, and the files git
-neither tracks nor ignores. They are read with git's commands for scripts,
+both names when moved, the files changed and not committed (one whose time
+alone changed counts too, since git is not asked to look again), and the files
+git neither tracks nor ignores. They are read with git's commands for scripts,
 which its settings for showing logs and diffs, such as `diff.relative`,
 `log.diffMerges`, `log.showSignature` or which submodules to ignore, do not
 change. A check for other paths is not run, and `check` says so as

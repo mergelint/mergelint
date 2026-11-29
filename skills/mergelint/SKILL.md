@@ -252,8 +252,9 @@ the merge. It does not mean you may skip a step the user asked for.
   yourself first. Calling it yourself is a second run that nothing remembers.
 - A check that names paths with `when.paths` runs only when the change, or
   for `mergelint check` without a change the work in the checkout, touches
-  them. When git cannot say where the work left the default branch,
-  `mergelint check` runs it anyway and says so on standard error.
+  them. When git cannot say where the work left the default branch, or
+  cannot list the paths, `mergelint check` runs it anyway and says so on
+  standard error.
 - Do not run `mergelint check` in a loop while nothing changes.
 - Do not verify a head another verifier has started on. `mergelint
   verify-start` and `mergelint next --as verifier` both say when one has.
