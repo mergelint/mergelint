@@ -362,5 +362,11 @@ fn stats_says_how_the_changes_that_reached_the_default_branch_went() {
     );
     assert_eq!(json["rounds"][0]["depth"], "standard");
     assert_eq!(json["hotspots"][0]["path"], "docs/a.md");
-    assert_eq!(run(&["stats", "--limit", "0"]).status.code(), Some(2));
+    for refused in ["0", "201", "many"] {
+        assert_eq!(
+            run(&["stats", "--limit", refused]).status.code(),
+            Some(2),
+            "{refused}"
+        );
+    }
 }

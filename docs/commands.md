@@ -360,8 +360,10 @@ failed verification first:
   `mergelint land` has no `landed` record and is left out of the times, and
   so is one whose forge does not say when its comments were written. A median
   of an even number is the mean of the middle two.
-- The depth is the one the passing verdict at the head names; `no depth named`
-  counts those that name none.
+- The depth is the one the newest passing verdict at the head names; `no depth
+  named` counts those that name none. Where the repository lets verdicts carry,
+  a verdict at a commit the head replaces counts at the head, as `can-merge`
+  takes it.
 - A file is listed when at least two of the changes and a quarter of them
   touch it, ten at most, the most touched first.
 

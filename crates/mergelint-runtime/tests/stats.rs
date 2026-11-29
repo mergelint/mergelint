@@ -79,7 +79,7 @@ impl MergedSource for History {
 
 #[test]
 fn the_last_changes_are_counted_by_how_their_verification_went_and_how_long_it_took() {
-    let stats = stats(&History, 3).unwrap();
+    let stats = stats(&History, 3, false).unwrap();
     assert_eq!((stats.changes.len(), stats.unread), (2, 1));
     assert_eq!((stats.failed_first(), stats.carried()), (1, 1));
     assert_eq!((stats.changes[0].verdicts, stats.changes[0].fails), (2, 1));
@@ -112,4 +112,105 @@ fn the_last_changes_are_counted_by_how_their_verification_went_and_how_long_it_t
         [(None, 1), (Some("standard".to_owned()), 1)]
     );
     assert_eq!(stats.hotspots, [("docs/a.md".to_owned(), 2)]);
+}
+
+#[derive(Debug)]
+struct Listed(Vec<Change>);
+
+impl MergedSource for Listed {
+    fn merged(&self, _: usize) -> Result<Vec<Merged>, SourceError> {
+        Ok(self
+            .0
+            .iter()
+            .enumerate()
+            .map(|(index, change)| Merged {
+                reference: format!("#{index}"),
+                title: String::new(),
+                change: Ok(change.clone()),
+            })
+            .collect())
+    }
+}
+
+#[test]
+fn a_file_is_listed_when_two_and_a_quarter_of_the_changes_touch_it_and_ten_at_most() {
+    let touching = |paths: &[&str]| landed('b', paths, &[]);
+    let mut quarter: Vec<Change> = (0..12).map(|_| touching(&["src/lib.rs"])).collect();
+    for (index, change) in quarter.iter_mut().enumerate() {
+        if index < 3 {
+            change.paths.push("three.md".to_owned());
+        }
+        if index < 2 {
+            change.paths.push("two.md".to_owned());
+        }
+    }
+    let listed = stats(&Listed(quarter), 12, false).unwrap().hotspots;
+    assert_eq!(
+        listed,
+        [("src/lib.rs".to_owned(), 12), ("three.md".to_owned(), 3)]
+    );
+    let many: Vec<String> = (0..11).map(|index| format!("f{index:02}")).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    let listed = stats(&Listed(vec![touching(&many), touching(&many)]), 2, false)
+        .unwrap()
+        .hotspots;
+    let names: Vec<&str> = listed.iter().map(|(path, _)| path.as_str()).collect();
+    assert_eq!(names, &many[..10]);
+}
+
+#[test]
+fn only_verdicts_that_verified_count_and_the_newest_passing_one_gives_the_depth() {
+    let b = sha('b');
+    let change = landed(
+        'b',
+        &[],
+        &[
+            (format!("mergelint-checks sha={b} result=pass"), 0),
+            (
+                format!("mergelint-verdict sha={b} verdict=PASS by=v depth=light"),
+                5,
+            ),
+            (format!("mergelint-verdict sha={b} verdict=not-run by=w"), 6),
+            (
+                format!("mergelint-verdict sha={b} verdict=cannot-run by=w"),
+                7,
+            ),
+            (
+                format!("mergelint-verdict sha={b} verdict=PASS+NOTES by=v depth=full"),
+                8,
+            ),
+            (format!("mergelint-landed sha={b} as={b}"), 9),
+        ],
+    );
+    let stats = stats(&Listed(vec![change]), 1, false).unwrap();
+    assert_eq!((stats.changes[0].verdicts, stats.changes[0].fails), (2, 0));
+    assert_eq!(stats.changes[0].depth.as_deref(), Some("full"));
+    assert_eq!(stats.changes[0].spans.verdict_to_land, Some(60));
+}
+
+#[test]
+fn a_verdict_carried_across_a_rebase_counts_at_the_head_where_the_repository_lets_it_carry() {
+    let (b, c) = (sha('b'), sha('c'));
+    let rebased = landed(
+        'c',
+        &[],
+        &[
+            (format!("mergelint-checks sha={b} result=pass"), 0),
+            (
+                format!("mergelint-verdict sha={b} verdict=PASS by=v depth=full"),
+                4,
+            ),
+            (
+                format!("mergelint-checks sha={c} result=pass replaces={b}"),
+                6,
+            ),
+            (format!("mergelint-landed sha={c} as={c}"), 7),
+        ],
+    );
+    let carried = stats(&Listed(vec![rebased.clone()]), 1, true).unwrap();
+    assert_eq!(carried.changes[0].depth.as_deref(), Some("full"));
+    assert_eq!(carried.changes[0].spans.to_verdict, Some(240));
+    let kept_apart = stats(&Listed(vec![rebased]), 1, false).unwrap();
+    assert_eq!(kept_apart.changes[0].depth, None);
+    assert_eq!(kept_apart.carried(), 1);
 }

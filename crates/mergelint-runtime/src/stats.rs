@@ -77,11 +77,15 @@ impl Stats {
     }
 }
 
-pub fn stats(history: &dyn MergedSource, limit: usize) -> Result<Stats, SourceError> {
-    Ok(summed(history.merged(limit)?))
+pub fn stats(
+    history: &dyn MergedSource,
+    limit: usize,
+    carries: bool,
+) -> Result<Stats, SourceError> {
+    Ok(summed(history.merged(limit)?, carries))
 }
 
-fn summed(merged: Vec<Merged>) -> Stats {
+fn summed(merged: Vec<Merged>, carries: bool) -> Stats {
     let mut stats = Stats::default();
     let mut touched: BTreeMap<String, usize> = BTreeMap::new();
     for merged in merged {
@@ -89,6 +93,7 @@ fn summed(merged: Vec<Merged>) -> Stats {
             stats.unread += 1;
             continue;
         };
+        let change = if carries { change.carrying() } else { change };
         for path in &change.paths {
             *touched.entry(path.clone()).or_default() += 1;
         }

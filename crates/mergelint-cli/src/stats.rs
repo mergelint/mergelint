@@ -4,8 +4,8 @@ use mergelint_runtime::{Rounds, Spans, Spread, Stats, stats};
 use serde_json::{Value, json};
 
 pub fn run(limit: usize, as_json: bool) -> Result<String, String> {
-    let (_, forge) = settled()?;
-    let stats = stats(forge.history(), limit).map_err(|error| error.to_string())?;
+    let (config, forge) = settled()?;
+    let stats = stats(forge.history(), limit, config.carries).map_err(|error| error.to_string())?;
     Ok(if as_json {
         format!("{}\n", to_json(&stats))
     } else {
