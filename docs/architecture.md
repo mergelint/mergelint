@@ -21,7 +21,7 @@ Everything that touches the outside happens in `collect`. `judge` is pure.
 | `crates/mergelint-runtime` | `judge`: resolve the rules, collect, ask, evaluate. `audit`: the same over merged changes. `check`: run the checks, record the result | model, engine, ports, config | yes |
 | `crates/mergelint-cli` | the `mergelint` binary | anything | no |
 | `plugins/<name>` | rules and presets | model, engine | yes |
-| `adapters/<name>` | one implementation of a port | model, ports; any outside library | no |
+| `adapters/<name>` | the ports one outside system answers | model, ports; any outside library | no |
 | `crates/mergelint-fakes` | stand-ins for tests: an HTTP service, an executable, GitHub's replies | `serde_json`; only tests may depend on it | no |
 | `xtask` | repository checks | no workspace crate | no |
 
@@ -116,7 +116,7 @@ command's behaviour or output updates the skill in the same commit.
 
 ## Adapters
 
-An adapter implements one port for one outside system.
+An adapter implements, for one outside system, the ports that system answers.
 
 | Path | Port | Reaches |
 | --- | --- | --- |
