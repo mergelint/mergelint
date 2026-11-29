@@ -594,7 +594,7 @@ do next, and who does it.
 author: run `mergelint check 7` in a clean checkout of the head (no checks were recorded at head 4f0c...)
 verifier: verify the head, then record it with `mergelint verdict 7 <verdict> --by <your name> --head 4f0c...` (no verdict was recorded at head 4f0c...)
 verifier: verify the head at the depth `light` (Run the checks, read the diff.), then record it with `mergelint verdict 7 <verdict> --by <your name> --head 4f0c...` (no verdict was recorded at head 4f0c...)
-verifier: read the verdict at 9a1b... and verify what changed since it, 1 commit at the depth `light` (Read the diff.), reading `git diff 9a1b.....4f0c...` and the messages in `git log --reverse 9a1b.....4f0c...`, then record it with `mergelint verdict 7 <verdict> --by <your name> --head 4f0c...` (no verdict was recorded at head 4f0c...)
+verifier: read the verdict at 9a1b... and verify what changed since it, 1 commit at the depth `light` (Read the diff.), reading `git diff 9a1b2c..4f0c8d` and the messages in `git log --reverse 9a1b2c..4f0c8d`, then record it with `mergelint verdict 7 <verdict> --by <your name> --head 4f0c...` (no verdict was recorded at head 4f0c...)
 wait: the CI check "build" has not finished
 done: can merge
 ```
@@ -609,10 +609,11 @@ from is known, the line also says how to read what is to be verified with git,
 by full hashes: `git diff <commit>..<head>` and its messages in
 `git log --reverse <commit>..<head>` when it builds on an earlier verdict,
 `git diff <base>...<head>` for the whole of a commit's change since the
-default branch. For the whole of a pull request the base is not known here,
-and the line says nothing of how to read it. The commits have to be fetched
-first. A change named `HEAD` is named by the full hash of the commit checked
-out in every command `next` and `verify-start` print.
+default branch. GitHub's pull requests are read without their base, so for
+the whole of one the line says nothing of how to read it; a `[forge] command`
+that gives a pull request's `base` gets the line a commit gets. The commits
+have to be fetched first. A change named `HEAD` is named by the full hash of
+the commit checked out in every command `next` and `verify-start` print.
 
 Every finding that stops the merge names who owes it and what they do. The
 order is fixed: what the author owes comes first, because it changes the head;
