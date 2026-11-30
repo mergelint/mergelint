@@ -274,7 +274,8 @@ carry = "same-patch"
   is compared is the commit, never the files on disk.
 - With `carry = "same-patch"`, a verdict recorded at a commit the head
   replaces counts as recorded at the head, as long as the newest record about
-  every check at the head passed; one about a single check does not decide. Every rule then sees it at the head: a `FAIL` carries as a
+  every check at the head passed and no record about one check has failed
+  since. Every rule then sees it at the head: a `FAIL` carries as a
   `PASS` does, the depth it was given at still has to cover the change, the
   author's own verdict is still the author's own, and a verdict that builds on
   an earlier one still has to have that one on record. A head that replaces a

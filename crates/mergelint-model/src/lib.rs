@@ -480,8 +480,12 @@ mod tests {
             assert_eq!(change.evidence(true).verdict, None, "{comments:?}");
             assert!(change.clone().carrying().verdict_at(&change.head).is_none());
         }
-        let passed = assembled(&[verdict, one("test", "pass"), every("pass")]);
+        let passed = assembled(&[verdict.clone(), one("test", "pass"), every("pass")]);
         assert!(passed.evidence(true).verdict.is_some());
+        let failed_since = assembled(&[verdict.clone(), every("pass"), one("ui", "fail")]);
+        assert_eq!(failed_since.evidence(true).verdict, None);
+        let failed_before = assembled(&[verdict, one("ui", "fail"), every("pass")]);
+        assert!(failed_before.evidence(true).verdict.is_some());
     }
 
     #[test]
