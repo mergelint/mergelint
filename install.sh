@@ -3,7 +3,7 @@
 #   gh release download --repo mergelint/mergelint --pattern install.sh --output - | sh
 # or, once the repository is public,
 #   curl -fsSL https://github.com/mergelint/mergelint/releases/latest/download/install.sh | sh
-# MERGELINT_VERSION picks a release, such as v0.1.0, instead of the newest;
+# MERGELINT_VERSION picks a release, such as v0.1.1, instead of the newest;
 # MERGELINT_INSTALL_DIR the folder, $HOME/.local/bin when unset;
 # MERGELINT_RELEASES the repository, mergelint/mergelint when unset.
 set -eu

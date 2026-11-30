@@ -1,5 +1,5 @@
 # Builds mergelint for each machine a release supports and publishes the
-# GitHub release, when a version tag such as v0.1.0 is pushed. Nothing else
+# GitHub release, when a version tag such as v0.1.1 is pushed. Nothing else
 # runs here: changes are checked with mergelint, not in CI, so the only minutes
 # spent are those of a release.
 name: release
@@ -55,7 +55,7 @@ jobs:
           cargo build --release --locked -p mergelint-cli --target ${{ matrix.target }}
           cp target/${{ matrix.target }}/release/mergelint mergelint-${{ matrix.target }}
           ./mergelint-${{ matrix.target }} --version
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: mergelint-${{ matrix.target }}
           path: mergelint-${{ matrix.target }}
@@ -75,7 +75,7 @@ jobs:
             cp "target/$target/release/mergelint" "mergelint-$target"
           done
           ./mergelint-aarch64-apple-darwin --version
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: mergelint-apple-darwin
           path: mergelint-*-apple-darwin
@@ -87,7 +87,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v7
         with:
           path: dist
           merge-multiple: true
