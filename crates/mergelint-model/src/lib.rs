@@ -383,6 +383,26 @@ mod tests {
     }
 
     #[test]
+    fn a_title_and_description_with_windows_line_endings_are_read_with_plain_newlines() {
+        let pull = Pull {
+            head: Sha::parse(&"b".repeat(40)).unwrap(),
+            opened_by: person("octo"),
+            title: "fix: one\r\n".to_owned(),
+            body: "## Why\r\nIt flickered.\r\n".to_owned(),
+            paths: Vec::new(),
+            ci: Vec::new(),
+            span: None,
+            proposed: Default::default(),
+            comments: Vec::new(),
+        };
+        let change = Change::assemble(pull, "mergelint");
+        assert_eq!(
+            (change.title.as_str(), change.body.as_str()),
+            ("fix: one\n", "## Why\nIt flickered.\n")
+        );
+    }
+
+    #[test]
     fn a_checks_record_may_name_the_one_check_it_is_about_and_no_other_record_may() {
         let sha = Sha::parse(&"b".repeat(40)).unwrap();
         let about = Scope {
