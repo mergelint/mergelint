@@ -149,3 +149,15 @@ fn replaces_goes_with_every_check_and_not_with_only() {
         "mergelint: --replaces is recorded with every check, not with --only\n"
     );
 }
+
+#[test]
+fn skill_prints_the_skill_this_version_was_built_with() {
+    let output = mergelint(&["skill"]);
+    assert!(output.status.success());
+    let skill = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/mergelint/SKILL.md"),
+    )
+    .unwrap();
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), skill);
+    assert!(skill.contains(&format!("  version: \"{}\"\n", env!("CARGO_PKG_VERSION"))));
+}

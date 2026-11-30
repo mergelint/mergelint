@@ -13,6 +13,8 @@ pub const NAMING_TARGETS: [&str; 3] = [
 
 pub const STATING_VERSION: [&str; 2] = ["plugin.json", ".claude-plugin/plugin.json"];
 
+pub const SKILL: &str = "skills/mergelint/SKILL.md";
+
 pub fn cargo_version(manifest: &str) -> Option<&str> {
     let after = manifest.split("[workspace.package]").nth(1)?;
     after.lines().find_map(|line| {
@@ -25,6 +27,14 @@ pub fn stated_version(json: &str) -> Option<&str> {
     json.lines().find_map(|line| {
         let value = line.trim().strip_prefix("\"version\": \"")?;
         value.trim_end_matches(',').strip_suffix('"')
+    })
+}
+
+pub fn skill_version(skill: &str) -> Option<&str> {
+    let front = skill.strip_prefix("---\n")?.split("\n---\n").next()?;
+    front.lines().find_map(|line| {
+        let value = line.strip_prefix("  version: ")?;
+        Some(value.trim_matches('"'))
     })
 }
 
@@ -52,6 +62,13 @@ mod tests {
             Some("0.1.0")
         );
         assert_eq!(stated_version("{ \"name\": \"mergelint\" }"), None);
+        assert_eq!(
+            skill_version(
+                "---\nname: mergelint\nmetadata:\n  version: \"0.2.0\"\n---\n\n# mergelint\n  version: \"9\"\n"
+            ),
+            Some("0.2.0")
+        );
+        assert_eq!(skill_version("# mergelint\n"), None);
     }
 
     #[test]

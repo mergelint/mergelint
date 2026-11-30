@@ -14,6 +14,8 @@ use mergelint_model::Sha;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
+const SKILL: &str = include_str!("../../../skills/mergelint/SKILL.md");
+
 const USAGE: &str = "Usage: mergelint <command>
 
 A <change> is a pull request (its number, URL or branch) or a commit (its full
@@ -79,6 +81,8 @@ Commands:
   update [--check]          Install the newest release of mergelint in place of this one,
                             after checking its SHA-256 and that it runs; --check only says
                             whether there is one
+  skill                     Print the skill that teaches an agent these commands, as
+                            this version of mergelint has it
   --version                 Print the version
 ";
 
@@ -97,6 +101,7 @@ fn main() -> ExitCode {
     }
     match words.as_slice() {
         ["--version"] => say(&format!("mergelint {}\n", env!("CARGO_PKG_VERSION"))),
+        ["skill"] => say(SKILL),
         ["update"] => told(update::run(true)),
         ["update", "--check"] => told(update::run(false)),
         ["doctor"] => {

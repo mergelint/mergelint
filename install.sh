@@ -65,6 +65,7 @@ said="$("$scratch/$binary" --version)" || fail "the downloaded $binary does not 
 mkdir -p "$folder"
 mv "$scratch/$binary" "$folder/mergelint"
 say "installed $said at $folder/mergelint"
+say "the skill that teaches an agent its commands: $folder/mergelint skill"
 case ":$PATH:" in
   *":$folder:"*) ;;
   *) say "$folder is not on your PATH; add it, for example: export PATH=\"$folder:\$PATH\"" ;;

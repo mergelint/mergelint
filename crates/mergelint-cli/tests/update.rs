@@ -71,7 +71,7 @@ fn update_installs_the_newest_release_in_place_once_its_checksum_holds_and_it_ru
     assert_eq!(
         text(updated.stdout),
         format!(
-            "updated mergelint {} to 9.9.9 at {}\n",
+            "updated mergelint {} to 9.9.9 at {}\nthe skill for agents changes with it: `mergelint skill` prints the one for 9.9.9\n",
             env!("CARGO_PKG_VERSION"),
             fs::canonicalize(&binary).unwrap().display()
         )

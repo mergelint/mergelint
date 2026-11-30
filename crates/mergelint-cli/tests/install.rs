@@ -72,6 +72,13 @@ fn install_puts_the_binary_for_this_machine_in_place_once_its_checksum_holds() {
         "{said}"
     );
     assert!(said.contains("is not on your PATH"), "{said}");
+    assert!(
+        said.contains(&format!(
+            "the skill that teaches an agent its commands: {}/bin/mergelint skill\n",
+            root.display()
+        )),
+        "{said}"
+    );
     let asked = fs::read_to_string(root.join("asked")).unwrap();
     assert!(
         asked.starts_with(&format!(

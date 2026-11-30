@@ -1,7 +1,9 @@
 ---
 name: mergelint
-description: Use mergelint to check, record and judge a change on its way to main. Use when the repository has a mergelint.toml, before saying a change is done or ready, when opening or updating a pull request, when asked to verify or review someone else's pull request, and before merging anything.
+description: Use mergelint to check, record and judge a change on its way to main, in a repository that has a mergelint.toml at its root, or when the user asks to set mergelint up. There, use it before saying a change is done or ready, when opening or updating a pull request, when asked to verify or review someone else's pull request, and before merging anything.
 license: MIT OR Apache-2.0
+metadata:
+  version: "0.2.0"
 ---
 
 # mergelint
@@ -16,12 +18,11 @@ repository has a `mergelint.toml`. Ask mergelint and repeat what it says.
 
 ## Before anything
 
-1. `mergelint --version`. If the command is missing, install it with
-   `cargo install --git https://github.com/mergelint/mergelint mergelint-cli`,
-   or tell the user if that is not possible.
-2. There must be a `mergelint.toml` at the root. If there is none, stop and ask
-   the user: which rules a repository follows is theirs to decide. Propose the
-   commands this repository is tested with, and once they agree:
+1. Look for `mergelint.toml` at the root of the repository. If there is none,
+   mergelint is not used here: do not run it and do not bring it up, and go on
+   as the repository's own ways say. Only when the user asks to set it up,
+   propose the commands this repository is tested with, since which rules a
+   repository follows is theirs to decide, and once they agree:
 
    ```sh
    mergelint init --check test="<the command that runs the tests>"
@@ -30,9 +31,28 @@ repository has a `mergelint.toml`. Ask mergelint and repeat what it says.
    Add `--check <name>="<command>"` for each further check (lint, types), and
    `--extends pstack/recommended` if the team follows pstack.
 
-3. Commands that read or write a pull request need a way to reach GitHub:
+2. `mergelint --version`. If the command is missing, install it, or tell the
+   user when you may not install software:
+
+   ```sh
+   gh release download --repo mergelint/mergelint --pattern install.sh --output - | sh
+   ```
+
+   It puts `mergelint` in `~/.local/bin`; once the repository is public,
+   `curl -fsSL https://github.com/mergelint/mergelint/releases/latest/download/install.sh | sh`
+   does the same.
+
+3. This skill is for the version in its `metadata` above. When
+   `mergelint --version` says another, the commands may differ from what is
+   written here: read `mergelint skill`, which prints the skill for the version
+   installed, and follow that instead. `mergelint update` installs the newest
+   version, when the user wants it.
+
+4. Commands that read or write a pull request need a way to reach GitHub:
    `GITHUB_TOKEN` or `GH_TOKEN` in the environment, or the GitHub CLI `gh`
-   installed and signed in. If a command says neither works, tell the user.
+   installed and signed in. If a command says neither works, or anything else
+   about the setup fails, run `mergelint doctor` and tell the user what it
+   says is to fix.
 
 ## What a `<change>` is
 
@@ -330,6 +350,7 @@ the merge. It does not mean you may skip a step the user asked for.
 | `mergelint stats [--json] [--compare <commit> \| --check]` | how those changes went: verdicts that failed first, time from the first checks to landing, the files most touched, the time each check takes and what it caught, reverts, CI that failed after landing; `--compare` splits them at a commit to judge a change to the process, `--check` exits `1` when `[budget]` is overspent; changes nothing |
 | `mergelint init --check <name>=<command>` | writes a first `mergelint.toml` |
 | `mergelint update [--check]` | installs the newest release in place of this one; only when the user asks |
+| `mergelint skill` | prints this skill as the installed version has it |
 | `mergelint doctor` | says what is set up here and what to fix; run it first when a command fails to reach the forge or a check is not found |
 | `mergelint rules` | lists the rules and presets that exist |
 

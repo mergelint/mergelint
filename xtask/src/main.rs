@@ -183,6 +183,15 @@ fn release_problems(root: &Path) -> Vec<String> {
         }
         Err(problem) => return [problems, vec![problem]].concat(),
     };
+    match read(release::SKILL).map(|skill| release::skill_version(&skill).map(str::to_owned)) {
+        Ok(Some(stated)) if stated == version => {}
+        Ok(stated) => problems.push(format!(
+            "{} states the version {} in its metadata, and Cargo.toml {version}",
+            release::SKILL,
+            stated.as_deref().unwrap_or("nothing")
+        )),
+        Err(problem) => problems.push(problem),
+    }
     for file in release::STATING_VERSION {
         match read(file).map(|json| release::stated_version(&json).map(str::to_owned)) {
             Ok(Some(stated)) if stated == version => {}

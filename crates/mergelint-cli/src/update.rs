@@ -48,9 +48,9 @@ pub fn run(install: bool) -> Result<String, String> {
         Ok(Updated::Available { now, out }) => Ok(format!(
             "mergelint {out} is out, and this is {now}; `mergelint update` installs it\n"
         )),
-        Ok(Updated::Installed { from, to, at }) => {
-            Ok(format!("updated mergelint {from} to {to} at {at}\n"))
-        }
+        Ok(Updated::Installed { from, to, at }) => Ok(format!(
+            "updated mergelint {from} to {to} at {at}\nthe skill for agents changes with it: `mergelint skill` prints the one for {to}\n"
+        )),
         Err(error) => Err(error.to_string()),
     }
 }

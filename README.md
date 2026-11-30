@@ -90,7 +90,10 @@ After that, `mergelint update` installs each newer release in place, and
 
 ## For agents
 
-The skill that teaches an agent the commands is in `skills/mergelint`.
+The skill that teaches an agent the commands is `skills/mergelint/SKILL.md`.
+It applies only in a repository that has a `mergelint.toml`; elsewhere an
+agent leaves mergelint alone unless asked to set it up. Install it with
+[skills](https://skills.sh), which keeps it with the agent's other skills:
 
 ```sh
 npx skills add mergelint/mergelint
@@ -103,7 +106,21 @@ In Claude Code, as a plugin:
 ```
 
 `plugin.json` at the root makes the repository a Codex plugin with the same
-skill.
+skill. Each of these reads the repository, so while it is private they need
+to be able to read it, through `gh` or git's own credentials.
+
+The binary carries the same skill for its own version, which needs nothing
+else to reach:
+
+```sh
+mergelint skill > ~/.claude/skills/mergelint/SKILL.md
+```
+
+Put it where your agent reads skills. The skill names the version it is for,
+and tells an agent whose `mergelint --version` says another to read
+`mergelint skill` instead, so a skill installed from the repository and an
+older or newer binary do not disagree for long. After `mergelint update`,
+update the skill the way it was installed.
 
 ## Read
 

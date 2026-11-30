@@ -17,6 +17,7 @@
 | `mergelint next <change> [--as author\|verifier] [--by <name>] [--json]` | the one next thing to do for the change | built |
 | `mergelint rules` | lists the rules and presets the installed plugins define | built |
 | `mergelint update [--check]` | installs the newest release in place of the running one | built |
+| `mergelint skill` | prints the skill for agents, as this version has it | built |
 | `mergelint --version` | prints the version | built |
 | `mergelint why <change>` | explains each finding | planned |
 | `mergelint status` | where every open change stands | planned |
@@ -1023,6 +1024,7 @@ runs:
 
 ```text
 updated mergelint 0.1.0 to 0.2.0 at /Users/octo/.local/bin/mergelint
+the skill for agents changes with it: `mergelint skill` prints the one for 0.2.0
 ```
 
 It reads the newest release of `mergelint/mergelint`, or of the repository
@@ -1041,6 +1043,21 @@ failure at any step leaves the running one as it was, and says why. A release
 no newer than this one changes nothing: `mergelint 0.2.0 is the newest
 release`. With `--check`, it only says whether there is a newer one. It needs
 to be allowed to write where mergelint is installed.
+
+## `mergelint skill`
+
+Prints `skills/mergelint/SKILL.md` as it was when this binary was built, so
+the skill matches the commands that are there:
+
+```sh
+mergelint skill > ~/.claude/skills/mergelint/SKILL.md
+```
+
+The skill names its version in its `metadata`, and tells an agent to read
+`mergelint skill` when `mergelint --version` says another, whichever way the
+skill was installed. It needs no `mergelint.toml` and reaches nothing.
+`mergelint update` says, after it installs a version, that the skill changes
+with it.
 
 ## `mergelint init [--extends <preset>]... [--check <name>=<command>]...`
 
