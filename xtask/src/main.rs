@@ -1,5 +1,6 @@
 mod layers;
 mod pages;
+mod release;
 mod source;
 
 use std::fs;
@@ -116,6 +117,7 @@ fn rules(root: &Path) -> Vec<String> {
             path.is_file() && path.extension().is_some_and(|extension| extension == "md")
         }));
     }
+    problems.extend(release_problems(root));
     for page in pages {
         let shown = page
             .strip_prefix(root)
@@ -154,4 +156,42 @@ fn files(folder: &Path, kind: &str) -> Vec<PathBuf> {
     }
     found.sort();
     found
+}
+
+fn release_problems(root: &Path) -> Vec<String> {
+    let read = |file: &str| {
+        fs::read_to_string(root.join(file))
+            .map_err(|error| format!("{file} could not be read: {error}"))
+    };
+    let mut problems = Vec::new();
+    for file in release::NAMING_TARGETS {
+        match read(file) {
+            Ok(text) => problems.extend(release::unnamed(file, &text)),
+            Err(problem) => problems.push(problem),
+        }
+    }
+    let version = match read("Cargo.toml")
+        .map(|manifest| release::cargo_version(&manifest).map(str::to_owned))
+    {
+        Ok(Some(version)) => version,
+        Ok(None) => {
+            return [
+                problems,
+                vec!["Cargo.toml states no [workspace.package] version".to_owned()],
+            ]
+            .concat();
+        }
+        Err(problem) => return [problems, vec![problem]].concat(),
+    };
+    for file in release::STATING_VERSION {
+        match read(file).map(|json| release::stated_version(&json).map(str::to_owned)) {
+            Ok(Some(stated)) if stated == version => {}
+            Ok(stated) => problems.push(format!(
+                "{file} states the version {}, and Cargo.toml {version}",
+                stated.as_deref().unwrap_or("nothing")
+            )),
+            Err(problem) => problems.push(problem),
+        }
+    }
+    problems
 }

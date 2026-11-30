@@ -56,9 +56,29 @@ rules in the default branch's `mergelint.toml`. `mergelint verdict` records a ve
 when it can merge, and `mergelint audit` shows what the rules would have
 caught in what is already merged. A change is a pull request
 or, without one, a commit. They reach GitHub with a token or through the GitHub
-CLI, and any other forge through a command a repository names. Nothing is
-published. [docs/commands.md](docs/commands.md) says what is built and what is
+CLI, and any other forge through a command a repository names. Releases are
+built for macOS and Linux; see Install. [docs/commands.md](docs/commands.md) says what is built and what is
 planned.
+
+## Install
+
+```sh
+gh release download --repo mergelint/mergelint --pattern install.sh --output - | sh
+```
+
+The script downloads the binary built for this machine (macOS or Linux, Apple
+silicon, ARM or x86-64), checks its SHA-256 against the release's
+`SHA256SUMS`, and puts it in `~/.local/bin`, or in `MERGELINT_INSTALL_DIR`.
+`MERGELINT_VERSION=v0.1.0` installs that release instead of the newest. The
+GitHub CLI reaches the repository while it is private, logged in or with
+`GH_TOKEN` set; once it is public, `curl` does too:
+
+```sh
+curl -fsSL https://github.com/mergelint/mergelint/releases/latest/download/install.sh | sh
+```
+
+After that, `mergelint update` installs each newer release in place, and
+`mergelint doctor` says what is set up and what to fix.
 
 ## For agents
 
@@ -85,6 +105,7 @@ skill.
 - [docs/commands.md](docs/commands.md): the commands
 - [docs/forge-command.md](docs/forge-command.md): supporting a forge other than GitHub with a command of your own
 - [docs/rule-command.md](docs/rule-command.md): a rule of your own as a command, in any language
+- [docs/releasing.md](docs/releasing.md): how a release is cut and what it holds
 - [AGENTS.md](AGENTS.md): how to work in this repository
 
 ## Build

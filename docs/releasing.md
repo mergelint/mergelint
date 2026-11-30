@@ -1,0 +1,44 @@
+# Releasing
+
+A release is a git tag `v<version>` on `main`. Pushing it runs
+`.github/workflows/release.yml`, which builds mergelint for each machine and
+publishes the GitHub release; nothing else runs in GitHub Actions.
+
+## Cutting one
+
+1. Change the version in `Cargo.toml` (`[workspace.package]`), `plugin.json`
+   and `.claude-plugin/plugin.json`, in one change that lands as any other.
+   `cargo xtask rules` fails while they disagree.
+2. Tag the commit on `main` that carries it and push the tag:
+
+   ```sh
+   git tag v0.1.0 <commit>
+   git push origin v0.1.0
+   ```
+
+The workflow refuses a tag that is not the version in `Cargo.toml`.
+
+## What the workflow does
+
+- Builds `mergelint-cli` with `--release --locked` for
+  `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl`, each on a
+  Linux runner of its own kind, statically linked against musl, and for
+  `aarch64-apple-darwin` and `x86_64-apple-darwin` together on one macOS
+  runner. Each binary is run once with `--version`.
+- Publishes the release with the four binaries, named `mergelint-<target>`,
+  `install.sh`, and `SHA256SUMS` over all of them, with notes GitHub writes
+  from the merged pull requests and commits.
+
+Every job has a time limit, and two pushes of one tag never run at once.
+macOS minutes cost the most, so both Apple targets share one job.
+
+## What a release is for
+
+- `install.sh`, the first install; see the README.
+- `mergelint update`, which installs a newer release in place of the running
+  binary once its SHA-256 and its version hold; see
+  [commands.md](commands.md).
+
+The four targets are named in the workflow, in `install.sh` and in the code
+of `mergelint update`; `cargo xtask rules` fails when one of them leaves a
+target out.

@@ -258,3 +258,6 @@ denied, the tests, then `cargo xtask rules`:
 - no lint levels set in code
 - in the pages under `docs/` and `skills/` and at the root, every block of
   code is closed by a fence on a line of its own
+- the release targets are named alike by the release workflow, `install.sh`
+  and `mergelint update`, and every manifest states the same version; see
+  [releasing.md](releasing.md)

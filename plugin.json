@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "mergelint",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "A linter for changes: safely auto-merge your agents' work, only when it was checked and independently verified."
 }
