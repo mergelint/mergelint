@@ -1,12 +1,14 @@
 pub mod github;
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::ThreadId;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -88,8 +90,21 @@ pub fn http(replies: Vec<(&'static str, String)>) -> io::Result<(String, JoinHan
     Ok((format!("http://{address}"), heard))
 }
 
+static CLAIMED: Mutex<BTreeMap<PathBuf, ThreadId>> = Mutex::new(BTreeMap::new());
+
 pub fn fresh_folder(root: &str, name: &str) -> io::Result<PathBuf> {
     let folder = Path::new(root).join(name);
+    let mut claimed = CLAIMED.lock().unwrap_or_else(PoisonError::into_inner);
+    let mine = thread::current().id();
+    if claimed
+        .insert(folder.clone(), mine)
+        .is_some_and(|other| other != mine)
+    {
+        return Err(io::Error::other(format!(
+            "two tests use the folder {name}; give each test folders of its own, since tests run at once"
+        )));
+    }
+    drop(claimed);
     if folder.exists() {
         fs::remove_dir_all(&folder)?;
     }
