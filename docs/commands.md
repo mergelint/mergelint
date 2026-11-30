@@ -246,7 +246,13 @@ the same.
 from an account that may write records; it does not replay the change again.
 Carrying takes the verifier's word for the change and git's word that it is
 the same change. It does not take anyone's word that the change still works on
-its new base: that is what the checks at the new head are for.
+its new base: that is what the checks at the new head are for. A check with
+`reuse = "paths"` is the one exception: when the default branch brought
+nothing under its paths, it is not run at the new head, and the repository's
+word that it reads nothing outside them stands in for running it. Carrying and
+`reuse = "paths"` together then leave nobody to run that check on the change
+and the new base together, so its paths have to name every file it depends
+on.
 
 ## What a command leaves behind when it records
 
@@ -583,7 +589,9 @@ not run again, passed earlier on exactly these files under their paths: screens 
 ```
 
 It is the repository's word that the check reads nothing outside its paths;
-name every file it depends on, the lockfile and the tool's settings too.
+name every file it depends on, the lockfile and the tool's settings too. Where
+verdicts carry across a rebase, nothing else tries the change on its new base
+for that check; see "Carrying a verdict across a rebase".
 `reuse = "paths"` without `when.paths`, or `reuse` with another value, is
 refused. When git cannot list the files under the paths, the check is
 remembered for the whole tree, as one without `reuse`.

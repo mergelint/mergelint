@@ -127,7 +127,10 @@ Ask it instead of working out the state yourself from the pull request.
    the forge nor the verdict says what the change was based on, the verdict
    cannot carry. A rebase that needed a hand, or one of the
    repository's own merge drivers, to apply is never the same change. Then ask
-   `mergelint can-merge`. Never assume a verdict carried.
+   `mergelint can-merge`. Never assume a verdict carried. A check marked
+   `reuse = "paths"` that was not run again after the rebase did not try the
+   change on its new base either; if the default branch brought in something
+   that check depends on outside its paths, say so and run it with `--fresh`.
 
 ## If there is no pull request
 
