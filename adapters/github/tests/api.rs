@@ -1679,11 +1679,9 @@ fn the_rules_are_the_whole_of_mergelint_toml_on_the_default_branch_or_none_when_
             .contains("did not give the whole of mergelint.toml")
     );
     let heard = heard.join().unwrap();
-    assert!(
-        sent(&heard[0])["query"]
-            .as_str()
-            .unwrap()
-            .contains("HEAD:mergelint.toml")
+    assert_eq!(
+        sent(&heard[0])["variables"]["expression"],
+        "HEAD:mergelint.toml"
     );
     let nowhere = Github::with_token(
         Endpoints::from(Some(&url), None),
@@ -1878,5 +1876,23 @@ fn a_pull_request_lands_with_the_title_and_message_it_is_given() {
             "commit_title": "fix(list): stop the flicker (#7)",
             "commit_message": "It flickered.\n\nMergelint-Record: mergelint-checks sha=b result=pass"
         })
+    );
+}
+
+#[test]
+fn the_rules_at_a_commit_are_read_from_that_commit() {
+    let blob = json!({ "data": { "repository": { "object": {
+        "text": "extends = []\n", "isTruncated": false, "isBinary": false
+    } } } });
+    let (url, heard) = http(vec![("200 OK", blob.to_string())]).unwrap();
+    let at = Sha::parse(&head()).unwrap();
+    assert_eq!(
+        api(&url).rules_at(&at).unwrap().as_deref(),
+        Some("extends = []\n")
+    );
+    let heard = heard.join().unwrap();
+    assert_eq!(
+        sent(&heard[0])["variables"]["expression"],
+        format!("{}:mergelint.toml", head())
     );
 }

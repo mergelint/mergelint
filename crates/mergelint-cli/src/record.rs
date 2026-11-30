@@ -1,4 +1,4 @@
-use crate::check::{config, machine, now, rules, settled};
+use crate::check::{config, machine, now, process, rules, settled_with_rules};
 use crate::forge::Forge;
 use crate::oracle;
 use mergelint_adapter_local::Local;
@@ -28,7 +28,8 @@ pub fn verdict(
         ),
         None => None,
     };
-    let (config, forge) = settled()?;
+    let (config, forge, ruled) = settled_with_rules()?;
+    let registry = crate::plugins::registry().map_err(|error| error.to_string())?;
     let reference = &crate::forge::resolved(reference)?;
     let local = Local::new(Path::new("."));
     let rules = rules(&config);
@@ -41,6 +42,7 @@ pub fn verdict(
         askers: Askers {
             oracle: oracle::port(&jev),
             commands: Some(&local),
+            process: process(&registry, &ruled, &forge),
         },
     };
     let how = How {
@@ -64,7 +66,8 @@ pub fn verdict(
 }
 
 pub fn submit(reference: &str, by: &str) -> Result<String, String> {
-    let (config, forge) = settled()?;
+    let (config, forge, ruled) = settled_with_rules()?;
+    let registry = crate::plugins::registry().map_err(|error| error.to_string())?;
     let reference = &crate::forge::resolved(reference)?;
     let local = Local::new(Path::new("."));
     let rules = rules(&config);
@@ -77,6 +80,7 @@ pub fn submit(reference: &str, by: &str) -> Result<String, String> {
         askers: Askers {
             oracle: oracle::port(&jev),
             commands: Some(&local),
+            process: process(&registry, &ruled, &forge),
         },
     };
     let recorded =
@@ -89,7 +93,8 @@ pub fn submit(reference: &str, by: &str) -> Result<String, String> {
 }
 
 pub fn start(reference: &str, by: &str, take_over: bool) -> Result<Started, String> {
-    let (config, forge) = settled()?;
+    let (config, forge, ruled) = settled_with_rules()?;
+    let registry = crate::plugins::registry().map_err(|error| error.to_string())?;
     let reference = &crate::forge::resolved(reference)?;
     let local = Local::new(Path::new("."));
     let rules = rules(&config);
@@ -102,6 +107,7 @@ pub fn start(reference: &str, by: &str, take_over: bool) -> Result<Started, Stri
         askers: Askers {
             oracle: oracle::port(&jev),
             commands: Some(&local),
+            process: process(&registry, &ruled, &forge),
         },
     };
     verify_start(bench, reference, by, take_over, &config).map_err(|error| error.to_string())
@@ -175,7 +181,8 @@ fn judged_here<T>(
         .lander()
         .admits(reference)
         .map_err(|error| error.to_string())?;
-    let (config, forge) = settled()?;
+    let (config, forge, ruled) = settled_with_rules()?;
+    let registry = crate::plugins::registry().map_err(|error| error.to_string())?;
     let rules = rules(&config)?;
     let jev = oracle::of(&config)?;
     let local = Local::new(Path::new("."));
@@ -186,6 +193,7 @@ fn judged_here<T>(
         askers: Askers {
             oracle: oracle::port(&jev),
             commands: Some(&local),
+            process: process(&registry, &ruled, &forge),
         },
         rules: &rules,
     };

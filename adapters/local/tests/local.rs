@@ -797,6 +797,7 @@ fn a_rule_command_gets_the_change_as_json_and_its_findings_are_read() {
         ci: Vec::new(),
         span: None,
         proposed: Default::default(),
+        loosens: Vec::new(),
         records: Vec::new(),
         rejected: Vec::new(),
     };

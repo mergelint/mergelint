@@ -50,6 +50,7 @@ fn change(body: &str, records: Vec<Record>) -> Change {
         ci: Vec::new(),
         span: None,
         proposed: Default::default(),
+        loosens: Vec::new(),
         records,
         rejected: Vec::new(),
     }

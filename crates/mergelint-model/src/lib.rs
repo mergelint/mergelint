@@ -806,6 +806,7 @@ mod tests {
                 ci: Vec::new(),
                 span: None,
                 proposed: Default::default(),
+                loosens: Vec::new(),
                 records: records.clone(),
                 rejected: Vec::new(),
             };
@@ -902,6 +903,7 @@ mod tests {
                 ci: Vec::new(),
                 span: None,
                 proposed: Default::default(),
+                loosens: Vec::new(),
                 records: records.clone(),
                 rejected: Vec::new(),
             }
@@ -924,6 +926,7 @@ mod tests {
             ci: Vec::new(),
             span: None,
             proposed: Default::default(),
+            loosens: Vec::new(),
             records: long,
             rejected: Vec::new(),
         }
@@ -1004,6 +1007,7 @@ mod tests {
                 ci: Vec::new(),
                 span: None,
                 proposed: Default::default(),
+                loosens: Vec::new(),
                 records: records.clone(),
                 rejected: Vec::new(),
             };

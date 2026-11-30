@@ -33,6 +33,12 @@ pub fn plugin() -> Plugin {
                 judgment: Judgment::Facts(records_hold_together),
             },
             RuleDefinition {
+                name: "rules-not-loosened",
+                summary: "A change that loosens the rules in mergelint.toml is merged by a person, not landed.",
+                options: &[],
+                judgment: Judgment::Facts(rules_not_loosened),
+            },
+            RuleDefinition {
                 name: "not-draft",
                 summary: "A pull request still marked as a draft does not merge.",
                 options: &[],
@@ -57,6 +63,7 @@ pub fn plugin() -> Plugin {
                 ("mergelint/checks-pass-at-head", Severity::Error),
                 ("mergelint/verdict-covers-head", Severity::Error),
                 ("mergelint/records-hold-together", Severity::Warn),
+                ("mergelint/rules-not-loosened", Severity::Error),
             ],
         }],
     }
@@ -296,6 +303,16 @@ fn verdict_covers_head(change: &Change, _: &Options, wanted: &Wanted) -> Vec<Fou
             .held_by(change.verifying()),
         ],
     }
+}
+
+fn rules_not_loosened(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
+    if change.loosens.is_empty() {
+        return Vec::new();
+    }
+    vec![Found::nobody(format!(
+        "it loosens the rules every change is judged by: {}; that is a person's decision, so mergelint does not land it, and a person merges it on the forge",
+        change.loosens.join("; ")
+    ))]
 }
 
 fn not_draft(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {

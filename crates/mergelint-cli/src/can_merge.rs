@@ -10,7 +10,7 @@ use std::path::Path;
 const FILE: &str = "mergelint.toml";
 
 pub fn judge(reference: &str) -> Result<Judged, String> {
-    let (config, forge) = crate::check::settled()?;
+    let (config, forge, ruled) = crate::check::settled_with_rules()?;
     let registry = plugins::registry().map_err(|error| error.to_string())?;
     let reference = &crate::forge::resolved(reference)?;
     let jev = oracle::of(&config)?;
@@ -20,6 +20,7 @@ pub fn judge(reference: &str) -> Result<Judged, String> {
         askers: Askers {
             oracle: oracle::port(&jev),
             commands: Some(&local),
+            process: crate::check::process(&registry, &ruled, &forge),
         },
     };
     judge_change(outside, reference, &registry, &config).map_err(|error| match error {

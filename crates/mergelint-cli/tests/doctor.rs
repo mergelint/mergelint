@@ -76,7 +76,7 @@ fn doctor_says_what_is_set_up_and_names_each_thing_to_fix() {
         lines[1..],
         [
             "ok       refs/remotes/origin/HEAD names the default branch",
-            "ok       mergelint.toml: 3 rules on, 1 check",
+            "ok       mergelint.toml: 4 rules on, 1 check",
             "ok       GitHub is reached through the GitHub CLI, for acme/widgets",
             "warn     the default branch has no mergelint.toml yet, so the one here judges changes until it lands",
             "ok       you may write to acme/widgets, so records and landings are yours to make",

@@ -32,6 +32,7 @@ pub trait ChangeSource: fmt::Debug {
 
 pub trait RulesSource: fmt::Debug {
     fn rules(&self) -> Result<Option<String>, SourceError>;
+    fn rules_at(&self, commit: &Sha) -> Result<Option<String>, SourceError>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

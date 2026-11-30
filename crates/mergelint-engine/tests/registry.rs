@@ -16,6 +16,7 @@ fn change() -> Change {
         ci: Vec::new(),
         span: None,
         proposed: Default::default(),
+        loosens: Vec::new(),
         records: Vec::new(),
         rejected: Vec::new(),
     }

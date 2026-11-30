@@ -431,6 +431,12 @@ impl Ruleset {
         wanted
     }
 
+    pub fn levels(&self) -> impl Iterator<Item = (&RuleId, Severity, &Options)> {
+        self.rules
+            .iter()
+            .map(|(rule, severity, options)| (&rule.id, *severity, options))
+    }
+
     pub fn rules(&self) -> impl Iterator<Item = (&Rule, Severity)> {
         self.rules
             .iter()

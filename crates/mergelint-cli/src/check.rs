@@ -19,19 +19,35 @@ pub fn config() -> Result<Config, String> {
 }
 
 pub fn settled() -> Result<(Config, Forge), String> {
+    settled_with_rules().map(|(config, forge, _)| (config, forge))
+}
+
+pub fn settled_with_rules() -> Result<(Config, Forge, Option<Config>), String> {
     let here = config()?;
     let forge = Forge::of(&here)?;
     let Some(text) = forge.rules().rules().map_err(|error| error.to_string())? else {
-        return Ok((here, forge));
+        return Ok((here, forge, None));
     };
     let ruled = mergelint_config::parse(&text)
         .map_err(|error| format!("{FILE} on the default branch: {error}"))?;
     let config = Config {
         checks: here.checks,
-        ..ruled
+        ..ruled.clone()
     };
     let forge = Forge::of(&config)?;
-    Ok((config, forge))
+    Ok((config, forge, Some(ruled)))
+}
+
+pub fn process<'a>(
+    registry: &'a mergelint_engine::Registry,
+    ruled: &'a Option<Config>,
+    forge: &'a Forge,
+) -> Option<mergelint_runtime::Process<'a>> {
+    Some(mergelint_runtime::Process {
+        registry,
+        before: ruled.as_ref(),
+        source: forge.rules(),
+    })
 }
 
 pub fn machine(local: &Local) -> Machine<'_> {
@@ -63,7 +79,8 @@ pub fn try_out(fresh: bool, only: Option<&[String]>) -> Result<Tried, String> {
 }
 
 pub fn record(reference: &str, fresh: bool, told: Told<'_>) -> Result<Checking, String> {
-    let (config, forge) = settled()?;
+    let (config, forge, ruled) = settled_with_rules()?;
+    let registry = plugins::registry().map_err(|error| error.to_string())?;
     let reference = &crate::forge::resolved(reference)?;
     let local = Local::new(Path::new("."));
     let rules = rules(&config);
@@ -76,6 +93,7 @@ pub fn record(reference: &str, fresh: bool, told: Told<'_>) -> Result<Checking, 
         askers: Askers {
             oracle: oracle::port(&jev),
             commands: Some(&local),
+            process: process(&registry, &ruled, &forge),
         },
     };
     check(bench, reference, &config, fresh, told).map_err(|error| error.to_string())

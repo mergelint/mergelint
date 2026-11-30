@@ -17,6 +17,7 @@ pub fn run(limit: usize) -> Result<String, String> {
         Askers {
             oracle: oracle::port(&jev),
             commands: Some(&local),
+            process: None,
         },
         limit,
         &registry,

@@ -27,7 +27,7 @@ const MINIMIZE: &str = "mutation($id: ID!) { minimizeComment(input: {subjectId: 
 const BRANCH: &str = "query($owner: String!, $name: String!, $branch: String!, $after: String) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $branch, first: 100, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number isCrossRepository headRefName } pageInfo { hasNextPage endCursor } } } }";
 const BEFORE: &str = "fragment before on Commit { oid comments(first: 100) { nodes { id isMinimized viewerCanMinimize author { login } authorAssociation body createdAt } pageInfo { hasNextPage endCursor } } }";
 const OWN: &str = "fragment own on Commit { oid messageHeadline messageBody changedFilesIfAvailable author { name user { login __typename } } parents(first: 1) { nodes { oid } } ...head }";
-const RULES: &str = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { object(expression: \"HEAD:mergelint.toml\") { ... on Blob { text isTruncated isBinary } } } }";
+const RULES: &str = "query($owner: String!, $name: String!, $expression: String!) { repository(owner: $owner, name: $name) { object(expression: $expression) { ... on Blob { text isTruncated isBinary } } } }";
 const COMMIT: &str = "query($owner: String!, $name: String!, $sha: GitObjectID!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } object(oid: $sha) { ... on Commit { associatedPullRequests(first: 10) { nodes { number headRefOid baseRefName isCrossRepository repository { nameWithOwner } } } ...own } } } }";
 
 const PAGES: usize = 200;
@@ -133,13 +133,25 @@ impl Github {
 
 impl RulesSource for Github {
     fn rules(&self) -> Result<Option<String>, SourceError> {
+        self.rules_in("HEAD", "the default branch")
+    }
+
+    fn rules_at(&self, commit: &Sha) -> Result<Option<String>, SourceError> {
+        self.rules_in(commit.as_str(), &format!("the commit {commit}"))
+    }
+}
+
+impl Github {
+    fn rules_in(&self, revision: &str, named: &str) -> Result<Option<String>, SourceError> {
         let at = self.here().map_err(|_| {
-            SourceError(
-                "mergelint cannot tell which repository this is, so it cannot read the rules on its default branch; set GITHUB_REPOSITORY to owner/name or add an origin remote"
-                    .to_owned(),
-            )
+            SourceError(format!(
+                "mergelint cannot tell which repository this is, so it cannot read the rules on {named}; set GITHUB_REPOSITORY to owner/name or add an origin remote"
+            ))
         })?;
-        let data = self.query(RULES, json!({ "owner": at.owner, "name": at.name }))?;
+        let data = self.query(
+            RULES,
+            json!({ "owner": at.owner, "name": at.name, "expression": format!("{revision}:mergelint.toml") }),
+        )?;
         if data["repository"].is_null() {
             return Err(SourceError(format!(
                 "GitHub does not show the repository {}/{}",
@@ -157,7 +169,7 @@ impl RulesSource for Github {
         ) {
             (Some(text), Some(false), Some(false)) => Ok(Some(text.to_owned())),
             _ => Err(SourceError(format!(
-                "GitHub did not give the whole of mergelint.toml on the default branch of {}/{} as text; the rules cannot be read from part of it",
+                "GitHub did not give the whole of mergelint.toml on {named} of {}/{} as text; the rules cannot be read from part of it",
                 at.owner, at.name
             ))),
         }

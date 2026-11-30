@@ -19,6 +19,7 @@ impl ChangeSource for OneChange {
                 ci: Vec::new(),
                 span: None,
                 proposed: Default::default(),
+                loosens: Vec::new(),
                 records: Vec::new(),
                 rejected: Vec::new(),
             })
@@ -88,6 +89,7 @@ fn alone() -> Outside<'static> {
         askers: Askers {
             oracle: None,
             commands: None,
+            process: None,
         },
     }
 }
@@ -144,6 +146,7 @@ fn the_oracles_answer_decides_a_rule_that_asks() {
         askers: Askers {
             oracle: Some(oracle),
             commands: None,
+            process: None,
         },
     };
     let yes = judge(with(&Says(Some(0.9))), "7", &registry(), &config)

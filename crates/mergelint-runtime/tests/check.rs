@@ -173,6 +173,7 @@ impl ChangeSource for Forge {
                 draft: self.draft,
                 ..mergelint_model::Proposed::default()
             },
+            loosens: Vec::new(),
             records,
             rejected,
         })
@@ -410,6 +411,7 @@ fn bench<'a>(forge: &'a Forge, desk: &'a Desk) -> Bench<'a> {
         askers: Askers {
             oracle: None,
             commands: None,
+            process: None,
         },
     }
 }
@@ -1141,6 +1143,7 @@ fn where_the_change_stands_is_judged_with_the_oracle_as_can_merge_would() {
         askers: Askers {
             oracle,
             commands: None,
+            process: None,
         },
         ..bench(&forge, &desk)
     };
@@ -1644,6 +1647,7 @@ fn dock(forge: &Forge) -> Dock<'_> {
         askers: Askers {
             oracle: None,
             commands: None,
+            process: None,
         },
         rules: &RULES,
     }
@@ -2198,6 +2202,7 @@ fn land_runs_the_commands_rules_name_and_lands_nothing_they_stop() {
             askers: Askers {
                 oracle: None,
                 commands: Some(&stops),
+                process: None,
             },
             rules: &rules,
             ..dock(&forge)
@@ -2219,6 +2224,7 @@ fn land_runs_the_commands_rules_name_and_lands_nothing_they_stop() {
             askers: Askers {
                 oracle: None,
                 commands: Some(&passes),
+                process: None,
             },
             rules: &rules,
             ..dock(&forge)

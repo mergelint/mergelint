@@ -15,6 +15,7 @@ fn change(body: &str) -> Change {
         ci: Vec::new(),
         span: None,
         proposed: Default::default(),
+        loosens: Vec::new(),
         records: Vec::new(),
         rejected: Vec::new(),
     }
@@ -140,6 +141,7 @@ fn an_oracle_answers_for_every_merged_change_when_there_is_one() {
         Askers {
             oracle: Some(&OnlyTheExplained),
             commands: None,
+            process: None,
         },
         3,
         &registry(),
@@ -185,6 +187,7 @@ fn audit_runs_the_commands_rules_name_for_each_change_it_can_read() {
         Askers {
             oracle: None,
             commands: Some(&counts),
+            process: None,
         },
         3,
         &registry(),

@@ -92,6 +92,15 @@ the rules the change is judged by. The command asked is still the one the
 file in the directory names: a change that names another command is answered
 by that command, whatever it says. A reply without `text` is an error.
 
+## `rules <commit>`
+
+Print `mergelint.toml` as it is at that commit, in the same shape: the whole
+of it, or `null` when the commit has none. mergelint asks for it when a change
+touches `mergelint.toml`, to tell whether the change loosens the rules; see
+"A change that loosens the rules" in [commands.md](commands.md). A command
+that answers with the default branch's file instead makes every change look
+as if it loosened nothing, so answer for the commit asked.
+
 ## `merged <limit>`
 
 Print the changes merged last, newest first, at most `limit` of them.

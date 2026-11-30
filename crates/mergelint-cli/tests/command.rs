@@ -19,6 +19,7 @@ fn rules_lists_every_plugins_rules_and_presets() {
          mergelint/not-draft  A pull request still marked as a draft does not merge.\n\
          mergelint/not-held  A change carrying a label that holds it does not merge.\n\
          mergelint/records-hold-together  Every record on the change can be read.\n\
+         mergelint/rules-not-loosened  A change that loosens the rules in mergelint.toml is merged by a person, not landed.\n\
          mergelint/targets-default-branch  A pull request merges into the default branch.\n\
          mergelint/verdict-covers-head  The newest verdict recorded at the change's head passes.\n\
          pstack/author-not-verifier  No verdict at the change's head, and none it builds on, comes from the change's author.\n\

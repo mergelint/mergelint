@@ -87,6 +87,7 @@ pub struct Change {
     pub ci: Vec<CiCheck>,
     pub span: Option<Span>,
     pub proposed: Proposed,
+    pub loosens: Vec<String>,
     pub records: Vec<Record>,
     pub rejected: Vec<String>,
 }
@@ -313,6 +314,7 @@ impl Change {
             ci: pull.ci,
             span: pull.span,
             proposed: pull.proposed,
+            loosens: Vec::new(),
             records,
             rejected,
         }

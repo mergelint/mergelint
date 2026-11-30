@@ -126,7 +126,7 @@ An adapter implements, for one outside system, the ports that system answers.
 | `adapters/jev` | `Oracle` | TypeSafe's Jev over HTTP: one question as one Noul, the probability of yes back |
 
 Ports that exist: `ChangeSource` (a change and its records, by reference),
-`RulesSource` (the `mergelint.toml` on the default branch),
+`RulesSource` (the `mergelint.toml` on the default branch, or at a commit),
 `MergedSource` (the changes merged last),
 `RecordWriter` (a comment onto a change, completing the comment just written,
 folding comments that are outdated), `Lander` (a change onto the default

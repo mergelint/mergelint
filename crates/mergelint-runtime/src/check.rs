@@ -526,6 +526,7 @@ pub(crate) fn seen_again(
             Some(after),
         ));
     };
+    let after = crate::guarded(bench.askers, &after);
     let answers = crate::asked(bench.askers, rules, &after, crate::Stage::Judging);
     let since = match crate::since_last_verdict(
         bench.changes,

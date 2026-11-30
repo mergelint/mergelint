@@ -53,6 +53,7 @@ fn found(rule: &str, records: Vec<Record>) -> Vec<String> {
         ci: Vec::new(),
         span: None,
         proposed: Default::default(),
+        loosens: Vec::new(),
         records,
         rejected: Vec::new(),
     };
@@ -140,6 +141,7 @@ fn a_record_that_could_not_be_read_is_reported_as_a_warning() {
         ci: Vec::new(),
         span: None,
         proposed: Default::default(),
+        loosens: Vec::new(),
         records: vec![checks(true, "b"), verdict(Verdict::Pass, "b")],
         rejected: vec![
             "sha is missing in the record \"mergelint-verdict verdict=PASS\"".to_owned(),
@@ -207,6 +209,7 @@ fn the_recommended_preset_needs_both_checks_and_a_verdict_at_head() {
             ci: Vec::new(),
             span: None,
             proposed: Default::default(),
+            loosens: Vec::new(),
             records,
             rejected: Vec::new(),
         };
@@ -247,6 +250,7 @@ fn ci(checks: &[(&str, Outcome)]) -> Vec<String> {
             .collect(),
         span: None,
         proposed: Default::default(),
+        loosens: Vec::new(),
         records: Vec::new(),
         rejected: Vec::new(),
     };
@@ -358,6 +362,7 @@ fn asked_over(
         ci: Vec::new(),
         span,
         proposed: Default::default(),
+        loosens: Vec::new(),
         records,
         rejected: Vec::new(),
     };
@@ -530,6 +535,7 @@ fn a_verdict_that_is_owed_says_who_has_started_verifying() {
             ci: Vec::new(),
             span: None,
             proposed: Default::default(),
+            loosens: Vec::new(),
             records,
             rejected: Vec::new(),
         };
@@ -583,6 +589,7 @@ fn judged(
         ci: Vec::new(),
         span: None,
         proposed: Default::default(),
+        loosens: Vec::new(),
         records,
         rejected: Vec::new(),
     };
@@ -787,6 +794,7 @@ fn checked(records: Vec<Record>, paths: &[&str]) -> Vec<(String, String)> {
         ci: Vec::new(),
         span: None,
         proposed: Default::default(),
+        loosens: Vec::new(),
         records,
         rejected: Vec::new(),
     };
@@ -870,6 +878,7 @@ fn proposed_found(
         ci: Vec::new(),
         span: None,
         proposed,
+        loosens: Vec::new(),
         records: Vec::new(),
         rejected: Vec::new(),
     };

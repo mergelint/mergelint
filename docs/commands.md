@@ -150,6 +150,46 @@ everything when none does. So a depth such as `only = ["*.toml"]` lightens
 `Cargo.toml` and never `mergelint.toml`, and `next` asks the verifier for the
 deepest depth's `ask`. A pattern in `protect` may not be empty.
 
+## A change that loosens the rules
+
+A change judged by the rules on the default branch could still loosen them
+for every change after it, and an agent that may land could land that too.
+`mergelint/rules-not-loosened`, in `mergelint/recommended`, stops a change
+whose own `mergelint.toml` loosens the default branch's:
+
+```text
+error  mergelint/rules-not-loosened  it loosens the rules every change is judged by: it turns mergelint/ci-passes from error to warn; that is a person's decision, so mergelint does not land it, and a person merges it on the forge
+cannot merge
+```
+
+It is owed by nobody: `next` says to wait, and `land` refuses. A person reads
+what it loosens and merges it on the forge, which is the path an account
+acting for an agent is not meant to take. What counts as loosening, each
+named as above:
+
+- a rule's level lowered, or the rule turned off, a preset left out of
+  `extends` among them; a rule's options changed; what a declared rule judges
+  changed;
+- a check removed, or what it runs changed, or the paths it runs for given up
+  (a pattern it no longer has, or patterns given to one that had none), or
+  `reuse = "paths"` given to it;
+- a depth removed; a depth with an `only` given a pattern it did not have,
+  or none at all; what a depth asks changed; a depth added that is lighter
+  than the deepest; the depths reordered;
+- a pattern `protect` no longer has;
+- an account added to `[records] writers`, the prefix changed, verdicts let
+  build on earlier ones or carry across a rebase;
+- the forge command or the oracle changed;
+- `mergelint.toml` removed.
+
+A pattern is compared as written, so one narrower than the one it replaces
+counts too: mergelint cannot tell `docs/guides/**` from a wider pattern
+without reading every path. Adding the first `mergelint.toml`, tightening a
+rule, adding a check or protecting more loosens nothing. The change's own
+`mergelint.toml` is read from the forge at its head, and only when the change
+touches it; when it cannot be read, or does not read as rules, the change is
+stopped as if it loosened them, since nobody can say it does not.
+
 ## Verifying again after a verdict
 
 A change that was verified and then got new commits is, by default, verified

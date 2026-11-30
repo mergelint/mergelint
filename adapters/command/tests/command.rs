@@ -381,3 +381,17 @@ fn the_command_is_given_the_title_and_message_of_the_landing_commit_on_standard_
         })
     );
 }
+
+#[test]
+fn the_command_is_asked_for_the_rules_at_a_commit() {
+    let head = Sha::parse(&"b".repeat(40)).unwrap();
+    let asking = printing("rules-at", &json!({ "text": "extends = []\n" }));
+    assert_eq!(
+        forge(&asking).rules_at(&head).unwrap().as_deref(),
+        Some("extends = []\n")
+    );
+    assert_eq!(
+        fs::read_to_string(folder("rules-at").join("asked")).unwrap(),
+        format!("rules\n{}\n", "b".repeat(40))
+    );
+}

@@ -1554,3 +1554,68 @@ fn trailers_join_those_a_description_ends_in_and_a_rebase_is_sent_no_message() {
     assert!(rebased.get("commit_title").is_none(), "{rebased}");
     assert!(rebased.get("commit_message").is_none(), "{rebased}");
 }
+
+#[test]
+fn a_pull_request_that_loosens_mergelint_toml_is_left_to_a_person_and_one_that_tightens_it_lands() {
+    let head = "b".repeat(40);
+    let strict =
+        "extends = [\"mergelint/recommended\"]\n\n[rules]\n\"mergelint/not-draft\" = \"error\"\n";
+    let blob = |text: &str| {
+        serde_json::json!({ "data": { "repository": { "object": {
+            "text": text, "isTruncated": false, "isBinary": false
+        } } } })
+        .to_string()
+    };
+    let judged = |name: &str, at_head: Option<&str>, arguments: &[&str]| {
+        let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), name).unwrap();
+        github_cli(&folder.join("tools"), &folder).unwrap();
+        fs::write(folder.join("mergelint.toml"), strict).unwrap();
+        fs::write(folder.join("rules.json"), blob(strict)).unwrap();
+        match at_head {
+            Some(text) => fs::write(folder.join("rules-at.json"), blob(text)).unwrap(),
+            None => fs::write(folder.join("rules-at.json"), "not json").unwrap(),
+        }
+        fs::write(
+            folder.join("merge.json"),
+            format!("{{\"sha\":\"{}\",\"merged\":true}}", "c".repeat(40)),
+        )
+        .unwrap();
+        let mut pull = Pull::at(&head);
+        pull.files = vec!["mergelint.toml".to_owned()];
+        pull.comments = vec![
+            comment("hubot", "MEMBER", &checks().1, "00"),
+            comment("hubot", "MEMBER", &verdict("PASS"), "01"),
+        ];
+        fs::write(folder.join("graphql.json"), pull.reply()).unwrap();
+        let output = at(&folder, &[], arguments);
+        (folder, output)
+    };
+    let loose = "extends = [\"mergelint/recommended\"]\n";
+    let (_, refused) = judged("rules-loosened", Some(loose), &["can-merge", "7"]);
+    assert_eq!(
+        text(refused.stdout),
+        "error  mergelint/rules-not-loosened  it loosens the rules every change is judged by: it turns mergelint/not-draft off, from error; that is a person's decision, so mergelint does not land it, and a person merges it on the forge\ncannot merge\n"
+    );
+    let (folder, landing) = judged("rules-loosened-land", Some(loose), &["land", "7"]);
+    assert_eq!(landing.status.code(), Some(1));
+    assert!(!folder.join("merged").exists());
+    let waiting = text(
+        judged("rules-loosened-next", Some(loose), &["next", "7"])
+            .1
+            .stdout,
+    );
+    assert!(
+        waiting.starts_with("wait: it loosens the rules"),
+        "{waiting}"
+    );
+    let tighter = format!("{strict}\"mergelint/not-held\" = \"error\"\n");
+    let (folder, landed) = judged("rules-tightened", Some(&tighter), &["land", "7"]);
+    assert_eq!(landed.status.code(), Some(0), "{}", text(landed.stdout));
+    assert!(folder.join("merged").exists());
+    let (_, unread) = judged("rules-unread", None, &["can-merge", "7"]);
+    let said = text(unread.stdout);
+    assert!(
+        said.starts_with("error  mergelint/rules-not-loosened  it loosens the rules every change is judged by: its mergelint.toml could not be read, so whether it loosens the rules is not known: "),
+        "{said}"
+    );
+}

@@ -3,12 +3,14 @@ mod card;
 pub use card::spent;
 mod check;
 mod landing;
+mod loosening;
 mod stats;
 mod update;
 mod verdict;
 
 pub use check::{Bench, CheckError, Checked, Checking, Machine, Run, Told, Tried, check, rehearse};
 pub use landing::{Dock, Landing, Readying, land, ready};
+pub use loosening::loosened;
 pub use stats::{CheckCost, Rounds, Spans, Spread, Stats, UNPROVEN_AFTER, stats};
 pub use update::{UpdateError, Updated, update};
 pub use verdict::{Hold, How, Recorded, Started, submit, verdict, verify_start};
@@ -18,7 +20,7 @@ use mergelint_engine::{
     Registry, RegistryError, Report, Ruleset, evaluate, evaluate_since, worth_building_on,
 };
 use mergelint_model::{Answer, Answers, Change, Delta, Evidence, Level, Options, Runs};
-use mergelint_ports::{ChangeSource, MergedSource, Oracle, RuleCommand, SourceError};
+use mergelint_ports::{ChangeSource, MergedSource, Oracle, RuleCommand, RulesSource, SourceError};
 use std::error::Error;
 use std::fmt;
 
@@ -88,6 +90,39 @@ pub struct Audited {
 pub struct Askers<'a> {
     pub oracle: Option<&'a dyn Oracle>,
     pub commands: Option<&'a dyn RuleCommand>,
+    pub process: Option<Process<'a>>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Process<'a> {
+    pub registry: &'a Registry,
+    pub before: Option<&'a Config>,
+    pub source: &'a dyn RulesSource,
+}
+
+pub(crate) fn guarded(askers: Askers<'_>, change: &Change) -> Change {
+    let mut guarded = change.clone();
+    let Some(process) = askers.process else {
+        return guarded;
+    };
+    if !change
+        .paths
+        .iter()
+        .any(|path| path == mergelint_config::PROCESS)
+    {
+        return guarded;
+    }
+    guarded.loosens = match process.source.rules_at(&change.head) {
+        Ok(Some(text)) => match mergelint_config::parse(&text) {
+            Ok(after) => loosening::loosened(process.registry, process.before, Some(&after)),
+            Err(error) => vec![format!("its mergelint.toml cannot be read: {error}")],
+        },
+        Ok(None) => loosening::loosened(process.registry, process.before, None),
+        Err(error) => vec![format!(
+            "its mergelint.toml could not be read, so whether it loosens the rules is not known: {error}"
+        )],
+    };
+    guarded
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -171,6 +206,7 @@ pub fn judge(
         .changes
         .change(reference)
         .map_err(JudgeError::Source)?;
+    let change = guarded(outside.askers, &change);
     let answers = asked(outside.askers, &ruleset, &change, Stage::Judging);
     let since = since_last_verdict(
         outside.changes,

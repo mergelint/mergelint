@@ -183,14 +183,22 @@ fn json(printed: &[u8]) -> Result<Value, SourceError> {
 
 impl RulesSource for CommandForge {
     fn rules(&self) -> Result<Option<String>, SourceError> {
-        let reply = json(&self.run(&["rules"], None)?)?;
-        match reply.get("text") {
-            Some(Value::String(text)) => Ok(Some(text.clone())),
-            Some(Value::Null) => Ok(None),
-            _ => Err(SourceError(
-                "the forge command's reply to rules has no text, neither the default branch's mergelint.toml nor null".to_owned(),
-            )),
-        }
+        texted(&json(&self.run(&["rules"], None)?)?)
+    }
+
+    fn rules_at(&self, commit: &Sha) -> Result<Option<String>, SourceError> {
+        texted(&json(&self.run(&["rules", commit.as_str()], None)?)?)
+    }
+}
+
+fn texted(reply: &Value) -> Result<Option<String>, SourceError> {
+    match reply.get("text") {
+        Some(Value::String(text)) => Ok(Some(text.clone())),
+        Some(Value::Null) => Ok(None),
+        _ => Err(SourceError(
+            "the forge command's reply to rules has no text, neither mergelint.toml nor null"
+                .to_owned(),
+        )),
     }
 }
 
