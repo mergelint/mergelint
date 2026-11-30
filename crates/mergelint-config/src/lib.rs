@@ -21,6 +21,7 @@ pub struct Config {
     pub oracle: Option<OracleConfig>,
     pub verify: Vec<Depth>,
     pub land_method: Option<String>,
+    pub land_message: LandMessage,
     pub builds_on_verdicts: bool,
     pub carries: bool,
 }
@@ -45,6 +46,7 @@ impl Default for Config {
             oracle: None,
             verify: Vec::new(),
             land_method: None,
+            land_message: LandMessage::ForgeDefault,
             builds_on_verdicts: false,
             carries: false,
         }
@@ -66,6 +68,14 @@ pub enum Reuse {
     SamePaths,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LandMessage {
+    #[default]
+    ForgeDefault,
+    Records,
+    PullRequest,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConfigError {
     Syntax(String),
@@ -81,6 +91,7 @@ pub enum ConfigError {
     InvalidDeclaredRule { rule: String, problem: String },
     InvalidDepth { name: String, problem: String },
     InvalidLandMethod(String),
+    InvalidLandMessage(String),
     InvalidReverify(String),
     InvalidCarry(String),
 }
@@ -109,6 +120,10 @@ impl fmt::Display for ConfigError {
             Self::InvalidLandMethod(method) => write!(
                 formatter,
                 "[land] gives method = \"{method}\"; use merge, squash or rebase"
+            ),
+            Self::InvalidLandMessage(message) => write!(
+                formatter,
+                "[land] gives message = \"{message}\"; use records or pull-request"
             ),
             Self::InvalidCarry(carry) => write!(
                 formatter,
@@ -216,6 +231,7 @@ struct RawRecords {
 #[serde(deny_unknown_fields)]
 struct RawLand {
     method: Option<String>,
+    message: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -414,12 +430,18 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
         forge,
         oracle,
         verify: depths(file.verify)?,
-        land_method: match file.land.and_then(|land| land.method) {
+        land_method: match file.land.as_ref().and_then(|land| land.method.clone()) {
             Some(method) if ["merge", "squash", "rebase"].contains(&method.as_str()) => {
                 Some(method)
             }
             Some(method) => return Err(ConfigError::InvalidLandMethod(method)),
             None => None,
+        },
+        land_message: match file.land.and_then(|land| land.message).as_deref() {
+            None => LandMessage::ForgeDefault,
+            Some("records") => LandMessage::Records,
+            Some("pull-request") => LandMessage::PullRequest,
+            Some(other) => return Err(ConfigError::InvalidLandMessage(other.to_owned())),
         },
         builds_on_verdicts,
         carries,
@@ -933,6 +955,20 @@ mod tests {
                 .unwrap_err()
                 .to_string(),
             "[land] gives method = \"fast-forward\"; use merge, squash or rebase"
+        );
+        assert_eq!(parse("").unwrap().land_message, LandMessage::ForgeDefault);
+        for (said, message) in [
+            ("records", LandMessage::Records),
+            ("pull-request", LandMessage::PullRequest),
+        ] {
+            let config = parse(&format!("[land]\nmessage = \"{said}\"\n")).unwrap();
+            assert_eq!(config.land_message, message);
+        }
+        assert_eq!(
+            parse("[land]\nmessage = \"description\"\n")
+                .unwrap_err()
+                .to_string(),
+            "[land] gives message = \"description\"; use records or pull-request"
         );
     }
 

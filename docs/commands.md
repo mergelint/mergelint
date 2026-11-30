@@ -748,6 +748,19 @@ it merges, so a change that can merge there may still be refused here. See
   When the head has moved since, the forge refuses and nothing is merged.
   `[land] method` in `mergelint.toml` is `merge`, `squash` or `rebase`; left
   out, the forge's own default is used.
+  `[land] message` says what the commit that lands says. Left out, the forge
+  writes it. `records` puts the records the change was judged by, those
+  `can-merge --json` gives, as trailers in its message, one per record:
+
+  ```text
+  Mergelint-Record: mergelint-checks sha=4f0c... result=pass by=worker
+  Mergelint-Record: mergelint-verdict sha=4f0c... verdict=PASS by=verifier depth=full
+  ```
+
+  `pull-request` makes its title the pull request's title and number, and its
+  message the description followed by those trailers. Either applies when the
+  pull request is merged or squashed; `rebase` makes no commit of its own, so
+  there is nothing to say it in.
 - **A commit without a pull request** lands by moving the default branch
   forward to exactly that commit. It is never forced: when the default branch
   has moved so that the commit is no longer ahead of it, the forge refuses,

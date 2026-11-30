@@ -204,7 +204,13 @@ impl Lander for Forge {
         }
     }
 
-    fn land(&self, reference: &str, head: &Sha, method: Option<&str>) -> Result<Sha, SourceError> {
+    fn land(
+        &self,
+        reference: &str,
+        head: &Sha,
+        merging: &mergelint_ports::Merging<'_>,
+    ) -> Result<Sha, SourceError> {
+        let method = merging.method;
         self.landed
             .borrow_mut()
             .push(format!("{reference} at {head} by {method:?}"));

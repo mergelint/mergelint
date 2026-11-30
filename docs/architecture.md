@@ -180,6 +180,9 @@ run = "pnpm vitest run"
 - `[[verify]]`: the depths a change can be verified at, lightest first, each
   with the paths it is for and what it asks of the verifier.
 - `[land] method`: how `mergelint land` merges a pull request.
+- `[land] message`: what the commit that lands says: `records`, the records
+  the change was judged by as trailers; `pull-request`, its title and
+  description with those trailers.
 - `[forge] command`: an executable that reads changes and writes records in
   place of GitHub.
 - `[oracle]`: which oracle answers the rules that ask, and which model. Never

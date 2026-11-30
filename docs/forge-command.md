@@ -114,7 +114,16 @@ read.
 
 Merge the change, at exactly the commit `head`, into its base branch; refuse
 when its head is no longer that commit, and never force anything. `method` is
-`merge`, `squash` or `rebase` when `mergelint.toml` names one. Print the commit
+`merge`, `squash` or `rebase` when `mergelint.toml` names one. When
+`[land] message` is set, standard input holds the title and message the
+commit that lands should have, either `null` when mergelint leaves it to the
+forge:
+
+```json
+{ "title": "fix(list): stop the flicker", "message": "Mergelint-Record: ..." }
+```
+
+Print the commit
 the change is in its base branch as:
 
 ```json

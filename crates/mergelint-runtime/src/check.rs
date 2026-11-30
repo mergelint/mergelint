@@ -1,6 +1,6 @@
 use crate::Askers;
 use crate::card::{self, Card};
-use mergelint_config::{CheckCommand, Config, Reuse};
+use mergelint_config::{CheckCommand, Config, LandMessage, Reuse};
 use mergelint_engine::{
     Next, Report, Ruleset, evaluate, evaluate_since, next, touches, wanted_since,
 };
@@ -9,8 +9,8 @@ use mergelint_model::{
     Wanted, is_agent_name,
 };
 use mergelint_ports::{
-    ChangeSource, Checkout, Lander, LocalError, PassCache, RecordWriter, Runner, SourceError,
-    Unreplayed,
+    ChangeSource, Checkout, Lander, LocalError, Merging, PassCache, RecordWriter, Runner,
+    SourceError, Unreplayed,
 };
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -831,6 +831,40 @@ pub fn ready(dock: Dock<'_>, reference: &str) -> Result<Readying, CheckError> {
     Ok(Readying::Marked(change.head))
 }
 
+fn landing_message(change: &Change, config: &Config) -> (Option<String>, Option<String>) {
+    let evidence = change.evidence(config.carries);
+    let trailers: Vec<String> = evidence
+        .checks
+        .iter()
+        .chain(&evidence.verdict)
+        .map(|record| {
+            let by = record.by.to_string();
+            format!(
+                "Mergelint-Record: {}",
+                Record::compose(
+                    &config.prefix,
+                    &record.kind,
+                    &record.sha,
+                    Some(&by),
+                    &record.scope
+                )
+            )
+        })
+        .collect();
+    let trailers = trailers.join("\n");
+    let joined = |text: &str| match (text.trim(), trailers.is_empty()) {
+        ("", true) => None,
+        ("", false) => Some(trailers.clone()),
+        (text, true) => Some(text.to_owned()),
+        (text, false) => Some(format!("{text}\n\n{trailers}")),
+    };
+    match config.land_message {
+        LandMessage::ForgeDefault => (None, None),
+        LandMessage::Records => (None, joined("")),
+        LandMessage::PullRequest => (Some(change.title.clone()), joined(&change.body)),
+    }
+}
+
 pub fn land(
     dock: Dock<'_>,
     reference: &str,
@@ -845,10 +879,16 @@ pub fn land(
     if report.blocked() {
         return Ok(Landing::Refused(report));
     }
+    let (title, message) = landing_message(&change, config);
+    let merging = Merging {
+        method: config.land_method.as_deref(),
+        title: title.as_deref(),
+        message: message.as_deref(),
+    };
     let head = change.head;
     let landed_as = dock
         .lander
-        .land(reference, &head, config.land_method.as_deref())
+        .land(reference, &head, &merging)
         .map_err(CheckError::Source)?;
     let line = Record::compose(
         &config.prefix,

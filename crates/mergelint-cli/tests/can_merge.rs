@@ -1441,3 +1441,53 @@ fn a_rule_whose_command_runs_at_land_is_left_until_then_and_judges_the_change_as
     assert!(folder.join("merged").exists());
     assert_eq!(ran(), 2);
 }
+
+#[test]
+fn a_pull_request_lands_with_its_title_and_description_and_the_records_it_was_judged_by_as_trailers()
+ {
+    let head = "b".repeat(40);
+    let config = "extends = [\"mergelint/recommended\"]\n\n[land]\nmethod = \"squash\"\nmessage = \"pull-request\"\n";
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("land-message");
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("merge.json"),
+        format!("{{\"sha\":\"{}\",\"merged\":true}}", "c".repeat(40)),
+    )
+    .unwrap();
+    let landed = asked_where_prepared(
+        "land-message",
+        Some(config),
+        &[checks(), ("hubot", verdict("PASS"))],
+        &["land", "7", "--by", "lander"],
+    );
+    assert_eq!(landed.status.code(), Some(0));
+    let asked: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(folder.join("merged")).unwrap()).unwrap();
+    assert_eq!(asked["commit_title"], "fix(list): stop the flicker (#7)");
+    assert_eq!(
+        asked["commit_message"],
+        format!(
+            "## Why\nIt flickered.\n\nMergelint-Record: mergelint-checks sha={head} result=pass by=octo\nMergelint-Record: mergelint-verdict sha={head} verdict=PASS by=hubot"
+        )
+    );
+    let records_only = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("land-records");
+    let _ = fs::remove_dir_all(&records_only);
+    fs::create_dir_all(&records_only).unwrap();
+    fs::copy(folder.join("merge.json"), records_only.join("merge.json")).unwrap();
+    asked_where_prepared(
+        "land-records",
+        Some(&config.replace("pull-request", "records")),
+        &[checks(), ("hubot", verdict("PASS"))],
+        &["land", "7"],
+    );
+    let asked: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(records_only.join("merged")).unwrap()).unwrap();
+    assert!(asked.get("commit_title").is_none(), "{asked}");
+    assert_eq!(
+        asked["commit_message"],
+        format!(
+            "Mergelint-Record: mergelint-checks sha={head} result=pass by=octo\nMergelint-Record: mergelint-verdict sha={head} verdict=PASS by=hubot"
+        )
+    );
+}

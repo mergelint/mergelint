@@ -185,7 +185,14 @@ fn the_command_is_asked_to_land_a_change_at_one_commit_and_says_what_it_landed_a
     );
     assert_eq!(
         forge(&lands)
-            .land("!42", &head, Some("squash"))
+            .land(
+                "!42",
+                &head,
+                &mergelint_ports::Merging {
+                    method: Some("squash"),
+                    ..mergelint_ports::Merging::default()
+                }
+            )
             .unwrap()
             .as_str(),
         merged
@@ -194,7 +201,9 @@ fn the_command_is_asked_to_land_a_change_at_one_commit_and_says_what_it_landed_a
         fs::read_to_string(&asked).unwrap(),
         format!("land !42 {head} squash ")
     );
-    forge(&lands).land("!42", &head, None).unwrap();
+    forge(&lands)
+        .land("!42", &head, &mergelint_ports::Merging::default())
+        .unwrap();
     assert_eq!(
         fs::read_to_string(&asked).unwrap(),
         format!("land !42 {head} ")
@@ -203,14 +212,17 @@ fn the_command_is_asked_to_land_a_change_at_one_commit_and_says_what_it_landed_a
         let name = format!("land-silent-{}", silent.len());
         assert_eq!(
             forge(&script(&name, silent))
-                .land("!42", &head, None)
+                .land("!42", &head, &mergelint_ports::Merging::default())
                 .unwrap_err()
                 .0,
             "the forge command did not say which commit the change landed as; it may be landed all the same, and nothing was recorded on it"
         );
     }
     let refuses = script("land-refused", "echo 'the head moved' >&2; exit 1");
-    let refused = forge(&refuses).land("!42", &head, None).unwrap_err().0;
+    let refused = forge(&refuses)
+        .land("!42", &head, &mergelint_ports::Merging::default())
+        .unwrap_err()
+        .0;
     assert!(refused.contains("the head moved"), "{refused}");
     assert!(!refused.contains("may be landed"), "{refused}");
 }
@@ -332,5 +344,40 @@ fn the_command_is_asked_to_mark_a_change_ready_at_its_head() {
             .unwrap_err()
             .0
             .contains("it is closed")
+    );
+}
+
+#[test]
+fn the_command_is_given_the_title_and_message_of_the_landing_commit_on_standard_input() {
+    let head = Sha::parse(&"b".repeat(40)).unwrap();
+    let written = folder("land-written").join("written");
+
+    let lands = script(
+        "land-written",
+        &format!(
+            "/bin/cat > '{}'; echo '{{\"landed_as\":\"{}\"}}'",
+            written.display(),
+            "c".repeat(40)
+        ),
+    );
+    forge(&lands)
+        .land(
+            "!42",
+            &head,
+            &mergelint_ports::Merging {
+                method: Some("squash"),
+                title: Some("fix(list): stop the flicker"),
+                message: Some("Mergelint-Record: mergelint-checks sha=b result=pass"),
+            },
+        )
+        .unwrap();
+    let given: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&written).unwrap()).unwrap();
+    assert_eq!(
+        given,
+        json!({
+            "title": "fix(list): stop the flicker",
+            "message": "Mergelint-Record: mergelint-checks sha=b result=pass"
+        })
     );
 }

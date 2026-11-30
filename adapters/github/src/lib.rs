@@ -7,7 +7,7 @@ pub use transport::Endpoints;
 use landed::{LOOKED_AT_ONCE, each};
 use mergelint_model::{Change, Delta, REPLACED_AT_MOST, Sha};
 use mergelint_ports::{
-    ChangeSource, Lander, Merged, MergedSource, RecordWriter, RulesSource, SourceError,
+    ChangeSource, Lander, Merged, MergedSource, Merging, RecordWriter, RulesSource, SourceError,
 };
 use pull::{read, replaced};
 use serde_json::{Value, json};
@@ -1002,13 +1002,19 @@ impl Lander for Github {
         )))
     }
 
-    fn land(&self, reference: &str, head: &Sha, method: Option<&str>) -> Result<Sha, SourceError> {
+    fn land(&self, reference: &str, head: &Sha, merging: &Merging<'_>) -> Result<Sha, SourceError> {
         self.admits(reference)?;
         let landed = match self.place(reference)? {
             Place::Pull(at, number) => {
                 let mut asked = json!({ "sha": head.as_str() });
-                if let Some(method) = method {
+                if let Some(method) = merging.method {
                     asked["merge_method"] = json!(method);
+                }
+                if let Some(title) = merging.title {
+                    asked["commit_title"] = json!(format!("{title} (#{number})"));
+                }
+                if let Some(message) = merging.message {
+                    asked["commit_message"] = json!(message);
                 }
                 let merged = match self.transport.put(
                     &format!("repos/{}/{}/pulls/{number}/merge", at.owner, at.name),

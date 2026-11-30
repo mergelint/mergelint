@@ -1324,10 +1324,24 @@ fn a_pull_request_is_merged_at_exactly_the_head_that_was_judged() {
     .unwrap();
     let api = api(&url);
     assert_eq!(
-        api.land("7", &at_head(), Some("squash")).unwrap().as_str(),
+        api.land(
+            "7",
+            &at_head(),
+            &mergelint_ports::Merging {
+                method: Some("squash"),
+                ..mergelint_ports::Merging::default()
+            }
+        )
+        .unwrap()
+        .as_str(),
         merged
     );
-    assert_eq!(api.land("#7", &at_head(), None).unwrap().as_str(), merged);
+    assert_eq!(
+        api.land("#7", &at_head(), &mergelint_ports::Merging::default())
+            .unwrap()
+            .as_str(),
+        merged
+    );
     let heard = heard.join().unwrap();
     assert!(
         heard[0]
@@ -1358,15 +1372,21 @@ fn a_pull_request_the_forge_does_not_merge_is_not_reported_as_landed() {
     .unwrap();
     let api = api(&url);
     assert_eq!(
-        api.land("7", &at_head(), None).unwrap_err().0,
+        api.land("7", &at_head(), &mergelint_ports::Merging::default())
+            .unwrap_err()
+            .0,
         "GitHub did not accept the request: Head branch was modified. Review and try the merge again. (HTTP 409); the pull request 7 is not merged"
     );
     assert_eq!(
-        api.land("7", &at_head(), None).unwrap_err().0,
+        api.land("7", &at_head(), &mergelint_ports::Merging::default())
+            .unwrap_err()
+            .0,
         "GitHub did not merge the pull request 7: Pull Request is not mergeable"
     );
     assert_eq!(
-        api.land("7", &at_head(), None).unwrap_err().0,
+        api.land("7", &at_head(), &mergelint_ports::Merging::default())
+            .unwrap_err()
+            .0,
         "GitHub took the request and did not say which commit the change landed as; it may be landed all the same, and nothing was recorded on it"
     );
     heard.join().unwrap();
@@ -1389,11 +1409,21 @@ fn a_commit_lands_by_moving_the_default_branch_forward_to_it_and_never_by_force(
     .unwrap();
     let api = api(&url);
     assert_eq!(
-        api.land(&head(), &at_head(), Some("squash")).unwrap(),
+        api.land(
+            &head(),
+            &at_head(),
+            &mergelint_ports::Merging {
+                method: Some("squash"),
+                ..mergelint_ports::Merging::default()
+            }
+        )
+        .unwrap(),
         at_head()
     );
     assert_eq!(
-        api.land(&head(), &at_head(), None).unwrap_err().0,
+        api.land(&head(), &at_head(), &mergelint_ports::Merging::default())
+            .unwrap_err()
+            .0,
         format!(
             "GitHub did not accept the request: Update is not a fast forward (HTTP 422); release/2 is at {}, not at {}",
             "f".repeat(40),
@@ -1402,7 +1432,9 @@ fn a_commit_lands_by_moving_the_default_branch_forward_to_it_and_never_by_force(
     );
     let other = Sha::parse(&"c".repeat(40)).unwrap();
     assert_eq!(
-        api.land(&head(), &other, None).unwrap_err().0,
+        api.land(&head(), &other, &mergelint_ports::Merging::default())
+            .unwrap_err()
+            .0,
         format!(
             "{} names the commit {}, and the change that was judged is at {other}",
             head(),
@@ -1444,12 +1476,19 @@ fn a_landing_whose_answer_is_lost_is_read_back_and_counts_when_the_change_is_in(
     .unwrap();
     let api = api(&url);
     assert_eq!(
-        api.land("7", &at_head(), None).unwrap(),
+        api.land("7", &at_head(), &mergelint_ports::Merging::default())
+            .unwrap(),
         Sha::parse(&merged_as).unwrap()
     );
-    assert_eq!(api.land(&head(), &at_head(), None).unwrap(), at_head());
     assert_eq!(
-        api.land("7", &at_head(), None).unwrap_err().0,
+        api.land(&head(), &at_head(), &mergelint_ports::Merging::default())
+            .unwrap(),
+        at_head()
+    );
+    assert_eq!(
+        api.land("7", &at_head(), &mergelint_ports::Merging::default())
+            .unwrap_err()
+            .0,
         "GitHub did not accept the request: We couldn't respond to your request in time. (HTTP 504); whether the pull request 7 is merged could not be read either (GitHub did not accept the request: We couldn't respond to your request in time. (HTTP 502)), so it may be landed: look before landing it again"
     );
     assert_eq!(heard.join().unwrap().len(), 7);
@@ -1483,7 +1522,9 @@ fn a_change_in_another_repository_or_on_another_host_is_not_landed_from_this_one
         );
         assert_eq!(api.admits(reference).unwrap_err().0, refused);
         assert_eq!(
-            api.land(reference, &at_head(), None).unwrap_err().0,
+            api.land(reference, &at_head(), &mergelint_ports::Merging::default())
+                .unwrap_err()
+                .0,
             refused
         );
         assert_eq!(api.ready(reference, &at_head()).unwrap_err().0, refused);
@@ -1519,7 +1560,10 @@ fn a_change_in_another_repository_or_on_another_host_is_not_landed_from_this_one
     .unwrap();
     for reference in ["7", "https://github.com/acme/widgets/pull/7"] {
         assert_eq!(
-            nowhere.land(reference, &at_head(), None).unwrap_err().0,
+            nowhere
+                .land(reference, &at_head(), &mergelint_ports::Merging::default())
+                .unwrap_err()
+                .0,
             format!(
                 "mergelint cannot tell which repository this is, so it cannot tell that {reference} is in it; set GITHUB_REPOSITORY to owner/name, or add an origin remote"
             )
@@ -1534,7 +1578,11 @@ fn a_change_named_by_its_own_repositorys_address_is_landed_whatever_the_letter_c
     let (url, heard) = http(vec![("200 OK", done.to_string())]).unwrap();
     assert_eq!(
         api(&url)
-            .land("https://github.com/Acme/Widgets/pull/7", &at_head(), None)
+            .land(
+                "https://github.com/Acme/Widgets/pull/7",
+                &at_head(),
+                &mergelint_ports::Merging::default()
+            )
             .unwrap()
             .as_str(),
         merged
@@ -1752,7 +1800,9 @@ fn a_read_back_that_finds_another_head_merged_or_cannot_say_where_the_branch_is_
     let api = api(&url);
     let refused = "GitHub did not accept the request: timeout (HTTP 504)";
     assert_eq!(
-        api.land("7", &at_head(), None).unwrap_err().0,
+        api.land("7", &at_head(), &mergelint_ports::Merging::default())
+            .unwrap_err()
+            .0,
         format!(
             "{refused}; the pull request 7 is merged, at {}, not at {}, the head that was judged",
             "e".repeat(40),
@@ -1760,20 +1810,26 @@ fn a_read_back_that_finds_another_head_merged_or_cannot_say_where_the_branch_is_
         )
     );
     assert_eq!(
-        api.land("7", &at_head(), None).unwrap_err().0,
+        api.land("7", &at_head(), &mergelint_ports::Merging::default())
+            .unwrap_err()
+            .0,
         format!(
             "{refused}; the pull request 7 is merged at {}, and GitHub did not say which commit it landed as; nothing was recorded on it",
             head()
         )
     );
     assert_eq!(
-        api.land(&head(), &at_head(), None).unwrap_err().0,
+        api.land(&head(), &at_head(), &mergelint_ports::Merging::default())
+            .unwrap_err()
+            .0,
         format!(
             "{refused}; whether the default branch moved could not be read either (GitHub did not accept the request: timeout (HTTP 502)), so it may be landed: look before landing it again"
         )
     );
     assert_eq!(
-        api.land(&head(), &at_head(), None).unwrap_err().0,
+        api.land(&head(), &at_head(), &mergelint_ports::Merging::default())
+            .unwrap_err()
+            .0,
         format!(
             "{refused}; whether the default branch moved could not be read either (GitHub did not say where it is), so it may be landed: look before landing it again"
         )
@@ -1794,4 +1850,33 @@ fn a_read_back_that_finds_another_head_merged_or_cannot_say_where_the_branch_is_
         json!({ "owner": "acme", "name": "widgets" })
     );
     assert_eq!(heard.len(), 10);
+}
+
+#[test]
+fn a_pull_request_lands_with_the_title_and_message_it_is_given() {
+    let merged = json!({ "merged": true, "sha": "e".repeat(40) });
+    let (url, heard) = http(vec![("200 OK", merged.to_string())]).unwrap();
+    api(&url)
+        .land(
+            "7",
+            &at_head(),
+            &mergelint_ports::Merging {
+                method: Some("squash"),
+                title: Some("fix(list): stop the flicker"),
+                message: Some(
+                    "It flickered.\n\nMergelint-Record: mergelint-checks sha=b result=pass",
+                ),
+            },
+        )
+        .unwrap();
+    let heard = heard.join().unwrap();
+    assert_eq!(
+        sent(&heard[0]),
+        json!({
+            "sha": head(),
+            "merge_method": "squash",
+            "commit_title": "fix(list): stop the flicker (#7)",
+            "commit_message": "It flickered.\n\nMergelint-Record: mergelint-checks sha=b result=pass"
+        })
+    );
 }

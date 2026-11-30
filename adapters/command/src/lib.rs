@@ -2,7 +2,7 @@ use mergelint_model::{
     Actor, Change, CiCheck, Comment, Moment, Outcome, Proposed, Pull, Sha, Span,
 };
 use mergelint_ports::{
-    ChangeSource, Lander, Merged, MergedSource, RecordWriter, RulesSource, SourceError,
+    ChangeSource, Lander, Merged, MergedSource, Merging, RecordWriter, RulesSource, SourceError,
 };
 use serde_json::Value;
 use std::io::Write;
@@ -238,10 +238,13 @@ impl MergedSource for CommandForge {
 }
 
 impl Lander for CommandForge {
-    fn land(&self, reference: &str, head: &Sha, method: Option<&str>) -> Result<Sha, SourceError> {
+    fn land(&self, reference: &str, head: &Sha, merging: &Merging<'_>) -> Result<Sha, SourceError> {
         let mut asked = vec!["land", reference, head.as_str()];
-        asked.extend(method);
-        let landed = json(&self.run(&asked, None)?).unwrap_or_default();
+        asked.extend(merging.method);
+        let written = (merging.title.is_some() || merging.message.is_some())
+            .then(|| serde_json::json!({ "title": merging.title, "message": merging.message }));
+        let written = written.map(|written| written.to_string());
+        let landed = json(&self.run(&asked, written.as_deref())?).unwrap_or_default();
         landed["landed_as"]
             .as_str()
             .and_then(|sha| Sha::parse(sha).ok())

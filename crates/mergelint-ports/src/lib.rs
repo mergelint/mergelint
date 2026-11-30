@@ -65,12 +65,19 @@ pub trait RuleCommand: fmt::Debug {
     fn judge(&self, rule: &RuleId, command: &str, change: &Change) -> Result<Vec<Found>, String>;
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Merging<'a> {
+    pub method: Option<&'a str>,
+    pub title: Option<&'a str>,
+    pub message: Option<&'a str>,
+}
+
 pub trait Lander: fmt::Debug {
     fn admits(&self, _reference: &str) -> Result<(), SourceError> {
         Ok(())
     }
 
-    fn land(&self, reference: &str, head: &Sha, method: Option<&str>) -> Result<Sha, SourceError>;
+    fn land(&self, reference: &str, head: &Sha, merging: &Merging<'_>) -> Result<Sha, SourceError>;
 
     fn ready(&self, reference: &str, head: &Sha) -> Result<(), SourceError>;
 }

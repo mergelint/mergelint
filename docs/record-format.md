@@ -10,8 +10,10 @@ specific commit. Records are the only evidence rules accept.
 - On a commit: in a comment on the commit, in the same form. A repository that
   uses no pull requests records there, and a pull request also counts the
   records on its head commit.
-- After a change merges: trailers on the commit that lands on `main`. Not built
-  yet.
+- After a change merges: trailers on the commit that lands on `main`, one
+  `Mergelint-Record:` trailer per record the change was judged by, when
+  `[land] message` asks for them. They are written for people and tools that
+  read the history; mergelint does not read them back.
 
 Nothing else stores them. Where a change stands is computed from its records
 each time it is asked.
