@@ -188,7 +188,9 @@ without reading every path. Adding the first `mergelint.toml`, tightening a
 rule, adding a check or protecting more loosens nothing. The change's own
 `mergelint.toml` is read from the forge at its head, and only when the change
 touches it; when it cannot be read, or does not read as rules, the change is
-stopped as if it loosened them, since nobody can say it does not.
+stopped as if it loosened them, since nobody can say it does not. `audit` does
+not judge this rule: a change already landed has no default branch from
+before it to compare with.
 
 ## Verifying again after a verdict
 

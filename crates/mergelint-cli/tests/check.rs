@@ -1196,3 +1196,35 @@ fn a_change_to_mergelint_toml_or_a_protected_path_is_asked_to_be_verified_at_the
         assert!(said.contains(asked), "{files:?}: {said}");
     }
 }
+
+#[test]
+fn verify_start_and_verdict_take_the_deepest_depth_for_a_change_to_mergelint_toml() {
+    let config = "extends = [\"mergelint/recommended\"]\n\n[[verify]]\nname = \"light\"\nonly = [\"*.toml\"]\nask = \"Read it.\"\n\n[[verify]]\nname = \"full\"\nask = \"Try it.\"\n";
+    let checkout = checkout("protected-verdict", config);
+    let head = checkout.head.clone();
+    let mut pull = Pull::at(&head);
+    pull.files = vec!["mergelint.toml".to_owned()];
+    fs::write(checkout.root.join("graphql.json"), pull.reply()).unwrap();
+    pull.comments = vec![comment(
+        "octo",
+        "OWNER",
+        &format!("<!--\nmergelint-verify-start sha={head} by=verifier-a\n-->\n### Verifying"),
+        "50",
+    )];
+    fs::write(checkout.root.join("graphql-after.json"), pull.reply()).unwrap();
+    let started = text(
+        checkout
+            .run(&["verify-start", "7", "--by", "verifier-a"])
+            .stdout,
+    );
+    assert!(started.contains("depth: full (Try it.)\n"), "{started}");
+    let _ = fs::remove_file(checkout.root.join("posted"));
+    checkout.run(&["verdict", "7", "PASS", "--by", "verifier-a"]);
+    let commented = checkout.commented().unwrap();
+    assert!(
+        commented.starts_with(&format!(
+            "<!--\nmergelint-verdict sha={head} verdict=PASS by=verifier-a depth=full\n-->\n"
+        )),
+        "{commented}"
+    );
+}

@@ -227,3 +227,48 @@ fn a_depth_given_a_pattern_it_did_not_have_is_named_even_when_the_pattern_is_nar
         ["it lets the depth light take paths it did not: docs/guides/**"]
     );
 }
+
+#[test]
+fn reordering_the_depths_rewording_records_and_widening_paths_are_named_too() {
+    let depths = "[[verify]]\nname = \"light\"\nonly = [\"docs/**\"]\nask = \"Read it.\"\n\n[[verify]]\nname = \"full\"\nask = \"Try it.\"\n";
+    let swapped = "[[verify]]\nname = \"full\"\nonly = [\"src/**\"]\nask = \"Try it.\"\n\n[[verify]]\nname = \"light\"\nonly = [\"docs/**\"]\nask = \"Read it.\"\n";
+    let reordered = said(&changed(&[(depths, swapped)]));
+    assert!(
+        reordered.contains(&"it reorders the depths".to_owned()),
+        "{reordered:?}"
+    );
+    let only_light = said(&changed(&[(
+        depths,
+        "[[verify]]\nname = \"light\"\nask = \"Read it.\"\n",
+    )]));
+    assert_eq!(
+        only_light,
+        [
+            "it lets the depth light take every path",
+            "it removes the depth full"
+        ]
+    );
+    for (from, to, expected) in [
+        (
+            "ask = \"Try it.\"\n",
+            "ask = \"Try it.\"\n\n[records]\nprefix = \"acme\"\n",
+            "it changes the records' prefix from mergelint to acme",
+        ),
+        (
+            "ask = \"Try it.\"\n",
+            "ask = \"Try it.\"\n\n[oracle]\nuse = \"jev\"\n",
+            "it changes the oracle",
+        ),
+        (
+            "run = \"cargo clippy\"",
+            "run = \"cargo clippy\"\nwhen = { paths = [\"src/**\"] }",
+            "it narrows the paths the check lint runs for",
+        ),
+    ] {
+        let lines = said(&changed(&[(from, to)]));
+        assert!(
+            lines.iter().any(|line| line == expected),
+            "{expected}: {lines:?}"
+        );
+    }
+}
