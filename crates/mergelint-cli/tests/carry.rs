@@ -43,6 +43,10 @@ struct Rebased {
 }
 
 fn rebased(name: &str, config: &str) -> Rebased {
+    caught_up(name, config, &["rebase", "--quiet"])
+}
+
+fn caught_up(name: &str, config: &str, how: &[&str]) -> Rebased {
     let root = fresh_folder(env!("CARGO_TARGET_TMPDIR"), name).unwrap();
     let folder = root.join("repository");
     let tools = root.join("tools");
@@ -66,7 +70,9 @@ fn rebased(name: &str, config: &str) -> Rebased {
     git(&folder, &["checkout", "--quiet", "main"]);
     let moved = commit("elsewhere.txt", "upstream\n", "the base moves");
     git(&folder, &["checkout", "--quiet", "work"]);
-    git(&folder, &["rebase", "--quiet", &moved]);
+    let mut catching_up = how.to_vec();
+    catching_up.push(&moved);
+    git(&folder, &catching_up);
     let head = git(&folder, &["rev-parse", "HEAD"]);
     Rebased {
         root,
@@ -243,7 +249,19 @@ fn a_rebase_that_changed_anything_of_the_change_is_not_recorded_as_replacing_it(
 
 #[test]
 fn a_pull_request_rebased_onto_a_moved_base_finds_the_verdict_it_replaces_by_itself() {
-    let rebased = rebased("carry-pull", CARRYING);
+    carries_on_the_pull_request(&rebased("carry-pull", CARRYING));
+}
+
+#[test]
+fn a_pull_request_that_merged_its_moved_base_in_carries_its_verdict_as_a_rebased_one_does() {
+    carries_on_the_pull_request(&caught_up(
+        "carry-pull-merged",
+        CARRYING,
+        &["merge", "--quiet", "--no-edit"],
+    ));
+}
+
+fn carries_on_the_pull_request(rebased: &Rebased) {
     let mut pull = Pull::at(&rebased.head);
     pull.files = vec!["guard.py".to_owned()];
     pull.comments = vec![comment(

@@ -231,6 +231,9 @@ carry = "same-patch"
   where verdicts build on earlier ones those of the commits it grew from, are
   then read with the change, by `can-merge` and `audit` alike.
 - Without `carry`, a record may still say `replaces=`, and nothing is carried.
+- A change brought up to date by merging the default branch into it, rather
+  than by rebasing, is replayed the same way: its head is then a merge
+  commit, and the replay has to give exactly its files.
 
 The replay is done by git as it comes, with nothing of this repository's or
 this user's merge settings, merge drivers or attributes: a rebase that only
