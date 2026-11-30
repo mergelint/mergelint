@@ -574,7 +574,7 @@ fn land_merges_a_pull_request_that_can_merge_and_nothing_else() {
 }
 
 #[test]
-fn land_shows_the_warnings_it_landed_with_and_refuses_a_change_from_elsewhere() {
+fn land_shows_the_warnings_it_landed_with_and_land_and_ready_refuse_a_change_from_elsewhere() {
     let head = "b".repeat(40);
     let merged = "e".repeat(40);
     let config = "extends = [\"mergelint/recommended\"]\n";
@@ -1412,7 +1412,7 @@ fn a_rule_whose_command_runs_at_land_is_left_until_then_and_judges_the_change_as
     assert_eq!(
         text(judged.stdout),
         format!(
-            "warn   team/merged  not judged yet: `{}` runs when the change lands\ncan merge\n",
+            "warn   team/merged  not judged here: `{}` runs only in `mergelint land`\ncan merge\n",
             finds.display()
         )
     );

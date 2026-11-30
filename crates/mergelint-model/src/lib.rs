@@ -176,9 +176,8 @@ pub enum Demand {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Runs {
-    #[default]
     EveryJudgment,
     AtLanding,
 }

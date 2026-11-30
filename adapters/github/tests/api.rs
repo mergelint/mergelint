@@ -1495,7 +1495,7 @@ fn a_landing_whose_answer_is_lost_is_read_back_and_counts_when_the_change_is_in(
 }
 
 #[test]
-fn a_change_in_another_repository_or_on_another_host_is_not_landed_from_this_one() {
+fn a_change_in_another_repository_or_on_another_host_is_not_landed_or_marked_ready_from_this_one() {
     let api = api("http://127.0.0.1:9");
     let commit = format!("https://github.com/elsewhere/widgets/commit/{}", head());
     for (reference, there) in [

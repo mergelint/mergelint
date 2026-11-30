@@ -537,7 +537,7 @@ pub fn evaluate_since(
                 Some(Ok(Answer::LeftForLanding)) => vec![(
                     Severity::Warn,
                     Found::nobody(format!(
-                        "not judged yet: `{command}` runs when the change lands"
+                        "not judged here: `{command}` runs only in `mergelint land`"
                     )),
                 )],
                 Some(Ok(Answer::Likelihood(_))) | None => vec![(

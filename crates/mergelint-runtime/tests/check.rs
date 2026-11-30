@@ -1726,7 +1726,7 @@ fn a_landing_the_forge_refuses_is_an_error_and_one_it_took_stands_without_its_re
 }
 
 #[test]
-fn a_change_from_somewhere_else_is_refused_before_it_is_read_or_judged() {
+fn a_change_from_somewhere_else_is_neither_landed_nor_marked_ready_nor_read_before() {
     let mut forge = forge("b");
     forge.admits = false;
     forge.readable.set(0);

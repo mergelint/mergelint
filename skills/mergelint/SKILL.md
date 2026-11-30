@@ -241,7 +241,7 @@ request it moves the default branch forward to that commit, never by force.
 
 When its last line begins `landed`, the change is in. Lines above it that
 begin `warn` are what it was landed with; say so when you report the landing.
-A warning `not judged yet: ... runs when the change lands` names a rule that
+A warning `not judged here: ... runs only in mergelint land` names a rule that
 only `land` judges: `can merge` before it does not promise that one, and
 `land` refuses with its findings when it finds something.
 It lands only a change of the repository you are in. When it ends `nothing

@@ -483,7 +483,7 @@ fn a_rule_that_runs_a_command_finds_what_the_command_found_and_stops_the_merge_w
         judged(Some(Ok(Answer::LeftForLanding))),
         [(
             Severity::Warn,
-            "not judged yet: `scripts/judge` runs when the change lands".to_owned()
+            "not judged here: `scripts/judge` runs only in `mergelint land`".to_owned()
         )]
     );
 }

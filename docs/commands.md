@@ -741,7 +741,7 @@ printed above the last line, as `can-merge` prints them, and counted in the
 comment it writes.
 
 A rule whose command runs `at = "land"` is judged here and nowhere else:
-`can-merge` and `next` show it as `not judged yet`, and `land` runs it before
+`can-merge` and `next` show it as `not judged here`, and `land` runs it before
 it merges, so a change that can merge there may still be refused here. See
 [rule-command.md](rule-command.md).
 

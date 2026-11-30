@@ -43,7 +43,7 @@ Everywhere else, `can-merge`, `next`, `ready`, the `now:` lines and `audit`,
 it is not run, and the rule gives a warning instead:
 
 ```text
-warn   team/merged-compiles  not judged yet: `scripts/merged-compile` runs when the change lands
+warn   team/merged-compiles  not judged here: `scripts/merged-compile` runs only in `mergelint land`
 ```
 
 So `can merge` before landing means that what is judged before landing found
