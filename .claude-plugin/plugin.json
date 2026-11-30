@@ -1,7 +1,7 @@
 {
   "name": "mergelint",
   "description": "A linter for changes: safely auto-merge your agents' work, only when it was checked and independently verified.",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "author": {
     "name": "The mergelint contributors"
   },

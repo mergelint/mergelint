@@ -12,8 +12,8 @@ publishes the GitHub release; nothing else runs in GitHub Actions.
 2. Tag the commit on `main` that carries it and push the tag:
 
    ```sh
-   git tag v0.1.1 <commit>
-   git push origin v0.1.1
+   git tag v0.2.0 <commit>
+   git push origin v0.2.0
    ```
 
 The workflow refuses a tag that is not the version in `Cargo.toml`.

@@ -526,12 +526,14 @@ line of the budget with `what`, `spent`, `allowed` and `over`; `spent` and
 `{"percent"}` for what it may be, `{"seconds"}` for a time, `{"count"}` for a
 count, and `null` when not known.
 
-Times are given two ways. The line on each check's time and every line of
-the budget keep their seconds, as `2h 11m 20s`. The median and longest of the
-other times, from the first checks to landing, to the passing verdict and
-from it to landing, and the time the checks of a change took, and the medians
-`--compare` gives, are in whole minutes, as `1h03m`, or in seconds under a
-minute.
+In the text `stats` prints, times are given two ways; in JSON they are whole
+seconds or milliseconds, as named. The line on each check's time and every
+line of the budget keep their seconds, as `2h 11m 20s`. The median and
+longest of the other times, from the first checks to landing, to the passing
+verdict and from it to landing, and the time the checks of a change took, the
+medians `--compare` gives, and each change's time to land in the list of
+those that failed first, are in whole minutes, as `1h03m`, or in seconds
+under a minute.
 
 ## `mergelint audit [--limit <n>]`
 

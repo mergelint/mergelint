@@ -48,17 +48,25 @@ ask  = "Read the diff against what the messages claim, then try for real, in a c
 
 ## Status
 
-Early. `mergelint check <pull request>` runs the checks a repository declares
-and records the result on the pull request. `mergelint can-merge <pull request>`
-reads the pull request, its records and its CI results, and judges it by the
-rules in the default branch's `mergelint.toml`. `mergelint verdict` records a verifier's verdict,
-`mergelint next` says whose move it is, `mergelint land` merges a change only
-when it can merge, and `mergelint audit` shows what the rules would have
-caught in what is already merged. A change is a pull request
-or, without one, a commit. They reach GitHub with a token or through the GitHub
-CLI, and any other forge through a command a repository names. Releases are
-built for macOS and Linux; see Install. [docs/commands.md](docs/commands.md) says what is built and what is
-planned.
+Released for macOS and Linux; see Install. A change is a pull request or,
+without one, a commit, on GitHub through a token or the GitHub CLI, or on any
+other forge through a command a repository names.
+
+- `check` runs the checks a repository declares, remembers what passed, and
+  records each result and how long it took on the change.
+- `can-merge` and `next` judge a change by the rules on the default branch
+  and say whose move it is; `verify-start` and `verdict` record an independent
+  verification, at the depth the change's paths ask for.
+- `land` merges only a change that can merge, at the commit it judged, and can
+  write the records it was judged by into the commit that lands. A change
+  that loosens `mergelint.toml` is left to a person.
+- `audit` and `stats` look back at what reached the default branch: what the
+  rules would have caught, how verification went, what each check costs and
+  catches, and, split at a commit or against a `[budget]`, whether a change to
+  the process helped.
+- `doctor` says what is set up, and `update` installs the newest release.
+
+[docs/commands.md](docs/commands.md) says what is built and what is planned.
 
 ## Install
 
@@ -69,7 +77,7 @@ gh release download --repo mergelint/mergelint --pattern install.sh --output - |
 The script downloads the binary built for this machine (macOS or Linux, Apple
 silicon, ARM or x86-64), checks its SHA-256 against the release's
 `SHA256SUMS`, and puts it in `~/.local/bin`, or in `MERGELINT_INSTALL_DIR`.
-`MERGELINT_VERSION=v0.1.1` installs that release instead of the newest. The
+`MERGELINT_VERSION=v0.2.0` installs that release instead of the newest. The
 GitHub CLI reaches the repository while it is private, logged in or with
 `GH_TOKEN` set; once it is public, `curl` does too:
 
