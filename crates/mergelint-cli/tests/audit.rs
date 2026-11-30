@@ -508,6 +508,38 @@ fn stats_splits_the_changes_at_a_commit_and_counts_reverts_and_ci_that_failed_af
     );
     let missing = stats_in(&folder, &tools, &["--compare", "1234567"]);
     assert_eq!(missing.status.code(), Some(3));
+    let by_head = stats_in(&folder, &tools, &["--compare", "fffffff"]);
+    assert_eq!(
+        String::from_utf8(by_head.stderr).unwrap(),
+        "mergelint: fffffff names more than one of the changes read; give more of the commit's hash\n",
+        "the head of each change is searched too, and all three share it"
+    );
+    let every: Value =
+        serde_json::from_slice(&stats_in(&folder, &tools, &["--json"]).stdout).unwrap();
+    assert_eq!(
+        (
+            &every["reverts"],
+            &every["red_after_landing"],
+            &every["ci_known"]
+        ),
+        (&json!(1), &json!(1), &json!(2))
+    );
+    assert_eq!(
+        (
+            &every["rounds"][0]["checks"],
+            &every["rounds"][0]["revert"],
+            &every["rounds"][0]["red_after_landing"],
+            &every["rounds"][0]["landed_as"],
+            &every["rounds"][1]["red_after_landing"],
+        ),
+        (
+            &json!(90),
+            &json!(true),
+            &json!(true),
+            &json!(sha('a')),
+            &Value::Null
+        )
+    );
     assert_eq!(
         stats_in(&folder, &tools, &["--compare", "#2", "--check"])
             .status
@@ -523,9 +555,9 @@ fn stats_check_weighs_the_changes_against_the_budget_and_fails_when_one_line_is_
     let checked = stats_in(&folder, &tools, &["--check"]);
     assert_eq!(
         String::from_utf8(checked.stdout).unwrap(),
-        "over  failed verification before landing: 66% (at most 50%)\n\
-         ok    reverts: 1 (at most 1)\n\
-         over  changes whose landed commit failed CI: 1 (at most 0)\n\
+        "over  failed verification before landing: 66% (2 of 3), at most 50%\n\
+         ok    reverts: 1, at most 1\n\
+         over  changes whose landed commit failed CI: 1, at most 0\n\
          2 over budget\n"
     );
     assert_eq!(checked.status.code(), Some(1));
@@ -544,7 +576,7 @@ fn stats_check_weighs_the_changes_against_the_budget_and_fails_when_one_line_is_
     let within = stats_in(&folder, &tools, &["--check"]);
     assert_eq!(
         String::from_utf8(within.stdout).unwrap(),
-        "ok    reverts: 1 (at most 1)\nwithin budget\n"
+        "ok    reverts: 1, at most 1\nwithin budget\n"
     );
     assert_eq!(within.status.code(), Some(0));
     fs::write(

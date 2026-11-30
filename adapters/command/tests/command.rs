@@ -108,10 +108,12 @@ fn merged_changes_are_listed_and_one_the_command_could_not_read_is_kept() {
         "merged",
         &json!([
             { "reference": "!9", "change": pull(json!([])), "landed_as": "c".repeat(40), "landed_ci": "failed" },
-            { "reference": "!8", "error": "too large to read" }
+            { "reference": "!8", "error": "too large to read" },
+            { "reference": "!7", "change": pull(json!([])), "landed_ci": "passed" },
+            { "reference": "!6", "change": pull(json!([])), "landed_ci": "pending" }
         ]),
     );
-    let merged = forge(&command).merged(2).unwrap();
+    let merged = forge(&command).merged(4).unwrap();
     assert_eq!(merged[0].reference, "!9");
     assert_eq!(merged[0].title, "fix(list): stop the flicker");
     assert_eq!(
@@ -128,6 +130,13 @@ fn merged_changes_are_listed_and_one_the_command_could_not_read_is_kept() {
         (merged[1].landed_as.clone(), merged[1].landed_ci),
         (None, None)
     );
+    assert_eq!(
+        (merged[2].landed_ci, merged[3].landed_ci),
+        (
+            Some(mergelint_model::Outcome::Passed),
+            Some(mergelint_model::Outcome::Pending)
+        )
+    );
     assert!(merged[0].change.is_ok());
     assert_eq!(merged[1].reference, "!8");
     assert_eq!(
@@ -136,7 +145,7 @@ fn merged_changes_are_listed_and_one_the_command_could_not_read_is_kept() {
     );
     assert_eq!(
         fs::read_to_string(folder("merged").join("asked")).unwrap(),
-        "merged\n2\n"
+        "merged\n4\n"
     );
 }
 

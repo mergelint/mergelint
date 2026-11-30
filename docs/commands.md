@@ -464,8 +464,9 @@ failed verification first:
   times counts three runs.
 
 With `--compare <commit>`, the changes read are split at the change that
-landed as that commit, given whole or by at least seven of its hex digits, or
-at the change a reference such as `#14` names. That change is left out, and
+landed as that commit, or whose head is that commit, given whole or by at
+least seven of its hex digits, or at the change a reference such as `#14`
+names; one that names more than one change is refused. That change is left out, and
 the same measures are given for those that landed before it and after it:
 
 ```text
@@ -497,13 +498,14 @@ unproven_checks = 0         # checks that never failed in ten runs or more
 ```
 
 ```text
-over  failed verification before landing: 66% (at most 40%)
-ok    reverts: 1 (at most 1)
+over  failed verification before landing: 66% (2 of 3), at most 40%
+ok    reverts: 1, at most 1
 1 over budget
 ```
 
 Each line given is weighed, and only those; a measure with nothing to measure
-it by, such as times no comment says, is `not known` and not over. The last
+it by, such as times no comment says, is `not known` and not over. A share is
+weighed by its count, so 1 of 3 is over 33 percent, and a time to the second. The last
 line is `within budget` or how many lines are over, and the exit code is `0`
 or `1`, so a script or an agent's loop can stop on it. Without a `[budget]`
 the exit code is `3`. `--check` and `--compare` do not go together.

@@ -435,7 +435,7 @@ fn history() -> Landed {
         Box::leak(letter.to_string().repeat(40).into_boxed_str())
     };
     Landed(vec![
-        (at('e'), "fix: e", Some(Outcome::Failed), false),
+        (at('e'), "revert(ui): e", Some(Outcome::Failed), false),
         (at('d'), "Revert \"feat: c\"", Some(Outcome::Passed), false),
         (at('c'), "feat: c", None, true),
         (at('b'), "revert: b", Some(Outcome::Pending), true),
@@ -448,7 +448,7 @@ fn reverts_and_landed_commits_that_failed_ci_are_counted() {
     let stats = stats(&history(), 30, false).unwrap();
     assert_eq!(
         (stats.reverts(), stats.red_after_landing(), stats.ci_known()),
-        (2, 1, 3)
+        (3, 1, 3)
     );
 }
 
@@ -514,7 +514,7 @@ fn each_line_of_the_budget_is_weighed_and_one_without_data_is_not_over() {
         failed_first_percent: Some(30),
         to_land_minutes: Some(10),
         check_minutes: Some(5),
-        reverts: Some(2),
+        reverts: Some(3),
         red_after_landing: Some(0),
         unproven_checks: Some(0),
     };
@@ -527,7 +527,7 @@ fn each_line_of_the_budget_is_weighed_and_one_without_data_is_not_over() {
         [
             (
                 "failed verification before landing",
-                Amount::Percent(40),
+                Amount::Share { part: 2, whole: 5 },
                 Amount::Percent(30),
                 true
             ),
@@ -543,7 +543,7 @@ fn each_line_of_the_budget_is_weighed_and_one_without_data_is_not_over() {
                 Amount::Seconds(300),
                 false
             ),
-            ("reverts", Amount::Count(2), Amount::Count(2), false),
+            ("reverts", Amount::Count(3), Amount::Count(3), false),
             (
                 "changes whose landed commit failed CI",
                 Amount::Count(1),
@@ -559,4 +559,72 @@ fn each_line_of_the_budget_is_weighed_and_one_without_data_is_not_over() {
         ]
     );
     assert!(budgeted(&stats, &Budget::default()).is_empty());
+}
+
+#[test]
+fn a_share_is_weighed_exactly_and_known_times_are_weighed_in_seconds() {
+    let third = Landed(vec![
+        ("cccccccccccccccccccccccccccccccccccccccc", "c", None, true),
+        ("dddddddddddddddddddddddddddddddddddddddd", "d", None, false),
+        ("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "e", None, false),
+    ]);
+    let shared = stats(&third, 30, false).unwrap();
+    let share = Budget {
+        failed_first_percent: Some(33),
+        ..Budget::default()
+    };
+    assert!(
+        budgeted(&shared, &share)[0].over,
+        "1 of 3 is more than 33 in a hundred"
+    );
+    let timed = stats(&History, 30, false).unwrap();
+    let median = timed.spread(|spans| spans.to_land).unwrap().median;
+    let minutes = u64::try_from(median / 60).unwrap();
+    let weigh = |allowed: u64| {
+        budgeted(
+            &timed,
+            &Budget {
+                to_land_minutes: Some(allowed),
+                ..Budget::default()
+            },
+        )
+        .remove(0)
+    };
+    assert_eq!(weigh(minutes + 1).spent, Amount::Seconds(median));
+    assert!(!weigh(minutes + 1).over);
+    assert!(weigh(minutes.saturating_sub(1)).over);
+    let checked = stats(
+        &Listed(vec![landed(
+            'b',
+            &["src/lib.rs"],
+            &[(
+                format!(
+                    "mergelint-checks sha={} result=pass check=test ms=90000",
+                    sha('b')
+                ),
+                0,
+            )],
+        )]),
+        30,
+        false,
+    )
+    .unwrap();
+    let check_budget = |allowed: u64| {
+        budgeted(
+            &checked,
+            &Budget {
+                check_minutes: Some(allowed),
+                ..Budget::default()
+            },
+        )
+        .remove(0)
+    };
+    assert_eq!(
+        (
+            check_budget(1).spent,
+            check_budget(1).over,
+            check_budget(2).over
+        ),
+        (Amount::Seconds(90), true, false)
+    );
 }

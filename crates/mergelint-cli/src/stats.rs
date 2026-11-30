@@ -70,8 +70,9 @@ pub fn run(asked: &Asked<'_>) -> Result<(String, bool), String> {
 
 fn amount(amount: Amount) -> String {
     match amount {
+        Amount::Share { part, whole } => format!("{}% ({part} of {whole})", part * 100 / whole),
         Amount::Percent(percent) => format!("{percent}%"),
-        Amount::Seconds(seconds) => took(seconds),
+        Amount::Seconds(seconds) => spent(u64::try_from(seconds).unwrap_or(0) * 1_000),
         Amount::Count(count) => count.to_string(),
         Amount::Unknown => "not known".to_owned(),
     }
@@ -79,6 +80,7 @@ fn amount(amount: Amount) -> String {
 
 fn amount_json(amount: Amount) -> Value {
     match amount {
+        Amount::Share { part, whole } => json!({ "part": part, "whole": whole }),
         Amount::Percent(percent) => json!({ "percent": percent }),
         Amount::Seconds(seconds) => json!({ "seconds": seconds }),
         Amount::Count(count) => json!({ "count": count }),
@@ -91,7 +93,7 @@ fn render_budget(weighed: &[Budgeted], over: usize) -> String {
     for line in weighed {
         let word = if line.over { "over" } else { "ok  " };
         text.push_str(&format!(
-            "{word}  {}: {} (at most {})\n",
+            "{word}  {}: {}, at most {}\n",
             line.what,
             amount(line.spent),
             amount(line.allowed)

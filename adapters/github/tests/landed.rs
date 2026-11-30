@@ -95,7 +95,8 @@ fn the_default_branch_is_walked_newest_first_as_pull_requests_and_commits_in_one
                 ],
             ))
             .unwrap();
-            reply["data"]["repository"]["c0"]["statusCheckRollup"] = json!({ "state": "FAILURE" });
+            reply["data"]["repository"]["c0"]["statusCheckRollup"] = json!({ "state": "PENDING" });
+            reply["data"]["repository"]["c1"]["statusCheckRollup"] = json!({ "state": "ERROR" });
             reply["data"]["repository"]["c2"]["statusCheckRollup"] = json!({ "state": "SUCCESS" });
             reply.to_string()
         }),
@@ -112,8 +113,8 @@ fn the_default_branch_is_walked_newest_first_as_pull_requests_and_commits_in_one
     assert_eq!(
         landed,
         [
-            (Some(a.as_str()), Some(Outcome::Failed)),
-            (Some(b.as_str()), None),
+            (Some(a.as_str()), Some(Outcome::Pending)),
+            (Some(b.as_str()), Some(Outcome::Failed)),
             (Some(c.as_str()), Some(Outcome::Passed)),
         ]
     );

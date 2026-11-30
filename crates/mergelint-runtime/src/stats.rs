@@ -365,6 +365,7 @@ pub fn compared(
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Amount {
+    Share { part: usize, whole: usize },
     Percent(u32),
     Seconds(i64),
     Count(usize),
@@ -383,7 +384,9 @@ pub fn budgeted(stats: &Stats, budget: &Budget) -> Vec<Budgeted> {
     let mut said = Vec::new();
     let mut weigh = |what: &'static str, spent: Amount, allowed: Amount| {
         let over = match (spent, allowed) {
-            (Amount::Percent(spent), Amount::Percent(allowed)) => spent > allowed,
+            (Amount::Share { part, whole }, Amount::Percent(allowed)) => {
+                part * 100 > usize::try_from(allowed).unwrap_or(usize::MAX) * whole
+            }
             (Amount::Seconds(spent), Amount::Seconds(allowed)) => spent > allowed,
             (Amount::Count(spent), Amount::Count(allowed)) => spent > allowed,
             _ => false,
@@ -399,9 +402,10 @@ pub fn budgeted(stats: &Stats, budget: &Budget) -> Vec<Budgeted> {
     if let Some(percent) = budget.failed_first_percent {
         let spent = match read {
             0 => Amount::Unknown,
-            _ => Amount::Percent(
-                u32::try_from(stats.failed_first() * 100 / read).unwrap_or(u32::MAX),
-            ),
+            whole => Amount::Share {
+                part: stats.failed_first(),
+                whole,
+            },
         };
         weigh(
             "failed verification before landing",
