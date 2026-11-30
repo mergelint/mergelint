@@ -1327,6 +1327,69 @@ mod tests {
     }
 
     #[test]
+    fn the_records_a_judgment_reads_are_the_newest_at_the_head_and_carried_ones_only_where_verdicts_carry()
+     {
+        let head = "b".repeat(40);
+        let earlier = "a".repeat(40);
+        let comments = |evidence: &Evidence| -> (Vec<Option<String>>, Option<Option<String>>) {
+            (
+                evidence
+                    .checks
+                    .iter()
+                    .map(|record| record.comment.clone())
+                    .collect(),
+                evidence
+                    .verdict
+                    .as_ref()
+                    .map(|record| record.comment.clone()),
+            )
+        };
+        let c = |index: usize| Some(format!("c{index}"));
+        let carried = assembled(&[
+            (
+                "octo",
+                format!("mergelint-verdict sha={earlier} verdict=PASS by=v1"),
+            ),
+            ("octo", format!("mergelint-checks sha={head} result=fail")),
+            (
+                "octo",
+                format!("mergelint-checks sha={head} result=pass check=rust"),
+            ),
+            (
+                "octo",
+                format!("mergelint-checks sha={head} result=pass replaces={earlier}"),
+            ),
+        ]);
+        let evidence = carried.evidence(true);
+        assert_eq!(comments(&evidence), (vec![c(2), c(3)], Some(c(0))));
+        assert_eq!(evidence.replaces, [Sha::parse(&earlier).unwrap()]);
+        assert_eq!(comments(&carried.evidence(false)), (vec![c(2), c(3)], None));
+        let failing = assembled(&[
+            (
+                "octo",
+                format!("mergelint-verdict sha={earlier} verdict=PASS by=v1"),
+            ),
+            (
+                "octo",
+                format!("mergelint-checks sha={head} result=pass replaces={earlier}"),
+            ),
+            ("octo", format!("mergelint-checks sha={head} result=fail")),
+        ]);
+        assert_eq!(comments(&failing.evidence(true)), (vec![c(2)], None));
+        let twice = assembled(&[
+            (
+                "octo",
+                format!("mergelint-verdict sha={head} verdict=FAIL by=v1"),
+            ),
+            (
+                "octo",
+                format!("mergelint-verdict sha={head} verdict=PASS by=v2"),
+            ),
+        ]);
+        assert_eq!(comments(&twice.evidence(false)), (Vec::new(), Some(c(1))));
+    }
+
+    #[test]
     fn a_checks_record_may_name_the_one_check_it_is_about_and_no_other_record_may() {
         let sha = Sha::parse(&"b".repeat(40)).unwrap();
         let about = Scope {
