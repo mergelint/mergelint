@@ -526,9 +526,12 @@ line of the budget with `what`, `spent`, `allowed` and `over`; `spent` and
 `{"percent"}` for what it may be, `{"seconds"}` for a time, `{"count"}` for a
 count, and `null` when not known.
 
-The times of the checks, in their own lines and in the budget, keep their
-seconds, as `2h 11m 20s`; the times from the first checks to landing and to
-the verdict are given in minutes.
+Times are given two ways. The line on each check's time and every line of
+the budget keep their seconds, as `2h 11m 20s`. The median and longest of the
+other times, from the first checks to landing, to the passing verdict and
+from it to landing, and the time the checks of a change took, and the medians
+`--compare` gives, are in whole minutes, as `1h03m`, or in seconds under a
+minute.
 
 ## `mergelint audit [--limit <n>]`
 
