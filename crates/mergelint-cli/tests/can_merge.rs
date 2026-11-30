@@ -1491,3 +1491,47 @@ fn a_pull_request_lands_with_its_title_and_description_and_the_records_it_was_ju
         )
     );
 }
+
+#[test]
+fn trailers_join_those_a_description_ends_in_and_a_rebase_is_sent_no_message() {
+    let head = "b".repeat(40);
+    let landing = |name: &str, config: &str, body: &str| -> serde_json::Value {
+        let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), name).unwrap();
+        github_cli(&folder.join("tools"), &folder).unwrap();
+        fs::write(folder.join("mergelint.toml"), config).unwrap();
+        fs::write(
+            folder.join("merge.json"),
+            format!("{{\"sha\":\"{}\",\"merged\":true}}", "c".repeat(40)),
+        )
+        .unwrap();
+        let mut pull = Pull::at(&head);
+        pull.body = body.to_owned();
+        pull.comments = vec![
+            comment("hubot", "MEMBER", &checks().1, "00"),
+            comment("hubot", "MEMBER", &verdict("PASS"), "01"),
+        ];
+        fs::write(folder.join("graphql.json"), pull.reply()).unwrap();
+        let landed = at(&folder, &[], &["land", "7"]);
+        assert_eq!(landed.status.code(), Some(0), "{}", text(landed.stderr));
+        serde_json::from_str(&fs::read_to_string(folder.join("merged")).unwrap()).unwrap()
+    };
+    let config = "extends = [\"mergelint/recommended\"]\n\n[land]\nmethod = \"squash\"\nmessage = \"pull-request\"\n";
+    let credited = landing(
+        "land-co-authored",
+        config,
+        "It flickered.\n\nCo-authored-by: Ada <ada@example.invalid>\n",
+    );
+    assert_eq!(
+        credited["commit_message"],
+        format!(
+            "It flickered.\n\nCo-authored-by: Ada <ada@example.invalid>\nMergelint-Record: mergelint-checks sha={head} result=pass by=hubot\nMergelint-Record: mergelint-verdict sha={head} verdict=PASS by=hubot"
+        )
+    );
+    let rebased = landing(
+        "land-rebased",
+        &config.replace("squash", "rebase"),
+        "It flickered.\n",
+    );
+    assert!(rebased.get("commit_title").is_none(), "{rebased}");
+    assert!(rebased.get("commit_message").is_none(), "{rebased}");
+}

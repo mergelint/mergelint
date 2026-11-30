@@ -856,13 +856,28 @@ fn landing_message(change: &Change, config: &Config) -> (Option<String>, Option<
         ("", true) => None,
         ("", false) => Some(trailers.clone()),
         (text, true) => Some(text.to_owned()),
+        (text, false) if ends_in_trailers(text) => Some(format!("{text}\n{trailers}")),
         (text, false) => Some(format!("{text}\n\n{trailers}")),
     };
     match config.land_message {
+        _ if config.land_method.as_deref() == Some("rebase") => (None, None),
         LandMessage::ForgeDefault => (None, None),
         LandMessage::Records => (None, joined("")),
         LandMessage::PullRequest => (Some(change.title.clone()), joined(&change.body)),
     }
+}
+
+fn ends_in_trailers(text: &str) -> bool {
+    let last = text.rsplit("\n\n").next().unwrap_or_default();
+    last.lines().all(|line| {
+        line.split_once(": ").is_some_and(|(token, value)| {
+            !token.is_empty()
+                && !value.trim().is_empty()
+                && token
+                    .chars()
+                    .all(|letter| letter.is_ascii_alphanumeric() || letter == '-')
+        })
+    })
 }
 
 pub fn land(

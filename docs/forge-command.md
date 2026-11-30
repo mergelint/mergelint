@@ -117,7 +117,8 @@ when its head is no longer that commit, and never force anything. `method` is
 `merge`, `squash` or `rebase` when `mergelint.toml` names one. When
 `[land] message` is set, standard input holds the title and message the
 commit that lands should have, either `null` when mergelint leaves it to the
-forge:
+forge; otherwise, and for `rebase`, standard input is empty. The title is the
+change's own, with nothing added:
 
 ```json
 { "title": "fix(list): stop the flicker", "message": "Mergelint-Record: ..." }
