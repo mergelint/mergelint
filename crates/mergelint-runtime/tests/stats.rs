@@ -628,3 +628,11 @@ fn a_share_is_weighed_exactly_and_known_times_are_weighed_in_seconds() {
         (Amount::Seconds(90), true, false)
     );
 }
+
+#[test]
+fn a_duration_keeps_its_seconds_however_long_it_is() {
+    assert_eq!(
+        [500, 1_000, 59_999, 90_000, 3_600_000, 7_230_000].map(mergelint_runtime::spent),
+        ["<1s", "1s", "59s", "1m 30s", "1h 00m 00s", "2h 00m 30s"]
+    );
+}

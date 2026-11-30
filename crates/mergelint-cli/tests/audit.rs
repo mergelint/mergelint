@@ -550,22 +550,25 @@ fn stats_splits_the_changes_at_a_commit_and_counts_reverts_and_ci_that_failed_af
 
 #[test]
 fn stats_check_weighs_the_changes_against_the_budget_and_fails_when_one_line_is_over() {
-    let budget = "extends = [\"mergelint/recommended\"]\n\n[budget]\nfailed_first_percent = 50\nreverts = 1\nred_after_landing = 0\n";
+    let budget = "extends = [\"mergelint/recommended\"]\n\n[budget]\nfailed_first_percent = 50\ncheck_minutes = 1\nreverts = 1\nred_after_landing = 0\n";
     let (folder, tools) = three_landed("stats-budget", budget);
     let checked = stats_in(&folder, &tools, &["--check"]);
     assert_eq!(
         String::from_utf8(checked.stdout).unwrap(),
         "over  failed verification before landing: 66% (2 of 3), at most 50%\n\
+         over  median time the checks of a change took: 1m 30s, at most 1m 00s\n\
          ok    reverts: 1, at most 1\n\
          over  changes whose landed commit failed CI: 1, at most 0\n\
-         2 over budget\n"
+         3 over budget\n"
     );
     assert_eq!(checked.status.code(), Some(1));
     let json: Value =
         serde_json::from_slice(&stats_in(&folder, &tools, &["--check", "--json"]).stdout).unwrap();
     assert_eq!(json["within_budget"], false);
+    assert_eq!(json["budget"][0]["spent"], json!({ "part": 2, "whole": 3 }));
+    assert_eq!(json["budget"][1]["spent"], json!({ "seconds": 90 }));
     assert_eq!(
-        json["budget"][1],
+        json["budget"][2],
         json!({ "what": "reverts", "spent": { "count": 1 }, "allowed": { "count": 1 }, "over": false })
     );
     fs::write(

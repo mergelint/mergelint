@@ -95,8 +95,7 @@ fn the_default_branch_is_walked_newest_first_as_pull_requests_and_commits_in_one
                 ],
             ))
             .unwrap();
-            reply["data"]["repository"]["c0"]["statusCheckRollup"] = json!({ "state": "PENDING" });
-            reply["data"]["repository"]["c1"]["statusCheckRollup"] = json!({ "state": "ERROR" });
+            reply["data"]["repository"]["c0"]["statusCheckRollup"] = json!({ "state": "FAILURE" });
             reply["data"]["repository"]["c2"]["statusCheckRollup"] = json!({ "state": "SUCCESS" });
             reply.to_string()
         }),
@@ -113,8 +112,8 @@ fn the_default_branch_is_walked_newest_first_as_pull_requests_and_commits_in_one
     assert_eq!(
         landed,
         [
-            (Some(a.as_str()), Some(Outcome::Pending)),
-            (Some(b.as_str()), Some(Outcome::Failed)),
+            (Some(a.as_str()), Some(Outcome::Failed)),
+            (Some(b.as_str()), None),
             (Some(c.as_str()), Some(Outcome::Passed)),
         ]
     );
@@ -699,4 +698,32 @@ fn a_landed_pull_request_with_more_ci_checks_than_one_page_is_judged_from_all_of
     assert_eq!(merged[0].change.as_ref().unwrap().ci.len(), 2);
     let heard = heard.join().unwrap();
     assert_eq!(sent(&heard[2])["variables"]["sha"], sha('f'));
+}
+
+#[test]
+fn a_landed_commit_whose_ci_errs_counts_as_failed_and_one_still_running_as_pending() {
+    let (a, b) = (sha('a'), sha('b'));
+    let mut reply: Value = serde_json::from_str(&landed(
+        HERE,
+        &[
+            (&a, Some(pull(14).merged_into(HERE))),
+            (&b, Some(pull(13).merged_into(HERE))),
+        ],
+    ))
+    .unwrap();
+    reply["data"]["repository"]["c0"]["statusCheckRollup"] = json!({ "state": "ERROR" });
+    reply["data"]["repository"]["c1"]["statusCheckRollup"] = json!({ "state": "PENDING" });
+    let (url, _) = http(vec![
+        ("200 OK", line(&[(&a, Some(&b)), (&b, None)])),
+        ("200 OK", reply.to_string()),
+    ])
+    .unwrap();
+    let merged = api(&url).merged(2).unwrap();
+    assert_eq!(
+        merged
+            .iter()
+            .map(|merged| merged.landed_ci)
+            .collect::<Vec<_>>(),
+        [Some(Outcome::Failed), Some(Outcome::Pending)]
+    );
 }
