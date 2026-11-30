@@ -66,10 +66,13 @@ Commands:
                             prints it as JSON
   audit [--limit <n>]       Judge the last changes that reached the default branch,
                             with or without a pull request, by today's rules
-  stats [--limit <n>] [--json]
+  stats [--limit <n>] [--json] [--compare <commit> | --check]
                             How the last changes that reached the default
                             branch went: verdicts that failed first, time from
-                            the first checks to landing, the files most touched
+                            the first checks to landing, the files most touched,
+                            what the checks cost and catch, reverts, CI that
+                            failed after landing; --compare splits them at a
+                            commit, --check weighs them against [budget]
   rules                     List the rules and presets the installed plugins define
   doctor                    Say what is set up here and what is not: git, mergelint.toml,
                             the commands it runs, the forge and what you may do there
@@ -128,7 +131,9 @@ fn main() -> ExitCode {
             None => fail(USAGE, USAGE_ERROR),
         },
         ["stats", rest @ ..] => {
-            let Some((given, plain)) = options(rest, &["--limit"], &["--json"]) else {
+            let Some((given, plain)) =
+                options(rest, &["--limit", "--compare"], &["--json", "--check"])
+            else {
                 return fail(USAGE, USAGE_ERROR);
             };
             let limit = match given.value("--limit").map(str::parse::<usize>) {
@@ -136,10 +141,19 @@ fn main() -> ExitCode {
                 Some(Ok(limit)) if (1..=200).contains(&limit) => limit,
                 Some(_) => return fail(USAGE, USAGE_ERROR),
             };
-            if !plain.is_empty() {
+            if !plain.is_empty() || (given.has("--check") && given.value("--compare").is_some()) {
                 return fail(USAGE, USAGE_ERROR);
             }
-            told(stats::run(limit, given.has("--json")))
+            let asked = stats::Asked {
+                limit,
+                json: given.has("--json"),
+                compare: given.value("--compare"),
+                check: given.has("--check"),
+            };
+            match stats::run(&asked) {
+                Ok((text, fine)) => answer(&text, fine),
+                Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
+            }
         }
         ["audit"] => told(audit::run(30)),
         ["audit", "--limit", limit] => match limit.parse::<usize>() {

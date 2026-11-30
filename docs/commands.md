@@ -3,7 +3,7 @@
 | Command | Does | State |
 | --- | --- | --- |
 | `mergelint audit [--limit <n>]` | judges the last changes that reached the default branch, with or without a pull request, by today's rules and counts what stops them | built |
-| `mergelint stats [--limit <n>] [--json]` | how the last changes that reached the default branch went: verdicts that failed first, how long from the first checks to landing, the files most touched | built |
+| `mergelint stats [--limit <n>] [--json] [--compare <commit> \| --check]` | how the last changes that reached the default branch went: verdicts that failed first, how long from the first checks to landing, the files most touched, what the checks cost and catch, reverts, CI that failed after landing; split at a commit, or weighed against a budget | built |
 | `mergelint can-merge <change> [--json]` | judges one change by the rules in the default branch's `mergelint.toml` | built |
 | `mergelint check` | runs the checks in `mergelint.toml` on this checkout as it is; records nothing | built |
 | `mergelint check <change> [--by <name>] [--replaces <commit>]` | runs them on the change's head and records the result, and with `--by` who the author is | built |
@@ -398,7 +398,7 @@ the oracle's service.
 
 A change that could not be judged is never reported as one that can merge.
 
-## `mergelint stats [--limit <n>] [--json]`
+## `mergelint stats [--limit <n>] [--json] [--compare <commit> | --check]`
 
 Reads the last `n` changes that reached the default branch, 30 when left out
 and 200 at most, as `audit` does, and says how they went. It judges nothing
@@ -408,9 +408,12 @@ and changes nothing.
 changes that reached the default branch: 30 (1 more could not be read)
 failed verification before landing: 12 of 29
 carried across a rebase: 2 of 29
+reverts among them: 1
+landed commits that failed CI: 1 of the 27 CI reported on
 from the first checks to landing: median 15m, longest 1h43m, of 25
 from the first checks to the passing verdict: median 11m, longest 1h40m, of 25
 from the passing verdict to landing: median 1m, longest 2h05m, of 25
+time the checks of a change took: median 4m, longest 31m, of 22
 landed at the depth: full 9, light 8, standard 12
 touched by a quarter of them or more:
   14  docs/commands.md
@@ -451,6 +454,59 @@ failed verification first:
   make lighter or to remove.
 - A verdict verified only what changed since an earlier one when it says
   `after=`; it is counted among all the verdicts that verified.
+- A revert is a change whose title begins `Revert "`, as GitHub writes one, or
+  `revert:` or `revert(`. A landed commit failed CI when the forge says the CI
+  on the commit the change is in the default branch as failed; GitHub says it
+  for every commit on the line, and a change with no CI there, or CI still
+  running, is not counted either way.
+- The time the checks of a change took is every `ms=` on its records about one
+  check added up, every attempt included, so a change whose checks ran three
+  times counts three runs.
+
+With `--compare <commit>`, the changes read are split at the change that
+landed as that commit, given whole or by at least seven of its hex digits, or
+at the change a reference such as `#14` names. That change is left out, and
+the same measures are given for those that landed before it and after it:
+
+```text
+split at 4f0c2a1e9b7d: 12 changes landed before it, 9 changes after it
+failed verification before landing: 5 of 12, then 1 of 9
+from the first checks to landing: median 42m, then median 18m
+...
+reverts: 1, then 0
+landed commits that failed CI: 0 of 12, then 1 of 9
+checks that never failed in ten runs or more: 2, then 0
+```
+
+So a change to the process, a rule or a check made lighter, can be judged by
+what came after it. A commit that is not among the changes read is an error;
+`--limit` reads further back. With `--json`, `{"compared_at", "before",
+"after"}`, each as `stats --json` gives one.
+
+With `--check`, the changes read are weighed against the `[budget]` in
+`mergelint.toml`:
+
+```toml
+[budget]
+failed_first_percent = 40   # changes that failed verification first, in percent
+to_land_minutes = 120       # median from the first checks to landing
+check_minutes = 15          # median time the checks of a change took
+reverts = 1
+red_after_landing = 0       # landed commits whose CI failed
+unproven_checks = 0         # checks that never failed in ten runs or more
+```
+
+```text
+over  failed verification before landing: 66% (at most 40%)
+ok    reverts: 1 (at most 1)
+1 over budget
+```
+
+Each line given is weighed, and only those; a measure with nothing to measure
+it by, such as times no comment says, is `not known` and not over. The last
+line is `within budget` or how many lines are over, and the exit code is `0`
+or `1`, so a script or an agent's loop can stop on it. Without a `[budget]`
+the exit code is `3`. `--check` and `--compare` do not go together.
 
 With `--json`, the same as one object: `changes`, `unread`, `failed_first`,
 `carried`; `spans` with `to_land`, `to_verdict` and `verdict_to_land`, each
@@ -459,7 +515,11 @@ lists; and `rounds`, one entry for each change read, with its `verdicts`,
 `fails`, `depth`, `carried` and its three times in seconds or `null`;
 `checks`, one entry for each check with a time recorded: `check`, `runs`,
 `total_ms`, `median_ms`, `ninetieth_ms`, `slowest_ms`, `failed`,
-`changes_failed` and `unproven`; and `verdicts` and `built_on`.
+`changes_failed` and `unproven`; `verdicts` and `built_on`; and `reverts`,
+`red_after_landing` and `ci_known`. Each of `rounds` also gives `checks`, the
+seconds its checks took, `revert`, `red_after_landing` (true, false or `null`)
+and `landed_as`. With `--check --json`, `{"within_budget", "budget"}`, each
+line of the budget with `what`, `spent`, `allowed` and `over`.
 
 ## `mergelint audit [--limit <n>]`
 

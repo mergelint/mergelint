@@ -239,6 +239,15 @@ impl MergedSource for CommandForge {
                         .to_owned(),
                     change,
                     merged: merged.ok().flatten(),
+                    landed_as: entry["landed_as"]
+                        .as_str()
+                        .and_then(|sha| Sha::parse(sha).ok()),
+                    landed_ci: match entry["landed_ci"].as_str() {
+                        Some("passed") => Some(Outcome::Passed),
+                        Some("failed") => Some(Outcome::Failed),
+                        Some("pending") => Some(Outcome::Pending),
+                        _ => None,
+                    },
                 }
             })
             .collect())

@@ -117,7 +117,10 @@ Print the changes merged last, newest first, at most `limit` of them.
 `"merged_at"`, when the change was merged, as a time such as
 `2026-11-27T04:15:25Z`; `mergelint stats` ends a change's times there when it
 has no `landed` record. An entry whose `merged_at` is not such a time is not
-read.
+read. `"landed_as"`, the full hash of the commit the change is in the default
+branch as, lets `stats --compare` split at it; `"landed_ci"`, `passed`,
+`failed` or `pending`, is how the CI on that commit went, which `stats`
+counts.
 
 ## `land <reference> <head> [<method>]`
 

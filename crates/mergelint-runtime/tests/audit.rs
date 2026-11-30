@@ -34,6 +34,8 @@ impl MergedSource for History {
             title: format!("title of {reference}"),
             change,
             merged: None,
+            landed_as: None,
+            landed_ci: None,
         };
         Ok(vec![
             merged("#3", Ok(change("explained"))),

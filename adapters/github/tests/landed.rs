@@ -4,7 +4,7 @@ use mergelint_fakes::github::{
     rest_of_head,
 };
 use mergelint_fakes::{Heard, http};
-use mergelint_model::{Sha, Span};
+use mergelint_model::{Outcome, Sha, Span};
 use mergelint_ports::{Merged, MergedSource};
 use serde_json::{Value, json};
 
@@ -85,23 +85,38 @@ fn the_default_branch_is_walked_newest_first_as_pull_requests_and_commits_in_one
             "200 OK",
             line(&[(&a, Some(&b)), (&b, Some(&c)), (&c, None)]),
         ),
-        (
-            "200 OK",
-            landed(
+        ("200 OK", {
+            let mut reply: Value = serde_json::from_str(&landed(
                 HERE,
                 &[
                     (&a, Some(pull(14).merged_into(HERE))),
                     (&b, None),
                     (&c, Some(pull(13).merged_into(HERE))),
                 ],
-            ),
-        ),
+            ))
+            .unwrap();
+            reply["data"]["repository"]["c0"]["statusCheckRollup"] = json!({ "state": "FAILURE" });
+            reply["data"]["repository"]["c2"]["statusCheckRollup"] = json!({ "state": "SUCCESS" });
+            reply.to_string()
+        }),
         ("200 OK", own(&[&pushed('b', Some('c'))])),
         ("200 OK", commit_files(&["src/list.rs"])),
     ])
     .unwrap();
     let merged = api(&url).merged(5).unwrap();
     assert_eq!(references(&merged), ["#14", b.as_str(), "#13"]);
+    let landed: Vec<(Option<&str>, Option<Outcome>)> = merged
+        .iter()
+        .map(|merged| (merged.landed_as.as_ref().map(Sha::as_str), merged.landed_ci))
+        .collect();
+    assert_eq!(
+        landed,
+        [
+            (Some(a.as_str()), Some(Outcome::Failed)),
+            (Some(b.as_str()), None),
+            (Some(c.as_str()), Some(Outcome::Passed)),
+        ]
+    );
     assert_eq!(merged[1].title, "fix: stop the flicker");
     let pushed = merged[1].change.as_ref().unwrap();
     assert_eq!(pushed.paths, ["src/list.rs"]);
@@ -126,7 +141,7 @@ fn the_default_branch_is_walked_newest_first_as_pull_requests_and_commits_in_one
     );
     assert!(
         asked(&heard[1]).contains(
-            "fragment landed on Commit { oid associatedPullRequests(first: 5) { nodes { merged mergedAt baseRefName mergeCommit { oid } repository { nameWithOwner } ...pull } } }"
+            "fragment landed on Commit { oid statusCheckRollup { state } associatedPullRequests(first: 5) { nodes { merged mergedAt baseRefName mergeCommit { oid } repository { nameWithOwner } ...pull } } }"
         ),
         "{}",
         asked(&heard[1])

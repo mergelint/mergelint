@@ -4,7 +4,7 @@ use mergelint_fakes::github::{
     Commit, Pull, comment, commit_files, compared, compared_through, landed, line, own,
 };
 use mergelint_fakes::{fresh_folder, github_cli};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -356,6 +356,7 @@ fn stats_says_how_the_changes_that_reached_the_default_branch_went() {
          from the first checks to landing: median 15m, longest 21m, of 2\n\
          from the first checks to the passing verdict: median 11m, longest 20m, of 2\n\
          from the passing verdict to landing: median 4m, longest 7m, of 2\n\
+         time the checks of a change took: median 2m, longest 3m, of 2\n\
          landed at the depth: no depth named 1, standard 1\n\
          touched by a quarter of them or more:\n\
          \x20\x202  docs/a.md\n\
@@ -402,4 +403,159 @@ fn stats_says_how_the_changes_that_reached_the_default_branch_went() {
             "{refused}"
         );
     }
+}
+
+fn three_landed(name: &str, config: &str) -> (PathBuf, PathBuf) {
+    let (folder, tools) = folder(name, config);
+    let (a, b, c, head) = (sha('a'), sha('b'), sha('c'), sha('f'));
+    fs::write(
+        folder.join("line.json"),
+        line(&[(&a, Some(&b)), (&b, Some(&c)), (&c, None)]),
+    )
+    .unwrap();
+    let record =
+        |line: String, at: &str| comment("octo", "OWNER", &format!("<!--\n{line}\n-->"), at);
+    let landing = |number: u64, title: &str, failed: bool| {
+        let mut pull = Pull::at(&head);
+        pull.number = number;
+        pull.title = title.to_owned();
+        pull.comments = vec![
+            record(
+                format!("mergelint-checks sha={head} result=pass check=test ms=90000"),
+                "00",
+            ),
+            record(format!("mergelint-checks sha={head} result=pass"), "01"),
+        ];
+        if failed {
+            pull.comments.push(record(
+                format!("mergelint-verdict sha={head} verdict=FAIL by=v"),
+                "05",
+            ));
+        }
+        pull.comments.push(record(
+            format!("mergelint-verdict sha={head} verdict=PASS by=v"),
+            "10",
+        ));
+        pull.comments.push(record(
+            format!("mergelint-landed sha={head} as={head}"),
+            "20",
+        ));
+        pull.merged_into(HERE)
+    };
+    let mut reply: Value = serde_json::from_str(&landed(
+        HERE,
+        &[
+            (&a, Some(landing(3, "Revert \"feat: c\"", false))),
+            (&b, Some(landing(2, "feat: b", true))),
+            (&c, Some(landing(1, "feat: c", true))),
+        ],
+    ))
+    .unwrap();
+    reply["data"]["repository"]["c0"]["statusCheckRollup"] = json!({ "state": "FAILURE" });
+    reply["data"]["repository"]["c2"]["statusCheckRollup"] = json!({ "state": "SUCCESS" });
+    fs::write(folder.join("landed.json"), reply.to_string()).unwrap();
+    (folder, tools)
+}
+
+fn stats_in(folder: &Path, tools: &Path, arguments: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_mergelint"))
+        .arg("stats")
+        .args(arguments)
+        .current_dir(folder)
+        .env("PATH", tools)
+        .env("GITHUB_REPOSITORY", HERE)
+        .env_remove("GITHUB_TOKEN")
+        .env_remove("GH_TOKEN")
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn stats_splits_the_changes_at_a_commit_and_counts_reverts_and_ci_that_failed_after_landing() {
+    let (folder, tools) = three_landed("stats-compare", "extends = [\"mergelint/recommended\"]\n");
+    let plain = String::from_utf8(stats_in(&folder, &tools, &[]).stdout).unwrap();
+    assert!(plain.contains("reverts among them: 1\n"), "{plain}");
+    assert!(
+        plain.contains("landed commits that failed CI: 1 of the 2 CI reported on\n"),
+        "{plain}"
+    );
+    assert!(
+        plain.contains("time the checks of a change took: median 1m, longest 1m, of 3\n"),
+        "{plain}"
+    );
+    let split = stats_in(&folder, &tools, &["--compare", "bbbbbbb"]);
+    assert_eq!(split.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(split.stdout).unwrap(),
+        "split at bbbbbbbbbbbb: 1 change landed before it, 1 change after it\n\
+         failed verification before landing: 1 of 1, then 0 of 1\n\
+         from the first checks to landing: median 20m, then median 20m\n\
+         from the first checks to the passing verdict: median 10m, then median 10m\n\
+         from the passing verdict to landing: median 10m, then median 10m\n\
+         time the checks of a change took: median 1m, then median 1m\n\
+         verdicts that verified only what changed since an earlier one: 0 of 2, then 0 of 1\n\
+         reverts: 0, then 1\n\
+         landed commits that failed CI: 0 of 1, then 1 of 1\n\
+         checks that never failed in ten runs or more: 0, then 0\n"
+    );
+    let json: Value =
+        serde_json::from_slice(&stats_in(&folder, &tools, &["--compare", "#2", "--json"]).stdout)
+            .unwrap();
+    assert_eq!(json["compared_at"], sha('b'));
+    assert_eq!(
+        (&json["before"]["changes"], &json["after"]["reverts"]),
+        (&json!(1), &json!(1))
+    );
+    let missing = stats_in(&folder, &tools, &["--compare", "1234567"]);
+    assert_eq!(missing.status.code(), Some(3));
+    assert_eq!(
+        stats_in(&folder, &tools, &["--compare", "#2", "--check"])
+            .status
+            .code(),
+        Some(2)
+    );
+}
+
+#[test]
+fn stats_check_weighs_the_changes_against_the_budget_and_fails_when_one_line_is_over() {
+    let budget = "extends = [\"mergelint/recommended\"]\n\n[budget]\nfailed_first_percent = 50\nreverts = 1\nred_after_landing = 0\n";
+    let (folder, tools) = three_landed("stats-budget", budget);
+    let checked = stats_in(&folder, &tools, &["--check"]);
+    assert_eq!(
+        String::from_utf8(checked.stdout).unwrap(),
+        "over  failed verification before landing: 66% (at most 50%)\n\
+         ok    reverts: 1 (at most 1)\n\
+         over  changes whose landed commit failed CI: 1 (at most 0)\n\
+         2 over budget\n"
+    );
+    assert_eq!(checked.status.code(), Some(1));
+    let json: Value =
+        serde_json::from_slice(&stats_in(&folder, &tools, &["--check", "--json"]).stdout).unwrap();
+    assert_eq!(json["within_budget"], false);
+    assert_eq!(
+        json["budget"][1],
+        json!({ "what": "reverts", "spent": { "count": 1 }, "allowed": { "count": 1 }, "over": false })
+    );
+    fs::write(
+        folder.join("mergelint.toml"),
+        "extends = [\"mergelint/recommended\"]\n\n[budget]\nreverts = 1\n",
+    )
+    .unwrap();
+    let within = stats_in(&folder, &tools, &["--check"]);
+    assert_eq!(
+        String::from_utf8(within.stdout).unwrap(),
+        "ok    reverts: 1 (at most 1)\nwithin budget\n"
+    );
+    assert_eq!(within.status.code(), Some(0));
+    fs::write(
+        folder.join("mergelint.toml"),
+        "extends = [\"mergelint/recommended\"]\n",
+    )
+    .unwrap();
+    let unbudgeted = stats_in(&folder, &tools, &["--check"]);
+    assert_eq!(unbudgeted.status.code(), Some(3));
+    assert_eq!(
+        String::from_utf8(unbudgeted.stderr).unwrap(),
+        "mergelint: mergelint.toml has no [budget] to weigh the changes against\n"
+    );
 }

@@ -23,6 +23,7 @@ pub struct Config {
     pub land_method: Option<String>,
     pub protect: Vec<String>,
     pub land_message: LandMessage,
+    pub budget: Option<Budget>,
     pub builds_on_verdicts: bool,
     pub carries: bool,
 }
@@ -48,6 +49,7 @@ impl Default for Config {
             verify: Vec::new(),
             land_method: None,
             protect: vec![PROCESS.to_owned()],
+            budget: None,
             land_message: LandMessage::ForgeDefault,
             builds_on_verdicts: false,
             carries: false,
@@ -68,6 +70,16 @@ pub enum Reuse {
     #[default]
     SameFiles,
     SamePaths,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Budget {
+    pub failed_first_percent: Option<u32>,
+    pub to_land_minutes: Option<u64>,
+    pub check_minutes: Option<u64>,
+    pub reverts: Option<usize>,
+    pub red_after_landing: Option<usize>,
+    pub unproven_checks: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -94,6 +106,7 @@ pub enum ConfigError {
     InvalidDepth { name: String, problem: String },
     InvalidLandMethod(String),
     EmptyProtected,
+    InvalidBudget(String),
     InvalidLandMessage(String),
     InvalidReverify(String),
     InvalidCarry(String),
@@ -125,6 +138,7 @@ impl fmt::Display for ConfigError {
                 "[land] gives method = \"{method}\"; use merge, squash or rebase"
             ),
             Self::EmptyProtected => formatter.write_str("protect has an empty pattern"),
+            Self::InvalidBudget(problem) => write!(formatter, "[budget]: {problem}"),
             Self::InvalidLandMessage(message) => write!(
                 formatter,
                 "[land] gives message = \"{message}\"; use records or pull-request"
@@ -265,6 +279,18 @@ struct File {
     #[serde(default)]
     protect: Vec<String>,
     land: Option<RawLand>,
+    budget: Option<RawBudget>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawBudget {
+    failed_first_percent: Option<u32>,
+    to_land_minutes: Option<u64>,
+    check_minutes: Option<u64>,
+    reverts: Option<usize>,
+    red_after_landing: Option<usize>,
+    unproven_checks: Option<usize>,
 }
 
 pub const PROCESS: &str = "mergelint.toml";
@@ -448,6 +474,26 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
         oracle,
         verify: depths(file.verify)?,
         protect: protected(file.protect)?,
+        budget: match file.budget {
+            Some(raw)
+                if raw
+                    .failed_first_percent
+                    .is_some_and(|percent| percent > 100) =>
+            {
+                return Err(ConfigError::InvalidBudget(
+                    "failed_first_percent is a share of the changes, 100 at most".to_owned(),
+                ));
+            }
+            Some(raw) => Some(Budget {
+                failed_first_percent: raw.failed_first_percent,
+                to_land_minutes: raw.to_land_minutes,
+                check_minutes: raw.check_minutes,
+                reverts: raw.reverts,
+                red_after_landing: raw.red_after_landing,
+                unproven_checks: raw.unproven_checks,
+            }),
+            None => None,
+        },
         land_method: match file.land.as_ref().and_then(|land| land.method.clone()) {
             Some(method) if ["merge", "squash", "rebase"].contains(&method.as_str()) => {
                 Some(method)
@@ -958,6 +1004,32 @@ mod tests {
                 .to_string(),
             "[records] gives carry = \"always\"; use never or same-patch"
         );
+    }
+
+    #[test]
+    fn a_budget_says_how_much_the_last_changes_may_spend() {
+        assert_eq!(parse("").unwrap().budget, None);
+        assert_eq!(
+            parse("[budget]\nfailed_first_percent = 40\nto_land_minutes = 120\nreverts = 1\n")
+                .unwrap()
+                .budget,
+            Some(Budget {
+                failed_first_percent: Some(40),
+                to_land_minutes: Some(120),
+                reverts: Some(1),
+                ..Budget::default()
+            })
+        );
+        assert_eq!(
+            parse("[budget]\nfailed_first_percent = 140\n")
+                .unwrap_err()
+                .to_string(),
+            "[budget]: failed_first_percent is a share of the changes, 100 at most"
+        );
+        assert!(matches!(
+            parse("[budget]\nmerges = 3\n").unwrap_err(),
+            ConfigError::Syntax(_)
+        ));
     }
 
     #[test]

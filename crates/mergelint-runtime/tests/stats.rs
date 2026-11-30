@@ -1,6 +1,9 @@
-use mergelint_model::{Actor, Change, Comment, Moment, Pull, Sha};
+use mergelint_config::Budget;
+use mergelint_model::{Actor, Change, Comment, Moment, Outcome, Pull, Sha};
 use mergelint_ports::{Merged, MergedSource, SourceError};
-use mergelint_runtime::{CheckCost, Spans, Spread, stats};
+use mergelint_runtime::{
+    Amount, CheckCost, Spans, Spread, Stats, Unsplit, budgeted, compared, stats,
+};
 
 fn sha(letter: char) -> String {
     letter.to_string().repeat(40)
@@ -70,6 +73,8 @@ impl MergedSource for History {
             title: format!("title of {reference}"),
             change,
             merged: None,
+            landed_as: None,
+            landed_ci: None,
         };
         Ok(vec![
             merged("#2", Ok(first)),
@@ -130,6 +135,8 @@ impl MergedSource for Listed {
                 title: String::new(),
                 change: Ok(change.clone()),
                 merged: None,
+                landed_as: None,
+                landed_ci: None,
             })
             .collect())
     }
@@ -267,6 +274,8 @@ impl MergedSource for MergedBy {
             title: String::new(),
             change: Ok(self.0.clone()),
             merged: self.1,
+            landed_as: None,
+            landed_ci: None,
         }])
     }
 }
@@ -290,6 +299,7 @@ fn a_change_merged_another_way_ends_its_times_where_the_forge_says_it_was_merged
             to_land: Some(1800),
             to_verdict: Some(240),
             verdict_to_land: Some(1560),
+            checks: None,
         }
     );
     let landed_too = landed(
@@ -381,4 +391,172 @@ fn each_check_is_counted_by_its_runs_the_time_they_took_and_the_changes_it_faile
         [true, false]
     );
     assert_eq!((stats.built_on, stats.verdicts()), (1, 2));
+}
+
+#[derive(Debug)]
+struct Landed(Vec<(&'static str, &'static str, Option<Outcome>, bool)>);
+
+impl MergedSource for Landed {
+    fn merged(&self, _: usize) -> Result<Vec<Merged>, SourceError> {
+        Ok(self
+            .0
+            .iter()
+            .enumerate()
+            .map(|(index, (landed, title, ci, failed))| {
+                let head = landed.chars().next().unwrap();
+                let verdict = if *failed { "FAIL" } else { "PASS" };
+                Merged {
+                    reference: format!("#{}", 10 - index),
+                    title: (*title).to_owned(),
+                    change: Ok(landed_change(head, verdict)),
+                    merged: None,
+                    landed_as: Some(Sha::parse(landed).unwrap()),
+                    landed_ci: *ci,
+                }
+            })
+            .collect())
+    }
+}
+
+fn landed_change(head: char, verdict: &str) -> Change {
+    let at = sha(head);
+    landed(
+        head,
+        &["src/lib.rs"],
+        &[(
+            format!("mergelint-verdict sha={at} verdict={verdict} by=v"),
+            1,
+        )],
+    )
+}
+
+fn history() -> Landed {
+    let at = |letter: char| -> &'static str {
+        Box::leak(letter.to_string().repeat(40).into_boxed_str())
+    };
+    Landed(vec![
+        (at('e'), "fix: e", Some(Outcome::Failed), false),
+        (at('d'), "Revert \"feat: c\"", Some(Outcome::Passed), false),
+        (at('c'), "feat: c", None, true),
+        (at('b'), "revert: b", Some(Outcome::Pending), true),
+        (at('a'), "feat: a", Some(Outcome::Passed), false),
+    ])
+}
+
+#[test]
+fn reverts_and_landed_commits_that_failed_ci_are_counted() {
+    let stats = stats(&history(), 30, false).unwrap();
+    assert_eq!(
+        (stats.reverts(), stats.red_after_landing(), stats.ci_known()),
+        (2, 1, 3)
+    );
+}
+
+#[test]
+fn the_history_is_split_at_the_change_a_commit_names_and_that_change_is_left_out() {
+    let (before, landed, after) = compared(&history(), 30, false, "ccccccc").unwrap();
+    assert_eq!(landed, Sha::parse(&sha('c')).unwrap());
+    let references = |stats: &Stats| -> Vec<String> {
+        stats
+            .changes
+            .iter()
+            .map(|rounds| rounds.reference.clone())
+            .collect()
+    };
+    assert_eq!(references(&before), ["#7", "#6"]);
+    assert_eq!(references(&after), ["#10", "#9"]);
+    assert_eq!((before.failed_first(), after.failed_first()), (1, 0));
+    assert_eq!(
+        compared(&history(), 30, false, "#9").unwrap().1,
+        Sha::parse(&sha('d')).unwrap()
+    );
+    assert_eq!(
+        compared(&history(), 30, false, "1234567")
+            .unwrap_err()
+            .to_string(),
+        "1234567 is not one of the last 5 changes that reached the default branch; name the commit a change landed as, or read more with --limit"
+    );
+    assert_eq!(
+        compared(&history(), 30, false, "ccc").unwrap_err(),
+        Unsplit::NotFound {
+            at: "ccc".to_owned(),
+            read: 5
+        }
+    );
+}
+
+#[test]
+fn a_prefix_that_names_two_changes_is_refused() {
+    let twins = Landed(vec![
+        (
+            "abc1234aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "one",
+            None,
+            false,
+        ),
+        (
+            "abc1234bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "two",
+            None,
+            false,
+        ),
+    ]);
+    assert_eq!(
+        compared(&twins, 30, false, "abc1234").unwrap_err(),
+        Unsplit::Ambiguous("abc1234".to_owned())
+    );
+}
+
+#[test]
+fn each_line_of_the_budget_is_weighed_and_one_without_data_is_not_over() {
+    let stats = stats(&history(), 30, false).unwrap();
+    let budget = Budget {
+        failed_first_percent: Some(30),
+        to_land_minutes: Some(10),
+        check_minutes: Some(5),
+        reverts: Some(2),
+        red_after_landing: Some(0),
+        unproven_checks: Some(0),
+    };
+    let weighed: Vec<(&str, Amount, Amount, bool)> = budgeted(&stats, &budget)
+        .into_iter()
+        .map(|line| (line.what, line.spent, line.allowed, line.over))
+        .collect();
+    assert_eq!(
+        weighed,
+        [
+            (
+                "failed verification before landing",
+                Amount::Percent(40),
+                Amount::Percent(30),
+                true
+            ),
+            (
+                "median from the first checks to landing",
+                Amount::Unknown,
+                Amount::Seconds(600),
+                false
+            ),
+            (
+                "median time the checks of a change took",
+                Amount::Unknown,
+                Amount::Seconds(300),
+                false
+            ),
+            ("reverts", Amount::Count(2), Amount::Count(2), false),
+            (
+                "changes whose landed commit failed CI",
+                Amount::Count(1),
+                Amount::Count(0),
+                true
+            ),
+            (
+                "checks that never failed in ten runs or more",
+                Amount::Count(0),
+                Amount::Count(0),
+                false
+            ),
+        ]
+    );
+    assert!(budgeted(&stats, &Budget::default()).is_empty());
 }

@@ -2,13 +2,13 @@ use crate::pull::read;
 use crate::{
     Github, HEAD, OWN, PULL, Repository, Since, between, commit_sheet, in_order, partial, shaped,
 };
-use mergelint_model::{Change, Moment, Record, RecordKind, Sha};
+use mergelint_model::{Change, Moment, Outcome, Record, RecordKind, Sha};
 use mergelint_ports::{Merged, SourceError};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
 const LINE: &str = "query($owner: String!, $name: String!, $from: String!) { repository(owner: $owner, name: $name) { object(expression: $from) { ... on Commit { history(first: 100) { nodes { oid parents(first: 1) { nodes { oid } } } } } } } }";
-const LANDED: &str = "fragment landed on Commit { oid associatedPullRequests(first: 5) { nodes { merged mergedAt baseRefName mergeCommit { oid } repository { nameWithOwner } ...pull } } }";
+const LANDED: &str = "fragment landed on Commit { oid statusCheckRollup { state } associatedPullRequests(first: 5) { nodes { merged mergedAt baseRefName mergeCommit { oid } repository { nameWithOwner } ...pull } } }";
 const TIP: &str = "HEAD";
 pub(crate) const LOOKED_AT_ONCE: usize = 10;
 
@@ -102,6 +102,7 @@ impl Github {
         at: &Repository,
         shas: &[Sha],
         seen: &mut HashMap<Sha, Seen>,
+        rolled: &mut HashMap<Sha, Option<Outcome>>,
     ) -> Result<(), SourceError> {
         let data = self.query(
             &format!(
@@ -123,6 +124,15 @@ impl Github {
             if commit["oid"].as_str() != Some(sha.as_str()) {
                 return Err(unshaped(&format!("the commit {sha}")));
             }
+            rolled.insert(
+                sha.clone(),
+                match commit["statusCheckRollup"]["state"].as_str() {
+                    Some("SUCCESS") => Some(Outcome::Passed),
+                    Some("FAILURE" | "ERROR") => Some(Outcome::Failed),
+                    Some(_) => Some(Outcome::Pending),
+                    None => None,
+                },
+            );
             let brought_in = commit["associatedPullRequests"]["nodes"]
                 .as_array()
                 .into_iter()
@@ -175,6 +185,8 @@ impl Github {
             merged: node["mergedAt"]
                 .as_str()
                 .and_then(|merged| Moment::parse(merged).ok()),
+            landed_as: None,
+            landed_ci: None,
         }
     }
 
@@ -235,6 +247,7 @@ impl Github {
     pub(crate) fn landed(&self, at: &Repository, limit: usize) -> Result<Vec<Merged>, SourceError> {
         let mut line = Line::default();
         let mut seen = HashMap::new();
+        let mut rolled = HashMap::new();
         let mut listed = HashSet::new();
         let mut found = Vec::new();
         let mut next = self.line_from(at, &mut line, TIP)?;
@@ -250,7 +263,7 @@ impl Github {
                         _ => break,
                     }
                 }
-                self.look(at, &ahead, &mut seen)?;
+                self.look(at, &ahead, &mut seen, &mut rolled)?;
             }
             next = match seen.get(&sha) {
                 Some(Seen::Pull(node)) => {
@@ -258,7 +271,10 @@ impl Github {
                         .as_u64()
                         .ok_or_else(|| unshaped(&format!("the pull request of {sha}")))?;
                     if listed.insert(number) {
-                        found.push(self.pulled(at, node, number));
+                        let mut merged = self.pulled(at, node, number);
+                        merged.landed_as = Some(sha.clone());
+                        merged.landed_ci = rolled.get(&sha).copied().flatten();
+                        found.push(merged);
                     }
                     self.first_parent(at, &mut line, &sha)?
                 }
@@ -272,6 +288,8 @@ impl Github {
                             .to_owned(),
                         change,
                         merged: None,
+                        landed_as: Some(sha.clone()),
+                        landed_ci: rolled.get(&sha).copied().flatten(),
                     });
                     match since {
                         Some(base) => Some(base),

@@ -107,13 +107,27 @@ fn merged_changes_are_listed_and_one_the_command_could_not_read_is_kept() {
     let command = printing(
         "merged",
         &json!([
-            { "reference": "!9", "change": pull(json!([])) },
+            { "reference": "!9", "change": pull(json!([])), "landed_as": "c".repeat(40), "landed_ci": "failed" },
             { "reference": "!8", "error": "too large to read" }
         ]),
     );
     let merged = forge(&command).merged(2).unwrap();
     assert_eq!(merged[0].reference, "!9");
     assert_eq!(merged[0].title, "fix(list): stop the flicker");
+    assert_eq!(
+        (
+            merged[0]
+                .landed_as
+                .as_ref()
+                .map(|sha| sha.as_str().to_owned()),
+            merged[0].landed_ci
+        ),
+        (Some("c".repeat(40)), Some(mergelint_model::Outcome::Failed))
+    );
+    assert_eq!(
+        (merged[1].landed_as.clone(), merged[1].landed_ci),
+        (None, None)
+    );
     assert!(merged[0].change.is_ok());
     assert_eq!(merged[1].reference, "!8");
     assert_eq!(

@@ -179,6 +179,8 @@ run = "pnpm vitest run"
   earlier one and cover what changed since.
 - `[records] carry`: `same-patch` lets a verdict carry across a rebase that
   leaves the change exactly the same.
+- `[budget]`: how much the last changes may spend, which
+  `mergelint stats --check` weighs them against.
 - `protect`: the files the process stands on, besides `mergelint.toml`,
   which is always among them; a change that touches one is verified at the
   deepest depth.
