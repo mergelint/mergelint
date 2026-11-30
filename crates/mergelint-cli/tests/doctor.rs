@@ -1,6 +1,6 @@
 #![cfg(unix)]
 
-use mergelint_fakes::{fresh_folder, github_cli};
+use mergelint_fakes::{fresh_folder, github_cli, script};
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -116,5 +116,55 @@ fn doctor_says_what_is_set_up_and_names_each_thing_to_fix() {
     assert!(
         lost.contains("; `mergelint init` writes a first one\n"),
         "{lost}"
+    );
+}
+
+#[test]
+fn doctor_reads_a_command_as_the_shell_would_and_looks_at_the_oracle_rule_commands_and_the_default_branch()
+ {
+    let root = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "doctor-more").unwrap();
+    let tools = root.join("tools");
+    github_cli(&tools, &root).unwrap();
+    let folder = root.join("repository");
+    fs::create_dir_all(&folder).unwrap();
+    git(&folder, &["init", "--quiet", "--initial-branch", "main"]);
+    fs::write(
+        folder.join("mergelint.toml"),
+        concat!(
+            "extends = [\"mergelint/recommended\"]\n\n",
+            "[checks.env]\nrun = \"CI=1 true\"\n\n",
+            "[checks.quoted]\nrun = \"\\\"true\\\" --x\"\n\n",
+            "[checks.shell]\nrun = \"(cd . && true)\"\n\n",
+            "[oracle]\nuse = \"jev\"\n\n",
+            "[rule.\"team/merged\"]\nsummary = \"It compiles merged.\"\nrun = \"no-such-judge --merged\"\n",
+        ),
+    )
+    .unwrap();
+    fs::write(
+        root.join("rules.json"),
+        "{\"data\":{\"repository\":{\"object\":{\"text\":\"extends = [\",\"isTruncated\":false,\"isBinary\":false}}}}",
+    )
+    .unwrap();
+    let said = text(doctor(&folder, &tools).stdout);
+    assert!(!said.contains("[checks."), "{said}");
+    for expected in [
+        "problem  team/merged runs `no-such-judge`, which is not found here\n",
+        "warn     [oracle] is set and TYPESAFE_API_KEY is not, so rules that ask a question warn instead of being judged\n",
+        "problem  mergelint.toml on the default branch: ",
+    ] {
+        assert!(said.contains(expected), "{said}");
+    }
+    let forged = root.join("forged");
+    fs::create_dir_all(&forged).unwrap();
+    let forge = script(&root.join("forge"), "forge", "echo '{\"text\":null}'").unwrap();
+    fs::write(
+        forged.join("mergelint.toml"),
+        format!("[forge]\ncommand = \"{}\"\n", forge.display()),
+    )
+    .unwrap();
+    let said = text(doctor(&forged, &tools).stdout);
+    assert!(
+        said.contains("ok       the forge is the command [forge] names\nwarn     the default branch has no mergelint.toml yet"),
+        "{said}"
     );
 }

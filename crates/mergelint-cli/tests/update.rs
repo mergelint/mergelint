@@ -1,6 +1,6 @@
 #![cfg(unix)]
 
-use mergelint_fakes::{fresh_folder, http};
+use mergelint_fakes::{fresh_folder, github_cli, http};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -169,4 +169,67 @@ fn update_leaves_the_binary_alone_when_it_is_the_newest_when_only_asked_or_when_
         )
     );
     assert_eq!(fs::read(&binary).unwrap(), original);
+}
+
+#[test]
+fn update_reaches_the_release_through_the_github_cli_and_refuses_a_download_that_is_another_version()
+ {
+    let binary = installed("update-through-gh");
+    let root = binary.parent().unwrap().to_path_buf();
+    github_cli(&root.join("tools"), &root).unwrap();
+    let older = "#!/bin/sh\necho 'mergelint 1.2.3'\n";
+    fs::write(root.join("release.json"), release("v9.9.9")).unwrap();
+    fs::write(
+        root.join("asset-12"),
+        format!("{}  mergelint-{}\n", sum(older), target()),
+    )
+    .unwrap();
+    fs::write(root.join("asset-11"), older).unwrap();
+    let original = fs::read(&binary).unwrap();
+    let through_gh = |arguments: &[&str]| {
+        Command::new(&binary)
+            .args(arguments)
+            .env(
+                "PATH",
+                format!("{}:/usr/bin:/bin", root.join("tools").display()),
+            )
+            .env_remove("GITHUB_TOKEN")
+            .env_remove("GH_TOKEN")
+            .env("MERGELINT_RELEASES", "acme/mergelint")
+            .output()
+            .unwrap()
+    };
+    let refused = through_gh(&["update"]);
+    assert_eq!(refused.status.code(), Some(3));
+    assert_eq!(
+        text(refused.stderr),
+        "mergelint: the download is not mergelint 9.9.9, it says \"mergelint 1.2.3\"; nothing was installed\n"
+    );
+    assert_eq!(fs::read(&binary).unwrap(), original);
+    let asked = fs::read_to_string(root.join("asked")).unwrap();
+    assert!(
+        asked.contains("api\n--header\nAccept: application/octet-stream\nrepos/acme/mergelint/releases/assets/11\n"),
+        "{asked}"
+    );
+    fs::write(root.join("asset-11"), NEWER).unwrap();
+    fs::write(
+        root.join("asset-12"),
+        format!("{}  mergelint-{}\n", sum(NEWER), target()),
+    )
+    .unwrap();
+    let updated = through_gh(&["update"]);
+    assert_eq!(text(updated.stderr), "");
+    let now = Command::new(&binary).arg("--version").output().unwrap();
+    assert_eq!(text(now.stdout), "mergelint 9.9.9\n");
+    let leftovers = fs::read_dir(&root)
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".mergelint-")
+        })
+        .count();
+    assert_eq!(leftovers, 0);
 }

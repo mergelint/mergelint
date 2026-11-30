@@ -849,8 +849,12 @@ It looks at:
   `mergelint check` runs every check;
 - `mergelint.toml` here: that it reads, how many rules it turns on and how
   many checks it declares, and that the program each check and each rule's
-  command starts is found;
-- the oracle's key, when `[oracle]` names one;
+  command starts is found, read past variables set before it and quotes
+  around it; a command written with the shell's own syntax, such as
+  `(cd ui && pnpm test)`, is not looked into;
+- the oracle: one this build does not have is a problem, and a missing
+  `TYPESAFE_API_KEY` a warning, since rules that ask a question then warn
+  instead of being judged;
 - the forge: how GitHub is reached, with a token or through the GitHub CLI,
   which repository this is, whether the default branch's `mergelint.toml`
   reads, and whether you may write to the repository, which recording and

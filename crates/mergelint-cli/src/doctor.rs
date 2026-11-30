@@ -94,8 +94,7 @@ fn configured(report: &mut Report, local: &Local, config: &Config) {
         Err(error) => report.say(Found::Problem, error),
     }
     for check in &config.checks {
-        let program = first_word(&check.run);
-        if !local.finds(program) {
+        if let Some(program) = program(&check.run).filter(|program| !local.finds(program)) {
             report.say(
                 Found::Problem,
                 &format!(
@@ -106,18 +105,32 @@ fn configured(report: &mut Report, local: &Local, config: &Config) {
         }
     }
     for rule in &config.declared {
-        if let mergelint_model::Demand::Command { run, .. } = &rule.demand {
-            let program = first_word(run);
-            if !local.finds(program) {
-                report.say(
-                    Found::Problem,
-                    &format!("{} runs `{program}`, which is not found here", rule.id),
-                );
-            }
+        if let mergelint_model::Demand::Command { run, .. } = &rule.demand
+            && let Some(program) = program(run).filter(|program| !local.finds(program))
+        {
+            report.say(
+                Found::Problem,
+                &format!("{} runs `{program}`, which is not found here", rule.id),
+            );
         }
     }
-    if let Err(error) = oracle::of(config) {
-        report.say(Found::Problem, &error);
+    match &config.oracle {
+        Some(named) if named.name != "jev" => report.say(
+            Found::Problem,
+            &format!(
+                "[oracle] uses {}, and the only oracle in this build is jev",
+                named.name
+            ),
+        ),
+        Some(_) if !std::env::var(oracle::KEY).is_ok_and(|key| !key.is_empty()) => report.say(
+            Found::Worth,
+            &format!(
+                "[oracle] is set and {} is not, so rules that ask a question warn instead of being judged",
+                oracle::KEY
+            ),
+        ),
+        Some(_) => report.say(Found::Fine, &format!("the oracle's key is in {}", oracle::KEY)),
+        None => {}
     }
     match Forge::of(config) {
         Ok(Forge::Github(github)) => {
@@ -189,8 +202,23 @@ fn read_rules(report: &mut Report, forge: &Forge) {
     }
 }
 
-fn first_word(command: &str) -> &str {
-    command.split_whitespace().next().unwrap_or_default()
+fn program(command: &str) -> Option<String> {
+    let word = command
+        .split_whitespace()
+        .find(|word| !assigns(word))?
+        .trim_matches(|quote| quote == '"' || quote == '\'');
+    let plain = !word.is_empty()
+        && !word.contains(|letter: char| "$`()[]{};|&<>*?!~\\'\"".contains(letter));
+    plain.then(|| word.to_owned())
+}
+
+fn assigns(word: &str) -> bool {
+    word.split_once('=').is_some_and(|(name, _)| {
+        name.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_')
+            && name
+                .chars()
+                .all(|letter| letter.is_ascii_alphanumeric() || letter == '_')
+    })
 }
 
 fn counted(number: usize, what: &str) -> String {

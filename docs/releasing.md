@@ -24,7 +24,8 @@ The workflow refuses a tag that is not the version in `Cargo.toml`.
   `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl`, each on a
   Linux runner of its own kind, statically linked against musl, and for
   `aarch64-apple-darwin` and `x86_64-apple-darwin` together on one macOS
-  runner. Each binary is run once with `--version`.
+  runner. Each binary its runner can run is run once with `--version`; the
+  x86-64 Apple one is built on an ARM runner and not run there.
 - Publishes the release with the four binaries, named `mergelint-<target>`,
   `install.sh`, and `SHA256SUMS` over all of them, with notes GitHub writes
   from the merged pull requests and commits.

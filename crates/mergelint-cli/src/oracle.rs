@@ -4,7 +4,7 @@ use mergelint_config::Config;
 use mergelint_ports::Oracle;
 use std::time::Duration;
 
-const KEY: &str = "TYPESAFE_API_KEY";
+pub const KEY: &str = "TYPESAFE_API_KEY";
 const MODEL: &str = "jev-latest";
 
 pub fn of(config: &Config) -> Result<Option<Jev>, String> {
