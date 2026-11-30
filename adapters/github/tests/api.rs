@@ -1717,3 +1717,81 @@ fn a_draft_pull_request_is_marked_ready_at_the_head_that_was_judged_and_only_the
             .contains("only a pull request can be a draft")
     );
 }
+
+#[test]
+fn a_read_back_that_finds_another_head_merged_or_cannot_say_where_the_branch_is_lands_nothing() {
+    let lost = json!({ "message": "timeout" });
+    let pull = |head: &str, merged_as: Value| {
+        json!({ "data": { "repository": { "pullRequest": {
+            "merged": true, "headRefOid": head, "mergeCommit": merged_as
+        } } } })
+        .to_string()
+    };
+    let main_at = |target: Value| {
+        json!({ "data": { "repository": { "defaultBranchRef": {
+            "name": "main", "target": target
+        } } } })
+        .to_string()
+    };
+    let (url, heard) = http(vec![
+        ("504 Gateway Timeout", lost.to_string()),
+        (
+            "200 OK",
+            pull(&"e".repeat(40), json!({ "oid": "d".repeat(40) })),
+        ),
+        ("504 Gateway Timeout", lost.to_string()),
+        ("200 OK", pull(&head(), Value::Null)),
+        ("200 OK", main_at(json!({ "oid": "a".repeat(40) }))),
+        ("504 Gateway Timeout", lost.to_string()),
+        ("502 Bad Gateway", lost.to_string()),
+        ("200 OK", main_at(json!({ "oid": "a".repeat(40) }))),
+        ("504 Gateway Timeout", lost.to_string()),
+        ("200 OK", main_at(Value::Null)),
+    ])
+    .unwrap();
+    let api = api(&url);
+    let refused = "GitHub did not accept the request: timeout (HTTP 504)";
+    assert_eq!(
+        api.land("7", &at_head(), None).unwrap_err().0,
+        format!(
+            "{refused}; the pull request 7 is merged, at {}, not at {}, the head that was judged",
+            "e".repeat(40),
+            head()
+        )
+    );
+    assert_eq!(
+        api.land("7", &at_head(), None).unwrap_err().0,
+        format!(
+            "{refused}; the pull request 7 is merged at {}, and GitHub did not say which commit it landed as; nothing was recorded on it",
+            head()
+        )
+    );
+    assert_eq!(
+        api.land(&head(), &at_head(), None).unwrap_err().0,
+        format!(
+            "{refused}; whether the default branch moved could not be read either (GitHub did not accept the request: timeout (HTTP 502)), so it may be landed: look before landing it again"
+        )
+    );
+    assert_eq!(
+        api.land(&head(), &at_head(), None).unwrap_err().0,
+        format!(
+            "{refused}; whether the default branch moved could not be read either (GitHub did not say where it is), so it may be landed: look before landing it again"
+        )
+    );
+    let heard = heard.join().unwrap();
+    assert_eq!(
+        sent(&heard[1])["variables"],
+        json!({ "owner": "acme", "name": "widgets", "number": 7 })
+    );
+    assert!(
+        sent(&heard[1])["query"]
+            .as_str()
+            .unwrap()
+            .contains("mergeCommit")
+    );
+    assert_eq!(
+        sent(&heard[9])["variables"],
+        json!({ "owner": "acme", "name": "widgets" })
+    );
+    assert_eq!(heard.len(), 10);
+}

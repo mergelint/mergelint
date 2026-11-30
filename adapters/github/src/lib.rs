@@ -1102,6 +1102,12 @@ impl Github {
             (Some(true), Some(merged_head), Some(merged_as)) if merged_head == head.as_str() => {
                 Ok(merged_as)
             }
+            (Some(true), Some(merged_head), None) if merged_head == head.as_str() => {
+                Err(SourceError(format!(
+                    "{}; the pull request {number} is merged at {head}, and GitHub did not say which commit it landed as; nothing was recorded on it",
+                    refused.0
+                )))
+            }
             (Some(true), Some(merged_head), _) => Err(SourceError(format!(
                 "{}; the pull request {number} is merged, at {merged_head}, not at {head}, the head that was judged",
                 refused.0

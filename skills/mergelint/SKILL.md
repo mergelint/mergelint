@@ -245,7 +245,11 @@ only `land` judges: `can merge` before it does not promise that one, and
 It lands only a change of the repository you are in. When it ends `nothing
 was landed`, the lines above say why: do not merge it another way; report the
 findings. Exit code `3` means it could not land for another reason, such as
-the head or the default branch having moved; read the message.
+the head or the default branch having moved; read the message. When GitHub
+refuses or loses its answer, `land` reads back whether the change is in, and
+lands and records it when it is. When the message says the change `may be
+landed`, look at the pull request or the default branch before you run `land`
+again.
 
 If you only want to know, `mergelint can-merge <change>` judges without
 landing.
