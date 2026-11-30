@@ -518,7 +518,7 @@ instead of the lines; the exit code is the same:
 the command cannot run, it prints no JSON: the reason goes to standard error
 and the exit code is `3`, as without `--json`.
 
-`records` are the records the change was judged by, so that a program need
+`records` are the records the rules read, so that a program need
 not read the comments again:
 
 - `checks`: at the head, the newest record about every check, and the newest
@@ -526,7 +526,8 @@ not read the comments again:
 - `verdict`: the newest verdict that counts at the head, or `null`. Where
   verdicts carry, it can be one written at a commit the head replaces; its
   `sha` is the commit it was written at.
-- `replaces`: the commits the head replaces, by `replaces=`, newest first.
+- `replaces`: the commits the head replaces, by `replaces=`, newest first, as
+  far as their records were read with the change.
 
 Each record gives its `kind`, the `sha` it is about, `passed` for checks or
 `verdict` for a verdict, `by`, the account that wrote it, the forge's id of
@@ -794,8 +795,10 @@ could not be read, or the forge refused, and nothing is landed. When GitHub
 refuses the merge, or its answer is lost, as a timeout loses it, `land` reads
 back whether the change is in: a pull request merged at the head that was
 judged, or a default branch now at that commit, counts as landed, and is
-recorded as one. Otherwise the message says the change is not in, and where
-it stands; when even that cannot be read, it says the change may be landed,
+recorded as one, unless GitHub does not say which commit it landed as; then
+the message says so and nothing is recorded. Otherwise the message says the
+change is not in, and where it stands; when even that cannot be read, it says
+the change may be landed,
 to look before landing it again. One case is different: a forge that takes
 the request and does not say which commit the change landed as. The change
 may then be in, nothing is recorded on it, and the message says so. `land` needs an

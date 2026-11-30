@@ -258,7 +258,8 @@ landing.
 
 A draft pull request is verified as a draft. Once `next` tells you to, run
 `mergelint ready <change>`: it marks the draft ready for review only when
-nothing you or a verifier owes is left, and says what is when it does not.
+nothing you or a verifier owes is left, and says what is when it does not. It
+marks only a change of the repository you are in.
 
 `can merge` means the rules this repository turned on found nothing that stops
 the merge. It does not mean you may skip a step the user asked for.

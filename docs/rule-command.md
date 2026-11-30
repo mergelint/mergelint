@@ -13,11 +13,12 @@ run     = "scripts/merged-compile"
 The command can be written in any language. mergelint runs it through `sh`,
 in the directory mergelint was run in, before it judges, wherever rules are
 judged: `can-merge`, `next`, `land`, the `now:` line of the commands that
-record, and `audit` for each change it reads. It runs only for a change that
+record, and `audit` for each change it reads; one with `at = "land"`, below,
+only in `land`. It runs only for a change that
 `when.paths` takes, and its findings stand at the rule's level. Nothing stops
 a command that does not finish: like a check, it is waited for.
 
-It runs every time a change is judged, from the start: an agent that asks
+Without `at`, it runs every time a change is judged, from the start: an agent that asks
 `next` again and again waits for it each time, and `audit` runs it once for
 each change it reads. Nothing of it is remembered. Keep a rule's command to
 what answers at once, such as reading the description or the paths, and put
