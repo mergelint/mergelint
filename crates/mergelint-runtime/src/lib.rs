@@ -1,12 +1,13 @@
 mod card;
 mod check;
+mod landing;
 mod stats;
+mod verdict;
 
-pub use check::{
-    Bench, CheckError, Checked, Checking, Dock, Hold, How, Landing, Machine, Readying, Recorded,
-    Run, Started, Told, Tried, check, land, ready, rehearse, submit, verdict, verify_start,
-};
+pub use check::{Bench, CheckError, Checked, Checking, Machine, Run, Told, Tried, check, rehearse};
+pub use landing::{Dock, Landing, Readying, land, ready};
 pub use stats::{Rounds, Spans, Spread, Stats, stats};
+pub use verdict::{Hold, How, Recorded, Started, submit, verdict, verify_start};
 
 use mergelint_config::Config;
 use mergelint_engine::{

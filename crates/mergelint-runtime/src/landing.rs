@@ -1,0 +1,158 @@
+use crate::Askers;
+use crate::card::{self};
+use mergelint_config::{Config, LandMessage};
+use mergelint_engine::{Report, Ruleset, evaluate};
+use mergelint_model::{Change, Record, RecordKind, Role, Scope, Severity, Sha};
+use mergelint_ports::{ChangeSource, Lander, Merging, RecordWriter};
+
+use crate::check::*;
+
+#[derive(Debug, Clone, Copy)]
+pub struct Dock<'a> {
+    pub changes: &'a dyn ChangeSource,
+    pub records: &'a dyn RecordWriter,
+    pub lander: &'a dyn Lander,
+    pub askers: Askers<'a>,
+    pub rules: &'a Ruleset,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Readying {
+    NotDraft,
+    Refused(Report),
+    Marked(Sha),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Landing {
+    Refused(Report),
+    Landed {
+        head: Sha,
+        landed_as: Sha,
+        receipt: Result<(), String>,
+        warned: Report,
+    },
+}
+
+pub fn ready(dock: Dock<'_>, reference: &str) -> Result<Readying, CheckError> {
+    dock.lander.admits(reference).map_err(CheckError::Source)?;
+    let change = dock.changes.change(reference).map_err(CheckError::Source)?;
+    if !change.proposed.draft {
+        return Ok(Readying::NotDraft);
+    }
+    let answers = crate::asked(dock.askers, dock.rules, &change, crate::Stage::Judging);
+    let report = evaluate(&change, dock.rules, &answers);
+    let owed = report.findings.iter().any(|finding| {
+        finding.severity == Severity::Error && !finding.last && finding.owed_by != Role::Nobody
+    });
+    if owed {
+        return Ok(Readying::Refused(report));
+    }
+    dock.lander
+        .ready(reference, &change.head)
+        .map_err(CheckError::Source)?;
+    Ok(Readying::Marked(change.head))
+}
+
+fn landing_message(change: &Change, config: &Config) -> (Option<String>, Option<String>) {
+    let evidence = change.evidence(config.carries);
+    let trailers: Vec<String> = evidence
+        .checks
+        .iter()
+        .chain(&evidence.verdict)
+        .map(|record| {
+            let by = record.by.to_string();
+            format!(
+                "Mergelint-Record: {}",
+                Record::compose(
+                    &config.prefix,
+                    &record.kind,
+                    &record.sha,
+                    Some(&by),
+                    &record.scope
+                )
+            )
+        })
+        .collect();
+    let trailers = trailers.join("\n");
+    let joined = |text: &str| match (text.trim(), trailers.is_empty()) {
+        ("", true) => None,
+        ("", false) => Some(trailers.clone()),
+        (text, true) => Some(text.to_owned()),
+        (text, false) if ends_in_trailers(text) => Some(format!("{text}\n{trailers}")),
+        (text, false) => Some(format!("{text}\n\n{trailers}")),
+    };
+    match config.land_message {
+        _ if config.land_method.as_deref() == Some("rebase") => (None, None),
+        LandMessage::ForgeDefault => (None, None),
+        LandMessage::Records => (None, joined("")),
+        LandMessage::PullRequest => (Some(change.title.clone()), joined(&change.body)),
+    }
+}
+
+fn ends_in_trailers(text: &str) -> bool {
+    let last = text.rsplit("\n\n").next().unwrap_or_default();
+    let is_trailer = |line: &str| {
+        line.split_once(": ").is_some_and(|(token, value)| {
+            !token.is_empty()
+                && !value.trim().is_empty()
+                && token
+                    .chars()
+                    .all(|letter| letter.is_ascii_alphanumeric() || letter == '-')
+        })
+    };
+    let mut lines = last.lines();
+    lines.next().is_some_and(is_trailer)
+        && lines.all(|line| line.starts_with([' ', '\t']) || is_trailer(line))
+}
+
+pub fn land(
+    dock: Dock<'_>,
+    reference: &str,
+    by: Option<&str>,
+    config: &Config,
+) -> Result<Landing, CheckError> {
+    let by = named(by)?;
+    dock.lander.admits(reference).map_err(CheckError::Source)?;
+    let change = dock.changes.change(reference).map_err(CheckError::Source)?;
+    let answers = crate::asked(dock.askers, dock.rules, &change, crate::Stage::Landing);
+    let report = evaluate(&change, dock.rules, &answers);
+    if report.blocked() {
+        return Ok(Landing::Refused(report));
+    }
+    let (title, message) = landing_message(&change, config);
+    let merging = Merging {
+        method: config.land_method.as_deref(),
+        title: title.as_deref(),
+        message: message.as_deref(),
+    };
+    let head = change.head;
+    let landed_as = dock
+        .lander
+        .land(reference, &head, &merging)
+        .map_err(CheckError::Source)?;
+    let line = Record::compose(
+        &config.prefix,
+        &RecordKind::Landed {
+            landed_as: landed_as.clone(),
+        },
+        &head,
+        by,
+        &Scope::default(),
+    );
+    let warnings = report.findings.len();
+    let receipt = dock
+        .records
+        .write(
+            reference,
+            &card::landed(line, &head, &landed_as, by, warnings).text(None),
+        )
+        .map(|_| ())
+        .map_err(|error| error.to_string());
+    Ok(Landing::Landed {
+        head,
+        landed_as,
+        receipt,
+        warned: report,
+    })
+}

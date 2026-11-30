@@ -1,22 +1,18 @@
 use crate::Askers;
 use crate::card::{self, Card};
-use mergelint_config::{CheckCommand, Config, LandMessage, Reuse};
-use mergelint_engine::{
-    Next, Report, Ruleset, evaluate, evaluate_since, next, touches, wanted_since,
-};
+use mergelint_config::{CheckCommand, Config, Reuse};
+use mergelint_engine::{Next, Report, Ruleset, evaluate_since, next, touches};
 use mergelint_model::{
-    Actor, Change, REPLACED_AT_MOST, Record, RecordKind, Role, Scope, Severity, Sha, Verdict,
-    Wanted, is_agent_name,
+    Change, REPLACED_AT_MOST, Record, RecordKind, Scope, Severity, Sha, is_agent_name,
 };
 use mergelint_ports::{
-    ChangeSource, Checkout, Lander, LocalError, Merging, PassCache, RecordWriter, Runner,
-    SourceError, Unreplayed,
+    ChangeSource, Checkout, LocalError, PassCache, RecordWriter, Runner, SourceError, Unreplayed,
 };
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 
-const NOTES: usize = 60_000;
+pub(crate) const NOTES: usize = 60_000;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Machine<'a> {
@@ -71,64 +67,6 @@ pub struct Told<'a> {
     pub author: Option<&'a str>,
     pub replaces: Option<&'a Sha>,
     pub only: Option<&'a [String]>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Recorded {
-    pub head: Sha,
-    pub standing: Result<String, String>,
-    pub after: Option<Sha>,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct Dock<'a> {
-    pub changes: &'a dyn ChangeSource,
-    pub records: &'a dyn RecordWriter,
-    pub lander: &'a dyn Lander,
-    pub askers: Askers<'a>,
-    pub rules: &'a Ruleset,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Readying {
-    NotDraft,
-    Refused(Report),
-    Marked(Sha),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Landing {
-    Refused(Report),
-    Landed {
-        head: Sha,
-        landed_as: Sha,
-        receipt: Result<(), String>,
-        warned: Report,
-    },
-}
-
-#[derive(Debug, Clone, Copy, Default)]
-pub struct How<'a> {
-    pub notes: Option<&'a str>,
-    pub whole: bool,
-    pub head: Option<&'a Sha>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Hold {
-    Yours,
-    Theirs(Actor),
-    Void(String),
-    Unconfirmed(String),
-    NothingOwed,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Started {
-    pub head: Sha,
-    pub hold: Hold,
-    pub wanted: Wanted,
-    pub standing: Option<Result<String, String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -254,7 +192,12 @@ fn run_checks(
     Ok(tried)
 }
 
-fn reach(bench: Bench<'_>, reference: &str, change: &Change, config: &Config) -> Option<Sha> {
+pub(crate) fn reach(
+    bench: Bench<'_>,
+    reference: &str,
+    change: &Change,
+    config: &Config,
+) -> Option<Sha> {
     change
         .span
         .as_ref()
@@ -531,7 +474,7 @@ fn outdated(change: &Change) -> Vec<String> {
         .collect()
 }
 
-fn settle(
+pub(crate) fn settle(
     bench: Bench<'_>,
     reference: &str,
     card: &Card,
@@ -540,7 +483,7 @@ fn settle(
     seen_again(bench, reference, card, before).map(|(standing, _)| standing)
 }
 
-fn seen_again(
+pub(crate) fn seen_again(
     bench: Bench<'_>,
     reference: &str,
     card: &Card,
@@ -606,7 +549,7 @@ fn seen_again(
     Ok((Ok(standing), Some(after)))
 }
 
-fn at_head(bench: Bench<'_>, reference: &str) -> Result<Change, CheckError> {
+pub(crate) fn at_head(bench: Bench<'_>, reference: &str) -> Result<Change, CheckError> {
     let checkout = bench.machine.checkout.head().map_err(CheckError::Local)?;
     if !bench.machine.checkout.clean().map_err(CheckError::Local)? {
         return Err(CheckError::Dirty(checkout));
@@ -624,7 +567,11 @@ fn at_head(bench: Bench<'_>, reference: &str) -> Result<Change, CheckError> {
     Ok(change)
 }
 
-fn verified_head(bench: Bench<'_>, reference: &str, verified: &Sha) -> Result<Change, CheckError> {
+pub(crate) fn verified_head(
+    bench: Bench<'_>,
+    reference: &str,
+    verified: &Sha,
+) -> Result<Change, CheckError> {
     let change = bench
         .changes
         .change(reference)
@@ -638,298 +585,9 @@ fn verified_head(bench: Bench<'_>, reference: &str, verified: &Sha) -> Result<Ch
     Ok(change)
 }
 
-fn named(by: Option<&str>) -> Result<Option<&str>, CheckError> {
+pub(crate) fn named(by: Option<&str>) -> Result<Option<&str>, CheckError> {
     match by {
         Some(name) if !is_agent_name(name) => Err(CheckError::InvalidName(name.to_owned())),
         by => Ok(by),
     }
-}
-
-pub fn verdict(
-    bench: Bench<'_>,
-    reference: &str,
-    verdict: Verdict,
-    by: Option<&str>,
-    how: How<'_>,
-    config: &Config,
-) -> Result<Recorded, CheckError> {
-    let How { notes, whole, head } = how;
-    let by = named(by)?;
-    let length = notes.map_or(0, |notes| notes.chars().count());
-    if length > NOTES {
-        return Err(CheckError::NotesTooLong(length));
-    }
-    let before = match head {
-        Some(verified) => verified_head(bench, reference, verified)?,
-        None => at_head(bench, reference)?,
-    };
-    let head = before.head.clone();
-    let since = crate::since_last_verdict(
-        bench.changes,
-        reference,
-        &before,
-        bench.rules,
-        config.builds_on_verdicts && !whole,
-    )
-    .map_err(CheckError::Source)?;
-    let wanted = wanted_since(
-        &config.verify,
-        &before.paths,
-        since.as_ref(),
-        config.builds_on_verdicts,
-    );
-    let scope = Scope {
-        since: reach(bench, reference, &before, config),
-        depth: match &wanted.since {
-            Some(since) => since.depth.clone(),
-            None => wanted.depth.clone(),
-        },
-        after: wanted.since.as_ref().map(|since| since.after.clone()),
-        ..Scope::default()
-    };
-    let line = Record::compose(
-        &config.prefix,
-        &RecordKind::Verdict(verdict),
-        &head,
-        by,
-        &scope,
-    );
-    let given = card::Said {
-        verdict,
-        by,
-        notes,
-        wanted: &wanted,
-    };
-    let card = card::verdict(line, &head, &given, before.span.as_ref());
-    let standing = settle(bench, reference, &card, &before)?;
-    Ok(Recorded {
-        head,
-        standing,
-        after: scope.after,
-    })
-}
-
-pub fn submit(
-    bench: Bench<'_>,
-    reference: &str,
-    by: &str,
-    config: &Config,
-) -> Result<Recorded, CheckError> {
-    let by = named(Some(by))?;
-    let before = bench
-        .changes
-        .change(reference)
-        .map_err(CheckError::Source)?;
-    let head = before.head.clone();
-    let line = Record::compose(
-        &config.prefix,
-        &RecordKind::Submitted,
-        &head,
-        by,
-        &Scope::default(),
-    );
-    let card = card::submitted(line, &head, by.unwrap_or_default());
-    let standing = settle(bench, reference, &card, &before)?;
-    Ok(Recorded {
-        head,
-        standing,
-        after: None,
-    })
-}
-
-pub fn verify_start(
-    bench: Bench<'_>,
-    reference: &str,
-    by: &str,
-    take_over: bool,
-    config: &Config,
-) -> Result<Started, CheckError> {
-    named(Some(by))?;
-    let me = Actor::Agent(by.to_owned());
-    let before = bench
-        .changes
-        .change(reference)
-        .map_err(CheckError::Source)?;
-    let head = before.head.clone();
-    let since = crate::since_last_verdict(
-        bench.changes,
-        reference,
-        &before,
-        bench.rules,
-        config.builds_on_verdicts,
-    )
-    .map_err(CheckError::Source)?;
-    let wanted = wanted_since(
-        &config.verify,
-        &before.paths,
-        since.as_ref(),
-        config.builds_on_verdicts,
-    );
-    let started = |hold: Hold, standing: Option<Result<String, String>>| Started {
-        head: head.clone(),
-        hold,
-        wanted: wanted.clone(),
-        standing,
-    };
-    let nothing_owed = bench.rules.is_some_and(|rules| {
-        let answers = crate::asked(bench.askers, rules, &before, crate::Stage::Judging);
-        next(&evaluate(&before, rules, &answers)) == Next::Done
-    });
-    if nothing_owed {
-        return Ok(started(Hold::NothingOwed, None));
-    }
-    let from = match before.verifying() {
-        Some(holder) if *holder == me => return Ok(started(Hold::Yours, None)),
-        Some(holder) if !take_over => return Ok(started(Hold::Theirs(holder.clone()), None)),
-        holder => holder.map(Actor::to_string),
-    };
-    let line = Record::compose(
-        &config.prefix,
-        &RecordKind::VerifyStarted { from: from.clone() },
-        &head,
-        Some(by),
-        &Scope::default(),
-    );
-    let card = card::started(line, &head, by, from.as_deref(), &wanted);
-    let (standing, after) = seen_again(bench, reference, &card, &before)?;
-    let hold = match (&after, &standing) {
-        (Some(after), _) => match after.verifying() {
-            Some(holder) if *holder == me => Hold::Yours,
-            Some(holder) => Hold::Theirs(holder.clone()),
-            None if after.head != head => Hold::Void(format!(
-                "the head moved to {} while it was being written",
-                after.head
-            )),
-            None if after.rejected.len() > before.rejected.len() => Hold::Void(
-                "it was written by an account whose records do not count here".to_owned(),
-            ),
-            None => Hold::Void("a verdict was recorded at the head meanwhile".to_owned()),
-        },
-        (None, Err(why)) => Hold::Unconfirmed(why.clone()),
-        (None, Ok(_)) => Hold::Unconfirmed("the change could not be read again".to_owned()),
-    };
-    Ok(started(hold, Some(standing)))
-}
-
-pub fn ready(dock: Dock<'_>, reference: &str) -> Result<Readying, CheckError> {
-    dock.lander.admits(reference).map_err(CheckError::Source)?;
-    let change = dock.changes.change(reference).map_err(CheckError::Source)?;
-    if !change.proposed.draft {
-        return Ok(Readying::NotDraft);
-    }
-    let answers = crate::asked(dock.askers, dock.rules, &change, crate::Stage::Judging);
-    let report = evaluate(&change, dock.rules, &answers);
-    let owed = report.findings.iter().any(|finding| {
-        finding.severity == Severity::Error && !finding.last && finding.owed_by != Role::Nobody
-    });
-    if owed {
-        return Ok(Readying::Refused(report));
-    }
-    dock.lander
-        .ready(reference, &change.head)
-        .map_err(CheckError::Source)?;
-    Ok(Readying::Marked(change.head))
-}
-
-fn landing_message(change: &Change, config: &Config) -> (Option<String>, Option<String>) {
-    let evidence = change.evidence(config.carries);
-    let trailers: Vec<String> = evidence
-        .checks
-        .iter()
-        .chain(&evidence.verdict)
-        .map(|record| {
-            let by = record.by.to_string();
-            format!(
-                "Mergelint-Record: {}",
-                Record::compose(
-                    &config.prefix,
-                    &record.kind,
-                    &record.sha,
-                    Some(&by),
-                    &record.scope
-                )
-            )
-        })
-        .collect();
-    let trailers = trailers.join("\n");
-    let joined = |text: &str| match (text.trim(), trailers.is_empty()) {
-        ("", true) => None,
-        ("", false) => Some(trailers.clone()),
-        (text, true) => Some(text.to_owned()),
-        (text, false) if ends_in_trailers(text) => Some(format!("{text}\n{trailers}")),
-        (text, false) => Some(format!("{text}\n\n{trailers}")),
-    };
-    match config.land_message {
-        _ if config.land_method.as_deref() == Some("rebase") => (None, None),
-        LandMessage::ForgeDefault => (None, None),
-        LandMessage::Records => (None, joined("")),
-        LandMessage::PullRequest => (Some(change.title.clone()), joined(&change.body)),
-    }
-}
-
-fn ends_in_trailers(text: &str) -> bool {
-    let last = text.rsplit("\n\n").next().unwrap_or_default();
-    let is_trailer = |line: &str| {
-        line.split_once(": ").is_some_and(|(token, value)| {
-            !token.is_empty()
-                && !value.trim().is_empty()
-                && token
-                    .chars()
-                    .all(|letter| letter.is_ascii_alphanumeric() || letter == '-')
-        })
-    };
-    let mut lines = last.lines();
-    lines.next().is_some_and(is_trailer)
-        && lines.all(|line| line.starts_with([' ', '\t']) || is_trailer(line))
-}
-
-pub fn land(
-    dock: Dock<'_>,
-    reference: &str,
-    by: Option<&str>,
-    config: &Config,
-) -> Result<Landing, CheckError> {
-    let by = named(by)?;
-    dock.lander.admits(reference).map_err(CheckError::Source)?;
-    let change = dock.changes.change(reference).map_err(CheckError::Source)?;
-    let answers = crate::asked(dock.askers, dock.rules, &change, crate::Stage::Landing);
-    let report = evaluate(&change, dock.rules, &answers);
-    if report.blocked() {
-        return Ok(Landing::Refused(report));
-    }
-    let (title, message) = landing_message(&change, config);
-    let merging = Merging {
-        method: config.land_method.as_deref(),
-        title: title.as_deref(),
-        message: message.as_deref(),
-    };
-    let head = change.head;
-    let landed_as = dock
-        .lander
-        .land(reference, &head, &merging)
-        .map_err(CheckError::Source)?;
-    let line = Record::compose(
-        &config.prefix,
-        &RecordKind::Landed {
-            landed_as: landed_as.clone(),
-        },
-        &head,
-        by,
-        &Scope::default(),
-    );
-    let warnings = report.findings.len();
-    let receipt = dock
-        .records
-        .write(
-            reference,
-            &card::landed(line, &head, &landed_as, by, warnings).text(None),
-        )
-        .map(|_| ())
-        .map_err(|error| error.to_string());
-    Ok(Landing::Landed {
-        head,
-        landed_as,
-        receipt,
-        warned: report,
-    })
 }
