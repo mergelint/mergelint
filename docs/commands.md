@@ -480,6 +480,26 @@ instead of the lines; the exit code is the same:
 ```json
 {
   "can_merge": false,
+  "head": "4f0c...",
+  "records": {
+    "checks": [
+      {
+        "kind": "checks",
+        "sha": "4f0c...",
+        "passed": true,
+        "by": "worker",
+        "account": "octo",
+        "comment": "IC_kwDO...",
+        "check": null,
+        "depth": null,
+        "since": "91be...",
+        "after": null,
+        "replaces": null
+      }
+    ],
+    "verdict": null,
+    "replaces": []
+  },
   "findings": [
     {
       "rule": "mergelint/verdict-covers-head",
@@ -497,6 +517,21 @@ instead of the lines; the exit code is the same:
 `held_by` names the verifier who has started on the head, or is `null`. When
 the command cannot run, it prints no JSON: the reason goes to standard error
 and the exit code is `3`, as without `--json`.
+
+`records` are the records the change was judged by, so that a program need
+not read the comments again:
+
+- `checks`: at the head, the newest record about every check, and the newest
+  about each check recorded on its own, oldest first.
+- `verdict`: the newest verdict that counts at the head, or `null`. Where
+  verdicts carry, it can be one written at a commit the head replaces; its
+  `sha` is the commit it was written at.
+- `replaces`: the commits the head replaces, by `replaces=`, newest first.
+
+Each record gives its `kind`, the `sha` it is about, `passed` for checks or
+`verdict` for a verdict, `by`, the account that wrote it, the forge's id of
+the comment it is in, and what it says of `check`, `depth`, `since`, `after`
+and `replaces`, `null` when it says nothing.
 
 The CI checks the forge reports for the head are read with the change.
 `mergelint/ci-passes` requires all of them to have passed; it is off unless

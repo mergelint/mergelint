@@ -97,7 +97,7 @@ const ASKING: &str = "[rules]\n\"sample/kind\" = \"error\"\n";
 #[test]
 fn a_change_is_fetched_and_judged_by_the_rules_the_file_turns_on() {
     let config = parse("[rules]\n\"sample/recorded\" = \"error\"\n").unwrap();
-    let report = judge(alone(), "7", &registry(), &config).unwrap();
+    let report = judge(alone(), "7", &registry(), &config).unwrap().report;
     assert!(report.blocked());
     assert_eq!(
         report.findings[0].message,
@@ -126,7 +126,7 @@ fn a_file_naming_an_unknown_rule_is_refused_before_anything_is_fetched() {
 #[test]
 fn a_rule_that_asks_warns_and_never_blocks_while_no_oracle_is_configured() {
     let config = parse(ASKING).unwrap();
-    let report = judge(alone(), "7", &registry(), &config).unwrap();
+    let report = judge(alone(), "7", &registry(), &config).unwrap().report;
     assert_eq!(report.findings.len(), 1);
     assert_eq!(report.findings[0].severity, Severity::Warn);
     assert_eq!(
@@ -146,11 +146,17 @@ fn the_oracles_answer_decides_a_rule_that_asks() {
             commands: None,
         },
     };
-    let yes = judge(with(&Says(Some(0.9))), "7", &registry(), &config).unwrap();
+    let yes = judge(with(&Says(Some(0.9))), "7", &registry(), &config)
+        .unwrap()
+        .report;
     assert!(yes.findings.is_empty());
-    let no = judge(with(&Says(Some(0.1))), "7", &registry(), &config).unwrap();
+    let no = judge(with(&Says(Some(0.1))), "7", &registry(), &config)
+        .unwrap()
+        .report;
     assert!(no.blocked());
-    let silent = judge(with(&Says(None)), "7", &registry(), &config).unwrap();
+    let silent = judge(with(&Says(None)), "7", &registry(), &config)
+        .unwrap()
+        .report;
     assert_eq!(silent.findings[0].severity, Severity::Warn);
     assert_eq!(silent.findings[0].message, "not judged: unreachable");
     assert!(!silent.blocked());

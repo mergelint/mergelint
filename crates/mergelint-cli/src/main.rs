@@ -99,13 +99,13 @@ fn main() -> ExitCode {
                 return fail(USAGE, USAGE_ERROR);
             };
             match can_merge::judge(reference) {
-                Ok(report) => {
+                Ok(judged) => {
                     let text = if given.has("--json") {
-                        can_merge::render_json(&report)
+                        can_merge::render_json(&judged)
                     } else {
-                        can_merge::render(&report)
+                        can_merge::render(&judged.report)
                     };
-                    answer(&text, !report.blocked())
+                    answer(&text, !judged.report.blocked())
                 }
                 Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
             }
@@ -150,7 +150,7 @@ fn main() -> ExitCode {
             match plain.as_slice() {
                 [reference] => told(forge::resolved(reference).and_then(|reference| {
                     can_merge::judge(&reference)
-                        .map(|report| render(&report, &reference, role, given.value("--by")))
+                        .map(|judged| render(&judged.report, &reference, role, given.value("--by")))
                 })),
                 _ => fail(USAGE, USAGE_ERROR),
             }

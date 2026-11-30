@@ -384,6 +384,14 @@ pub struct Scope {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Evidence {
+    pub head: Sha,
+    pub checks: Vec<Record>,
+    pub verdict: Option<Record>,
+    pub replaces: Vec<Sha>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Record {
     pub kind: RecordKind,
     pub sha: Sha,
@@ -765,10 +773,7 @@ impl Change {
             .unwrap_or(false)
     }
 
-    pub fn carrying(mut self) -> Self {
-        if !self.checks_passed() {
-            return self;
-        }
+    fn replaced(&self) -> Vec<Sha> {
         let mut replayed: Vec<Sha> = Vec::new();
         let mut newest = self.head.clone();
         while replayed.len() < REPLACED_AT_MOST {
@@ -780,6 +785,39 @@ impl Change {
                 _ => break,
             }
         }
+        replayed
+    }
+
+    pub fn evidence(&self, carries: bool) -> Evidence {
+        let replaces = self.replaced();
+        let carried = carries && self.checks_passed();
+        let counted = |at: &Sha| *at == self.head || (carried && replaces.contains(at));
+        let verdict = self
+            .records
+            .iter()
+            .rev()
+            .find(|record| matches!(record.kind, RecordKind::Verdict(_)) && counted(&record.sha))
+            .cloned();
+        let mut checks: Vec<Record> = Vec::new();
+        for record in self.records.iter().filter(|record| {
+            record.sha == self.head && matches!(record.kind, RecordKind::Checks { .. })
+        }) {
+            checks.retain(|kept| kept.scope.check != record.scope.check);
+            checks.push(record.clone());
+        }
+        Evidence {
+            head: self.head.clone(),
+            checks,
+            verdict,
+            replaces,
+        }
+    }
+
+    pub fn carrying(mut self) -> Self {
+        if !self.checks_passed() {
+            return self;
+        }
+        let replayed = self.replaced();
         for record in &mut self.records {
             if matches!(record.kind, RecordKind::Verdict(_)) && replayed.contains(&record.sha) {
                 record.sha = self.head.clone();

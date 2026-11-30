@@ -302,6 +302,25 @@ fn carries_on_the_pull_request(rebased: &Rebased) {
     assert!(said.contains("now: it can merge."), "{said}");
     rebased.reply("graphql.json", after.reply());
     assert_eq!(text(rebased.run(&["can-merge", "7"]).stdout), "can merge\n");
+    let judged: Value =
+        serde_json::from_slice(&rebased.run(&["can-merge", "7", "--json"]).stdout).unwrap();
+    assert_eq!(judged["head"], rebased.head.as_str());
+    assert_eq!(
+        judged["records"]["verdict"]["sha"],
+        rebased.verified.as_str()
+    );
+    assert_eq!(
+        judged["records"]["verdict"]["since"],
+        rebased.base_then.as_str()
+    );
+    assert_eq!(
+        judged["records"]["replaces"],
+        serde_json::json!([rebased.verified])
+    );
+    assert_eq!(
+        judged["records"]["checks"][0]["replaces"],
+        rebased.verified.as_str()
+    );
 }
 
 #[test]

@@ -12,7 +12,7 @@ use mergelint_config::Config;
 use mergelint_engine::{
     Registry, RegistryError, Report, Ruleset, evaluate, evaluate_since, worth_building_on,
 };
-use mergelint_model::{Answer, Answers, Change, Delta, Level, Options, Runs};
+use mergelint_model::{Answer, Answers, Change, Delta, Evidence, Level, Options, Runs};
 use mergelint_ports::{ChangeSource, MergedSource, Oracle, RuleCommand, SourceError};
 use std::error::Error;
 use std::fmt;
@@ -148,12 +148,18 @@ pub fn audit(
         .collect())
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Judged {
+    pub report: Report,
+    pub evidence: Evidence,
+}
+
 pub fn judge(
     outside: Outside<'_>,
     reference: &str,
     registry: &Registry,
     config: &Config,
-) -> Result<Report, JudgeError> {
+) -> Result<Judged, JudgeError> {
     let ruleset = resolve(registry, config)?;
     let change = outside
         .changes
@@ -168,7 +174,10 @@ pub fn judge(
         config.builds_on_verdicts,
     )
     .map_err(JudgeError::Source)?;
-    Ok(evaluate_since(&change, since.as_ref(), &ruleset, &answers))
+    Ok(Judged {
+        report: evaluate_since(&change, since.as_ref(), &ruleset, &answers),
+        evidence: change.evidence(config.carries),
+    })
 }
 
 pub(crate) fn since_last_verdict(

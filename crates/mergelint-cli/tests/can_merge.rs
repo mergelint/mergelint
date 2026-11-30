@@ -1063,6 +1063,24 @@ fn can_merge_and_next_say_the_same_in_json() {
         json(blocked),
         serde_json::json!({
             "can_merge": false,
+            "head": head,
+            "records": {
+                "checks": [{
+                    "kind": "checks",
+                    "sha": head,
+                    "passed": true,
+                    "by": "octo",
+                    "account": "octo",
+                    "comment": "comment-00",
+                    "check": null,
+                    "depth": null,
+                    "since": null,
+                    "after": null,
+                    "replaces": null
+                }],
+                "verdict": null,
+                "replaces": []
+            },
             "findings": [{
                 "rule": "mergelint/verdict-covers-head",
                 "level": "error",
@@ -1189,9 +1207,17 @@ fn can_merge_and_next_say_the_same_in_json() {
         &["can-merge", "7", "--json"],
     );
     assert_eq!(fine.status.code(), Some(0));
+    let fine = json(fine);
     assert_eq!(
-        json(fine),
-        serde_json::json!({ "can_merge": true, "findings": [] })
+        (&fine["can_merge"], &fine["findings"]),
+        (&serde_json::json!(true), &serde_json::json!([]))
+    );
+    assert_eq!(
+        (
+            &fine["records"]["verdict"]["verdict"],
+            &fine["records"]["verdict"]["by"]
+        ),
+        (&serde_json::json!("PASS"), &serde_json::json!("hubot"))
     );
     let warned = [
         checks(),
