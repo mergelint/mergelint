@@ -418,7 +418,7 @@ landed at the depth: full 9, light 8, standard 12
 touched by a quarter of them or more:
   14  docs/commands.md
 time the checks took, where it was recorded:
-  test  41 runs, median 3m 10s, 90% under 6m 02s, slowest 9m 40s, 2h 11m in all; failed 3 times, on 2 changes
+  test  41 runs, median 3m 10s, 90% under 6m 02s, slowest 9m 40s, 2h 11m 20s in all; failed 3 times, on 2 changes
   lint  41 runs, median 12s, 90% under 20s, slowest 31s, 8m 12s in all; never failed
 never failed in 10 runs or more: lint; does what they catch earn the time they take?
 verdicts that verified only what changed since an earlier one: 12 of 40
@@ -521,7 +521,14 @@ lists; and `rounds`, one entry for each change read, with its `verdicts`,
 `red_after_landing` and `ci_known`. Each of `rounds` also gives `checks`, the
 seconds its checks took, `revert`, `red_after_landing` (true, false or `null`)
 and `landed_as`. With `--check --json`, `{"within_budget", "budget"}`, each
-line of the budget with `what`, `spent`, `allowed` and `over`.
+line of the budget with `what`, `spent`, `allowed` and `over`; `spent` and
+`allowed` are `{"part", "whole"}` for the share that failed first and
+`{"percent"}` for what it may be, `{"seconds"}` for a time, `{"count"}` for a
+count, and `null` when not known.
+
+The times of the checks, in their own lines and in the budget, keep their
+seconds, as `2h 11m 20s`; the times from the first checks to landing and to
+the verdict are given in minutes.
 
 ## `mergelint audit [--limit <n>]`
 
