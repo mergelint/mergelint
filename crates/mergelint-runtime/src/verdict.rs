@@ -65,6 +65,7 @@ pub fn verdict(
     .map_err(CheckError::Source)?;
     let wanted = wanted_since(
         &config.verify,
+        &config.protect,
         &before.paths,
         since.as_ref(),
         config.builds_on_verdicts,
@@ -152,6 +153,7 @@ pub fn verify_start(
     .map_err(CheckError::Source)?;
     let wanted = wanted_since(
         &config.verify,
+        &config.protect,
         &before.paths,
         since.as_ref(),
         config.builds_on_verdicts,

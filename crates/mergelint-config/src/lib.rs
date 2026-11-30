@@ -21,6 +21,7 @@ pub struct Config {
     pub oracle: Option<OracleConfig>,
     pub verify: Vec<Depth>,
     pub land_method: Option<String>,
+    pub protect: Vec<String>,
     pub land_message: LandMessage,
     pub builds_on_verdicts: bool,
     pub carries: bool,
@@ -46,6 +47,7 @@ impl Default for Config {
             oracle: None,
             verify: Vec::new(),
             land_method: None,
+            protect: vec![PROCESS.to_owned()],
             land_message: LandMessage::ForgeDefault,
             builds_on_verdicts: false,
             carries: false,
@@ -91,6 +93,7 @@ pub enum ConfigError {
     InvalidDeclaredRule { rule: String, problem: String },
     InvalidDepth { name: String, problem: String },
     InvalidLandMethod(String),
+    EmptyProtected,
     InvalidLandMessage(String),
     InvalidReverify(String),
     InvalidCarry(String),
@@ -121,6 +124,7 @@ impl fmt::Display for ConfigError {
                 formatter,
                 "[land] gives method = \"{method}\"; use merge, squash or rebase"
             ),
+            Self::EmptyProtected => formatter.write_str("protect has an empty pattern"),
             Self::InvalidLandMessage(message) => write!(
                 formatter,
                 "[land] gives message = \"{message}\"; use records or pull-request"
@@ -258,7 +262,20 @@ struct File {
     oracle: Option<RawOracle>,
     #[serde(default)]
     verify: Vec<RawDepth>,
+    #[serde(default)]
+    protect: Vec<String>,
     land: Option<RawLand>,
+}
+
+pub const PROCESS: &str = "mergelint.toml";
+
+fn protected(raw: Vec<String>) -> Result<Vec<String>, ConfigError> {
+    if raw.iter().any(|pattern| pattern.trim().is_empty()) {
+        return Err(ConfigError::EmptyProtected);
+    }
+    let mut protect = vec![PROCESS.to_owned()];
+    protect.extend(raw.into_iter().filter(|pattern| pattern != PROCESS));
+    Ok(protect)
 }
 
 fn depths(raw: Vec<RawDepth>) -> Result<Vec<Depth>, ConfigError> {
@@ -430,6 +447,7 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
         forge,
         oracle,
         verify: depths(file.verify)?,
+        protect: protected(file.protect)?,
         land_method: match file.land.as_ref().and_then(|land| land.method.clone()) {
             Some(method) if ["merge", "squash", "rebase"].contains(&method.as_str()) => {
                 Some(method)
@@ -939,6 +957,21 @@ mod tests {
                 .unwrap_err()
                 .to_string(),
             "[records] gives carry = \"always\"; use never or same-patch"
+        );
+    }
+
+    #[test]
+    fn mergelint_toml_is_always_protected_and_a_file_may_protect_more() {
+        assert_eq!(parse("").unwrap().protect, ["mergelint.toml"]);
+        assert_eq!(
+            parse("protect = [\".github/workflows/**\", \"mergelint.toml\", \"CODEOWNERS\"]\n")
+                .unwrap()
+                .protect,
+            ["mergelint.toml", ".github/workflows/**", "CODEOWNERS"]
+        );
+        assert_eq!(
+            parse("protect = [\" \"]\n").unwrap_err().to_string(),
+            "protect has an empty pattern"
         );
     }
 

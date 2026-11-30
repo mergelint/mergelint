@@ -284,6 +284,7 @@ impl Registry {
         Ok(Ruleset {
             rules,
             depths: Vec::new(),
+            protected: Vec::new(),
             checks: Vec::new(),
             builds_on_verdicts: false,
             carries: false,
@@ -317,10 +318,14 @@ fn has_heading(text: &str, heading: &str) -> bool {
     })
 }
 
-pub fn wanted(depths: &[Depth], paths: &[String]) -> Wanted {
+pub fn wanted(depths: &[Depth], protected: &[String], paths: &[String]) -> Wanted {
+    let guarded = paths
+        .iter()
+        .any(|path| protected.iter().any(|pattern| glob::matches(pattern, path)));
     let within = |depth: &Depth| {
         depth.only.is_empty()
-            || (!paths.is_empty()
+            || (!guarded
+                && !paths.is_empty()
                 && paths.iter().all(|path| {
                     depth
                         .only
@@ -342,14 +347,15 @@ pub fn wanted(depths: &[Depth], paths: &[String]) -> Wanted {
 
 pub fn wanted_since(
     depths: &[Depth],
+    protected: &[String],
     paths: &[String],
     delta: Option<&Delta>,
     builds_on_verdicts: bool,
 ) -> Wanted {
-    let mut whole = wanted(depths, paths);
+    let mut whole = wanted(depths, protected, paths);
     whole.builds_on_verdicts = builds_on_verdicts;
     whole.since = delta.map(|delta| {
-        let part = wanted(depths, &delta.paths);
+        let part = wanted(depths, protected, &delta.paths);
         Since {
             after: delta.after.clone(),
             commits: delta.commits,
@@ -364,6 +370,7 @@ pub fn wanted_since(
 pub struct Ruleset {
     rules: Vec<(Rule, Severity, Options)>,
     depths: Vec<Depth>,
+    protected: Vec<String>,
     checks: Vec<(String, Vec<String>)>,
     builds_on_verdicts: bool,
     carries: bool,
@@ -372,6 +379,11 @@ pub struct Ruleset {
 impl Ruleset {
     pub fn verified_at(mut self, depths: Vec<Depth>) -> Self {
         self.depths = depths;
+        self
+    }
+
+    pub fn protecting(mut self, protected: Vec<String>) -> Self {
+        self.protected = protected;
         self
     }
 
@@ -405,6 +417,7 @@ impl Ruleset {
     pub fn wanted(&self, change: &Change, delta: Option<&Delta>) -> Wanted {
         let mut wanted = wanted_since(
             &self.depths,
+            &self.protected,
             &change.paths,
             delta.filter(|_| self.builds_on_verdicts),
             self.builds_on_verdicts,
@@ -491,8 +504,11 @@ pub fn worth_building_on(change: &Change, delta: &Delta, ruleset: &Ruleset) -> b
             .map(|finding| finding.rule)
             .collect()
     };
-    let about_the_whole = stopped_by(wanted(&ruleset.depths, &change.paths).depth, None);
-    let about_what_changed = wanted(&ruleset.depths, &delta.paths).depth;
+    let about_the_whole = stopped_by(
+        wanted(&ruleset.depths, &ruleset.protected, &change.paths).depth,
+        None,
+    );
+    let about_what_changed = wanted(&ruleset.depths, &ruleset.protected, &delta.paths).depth;
     stopped_by(about_what_changed, Some(delta.after.clone())).is_subset(&about_the_whole)
 }
 

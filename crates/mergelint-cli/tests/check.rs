@@ -423,6 +423,16 @@ fn a_verdict_is_recorded_with_the_depth_the_repository_asks_of_the_change() {
     let config =
         "extends = []\n\n[[verify]]\nname = \"light\"\nonly = [\"*.toml\"]\nask = \"Read it.\"\n";
     let checkout = commit_checkout("verdict-depth", config, Vec::new());
+    fs::write(
+        checkout.root.join("rest.json"),
+        commit_files(&["Cargo.toml"]),
+    )
+    .unwrap();
+    fs::write(
+        checkout.root.join("compare.json"),
+        compared(1, &"a".repeat(40), &["Cargo.toml"]),
+    )
+    .unwrap();
     let output = checkout.run(&["verdict", "HEAD", "PASS", "--by", "verifier"]);
     assert_eq!(output.status.code(), Some(0));
     let commented = checkout.commented().unwrap();
@@ -499,7 +509,7 @@ fn starting_to_verify_is_recorded_on_the_change_and_says_what_is_asked() {
     let checkout = checkout("verify-start", config);
     let head = checkout.head.clone();
     let mut pull = Pull::at(&head);
-    pull.files = vec!["mergelint.toml".to_owned()];
+    pull.files = vec!["Cargo.toml".to_owned()];
     fs::write(checkout.root.join("graphql.json"), pull.reply()).unwrap();
     pull.comments = vec![comment(
         "octo",
@@ -1156,4 +1166,33 @@ fn a_check_named_with_only_that_is_not_for_the_paths_of_the_change_is_nothing_to
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(ran(&checkout, "mac-ui"), 0);
     assert_eq!(checkout.commented(), None);
+}
+
+#[test]
+fn a_change_to_mergelint_toml_or_a_protected_path_is_asked_to_be_verified_at_the_deepest_depth() {
+    let config = "extends = [\"mergelint/recommended\"]\nprotect = [\".github/workflows/**\"]\n\n[[verify]]\nname = \"light\"\nonly = [\"*.toml\", \".github/**\", \"docs/**\"]\nask = \"Read it.\"\n\n[[verify]]\nname = \"full\"\nask = \"Try it.\"\n";
+    let checkout = checkout("protected-depth", config);
+    let head = checkout.head.clone();
+    for (files, depth) in [
+        (vec!["docs/guide.md", "Cargo.toml"], "light (Read it.)"),
+        (vec!["docs/guide.md", "mergelint.toml"], "full (Try it.)"),
+        (vec![".github/workflows/release.yml"], "full (Try it.)"),
+        (vec![".github/CODEOWNERS"], "light (Read it.)"),
+    ] {
+        let mut pull = Pull::at(&head);
+        pull.files = files.iter().map(|file| (*file).to_owned()).collect();
+        pull.comments = vec![just_written(&head)];
+        fs::write(checkout.root.join("graphql.json"), pull.reply()).unwrap();
+        let said = text(
+            checkout
+                .run(&["next", "7", "--as", "verifier", "--by", "verifier-a"])
+                .stdout,
+        );
+        let asked = if depth.starts_with("light") {
+            "Read it."
+        } else {
+            "Try it."
+        };
+        assert!(said.contains(asked), "{files:?}: {said}");
+    }
 }

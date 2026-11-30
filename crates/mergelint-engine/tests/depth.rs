@@ -31,7 +31,7 @@ fn a_change_gets_the_first_depth_that_takes_every_path_it_changes() {
         (&["docs"], Some("light")),
     ];
     for (changed, expected) in cases {
-        let got = wanted(&depths, &paths(changed));
+        let got = wanted(&depths, &[], &paths(changed));
         assert_eq!(got.depth.as_deref(), expected, "{changed:?}");
         assert_eq!(
             got.ask,
@@ -45,10 +45,10 @@ fn a_change_gets_the_first_depth_that_takes_every_path_it_changes() {
 fn a_change_no_depth_takes_is_asked_for_everything() {
     let depths = [depth("light", &["docs/**"])];
     for changed in [&["src/lib.rs"][..], &["docs/a.md", "src/lib.rs"], &[]] {
-        let got = wanted(&depths, &paths(changed));
+        let got = wanted(&depths, &[], &paths(changed));
         assert_eq!((got.depth, got.ask), (None, None), "{changed:?}");
     }
-    assert_eq!(wanted(&[], &paths(&["docs/a.md"])).depth, None);
+    assert_eq!(wanted(&[], &[], &paths(&["docs/a.md"])).depth, None);
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn a_depth_is_covered_by_itself_the_depths_after_it_and_a_verdict_that_names_non
         depth("light", &["docs/**"]),
         depth("full", &[]),
     ];
-    let light = wanted(&depths, &paths(&["docs/a.md"]));
+    let light = wanted(&depths, &[], &paths(&["docs/a.md"]));
     let covers: Vec<bool> = [
         Some("none"),
         Some("light"),
@@ -71,9 +71,54 @@ fn a_depth_is_covered_by_itself_the_depths_after_it_and_a_verdict_that_names_non
     .collect();
     assert_eq!(covers, [false, true, true, false, true]);
     assert!(light.needs_verdict());
-    assert!(!wanted(&depths, &paths(&["Cargo.lock"])).needs_verdict());
-    let everything = wanted(&depths[..2], &paths(&["src/lib.rs"]));
+    assert!(!wanted(&depths, &[], &paths(&["Cargo.lock"])).needs_verdict());
+    let everything = wanted(&depths[..2], &[], &paths(&["src/lib.rs"]));
     assert!(everything.needs_verdict());
     assert!(!everything.covered_at(Some("light")));
     assert!(everything.covered_at(None));
+}
+
+#[test]
+fn a_change_touching_a_protected_path_gets_the_depth_that_takes_everything() {
+    let depths = [
+        depth("none", &["*.toml", "**/*.lock"]),
+        depth("light", &["docs/**", ".github/**"]),
+        depth("full", &[]),
+    ];
+    let protected = paths(&["mergelint.toml", ".github/workflows/**"]);
+    let cases: [(&[&str], Option<&str>, Option<&str>); 5] = [
+        (&["mergelint.toml"], Some("none"), Some("full")),
+        (&["Cargo.lock"], Some("none"), Some("none")),
+        (
+            &["docs/guide.md", ".github/workflows/release.yml"],
+            Some("light"),
+            Some("full"),
+        ),
+        (&[".github/CODEOWNERS"], Some("light"), Some("light")),
+        (
+            &["src/lib.rs", "mergelint.toml"],
+            Some("full"),
+            Some("full"),
+        ),
+    ];
+    for (changed, unprotected, guarded) in cases {
+        assert_eq!(
+            wanted(&depths, &[], &paths(changed)).depth.as_deref(),
+            unprotected,
+            "{changed:?}"
+        );
+        let got = wanted(&depths, &protected, &paths(changed));
+        assert_eq!(got.depth.as_deref(), guarded, "{changed:?}");
+        if guarded == Some("full") {
+            assert_eq!(got.ask.as_deref(), Some("what full asks"));
+        }
+    }
+    let no_depth_takes_everything = [depth("light", &["docs/**", "*.toml"])];
+    let guarded = wanted(
+        &no_depth_takes_everything,
+        &protected,
+        &paths(&["mergelint.toml"]),
+    );
+    assert!(guarded.needs_verdict());
+    assert_eq!(guarded.depth, None);
 }

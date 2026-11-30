@@ -179,6 +179,9 @@ run = "pnpm vitest run"
   earlier one and cover what changed since.
 - `[records] carry`: `same-patch` lets a verdict carry across a rebase that
   leaves the change exactly the same.
+- `protect`: the files the process stands on, besides `mergelint.toml`,
+  which is always among them; a change that touches one is verified at the
+  deepest depth.
 - `[[verify]]`: the depths a change can be verified at, lightest first, each
   with the paths it is for and what it asks of the verifier.
 - `[land] method`: how `mergelint land` merges a pull request.

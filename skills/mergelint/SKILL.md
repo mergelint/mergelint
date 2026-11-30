@@ -241,6 +241,8 @@ request it moves the default branch forward to that commit, never by force.
 
 When its last line begins `landed`, the change is in. Lines above it that
 begin `warn` are what it was landed with; say so when you report the landing.
+A change to `mergelint.toml`, or to a file `protect` names, is always asked
+for the deepest depth; `next` says which.
 A warning `not judged here: ... runs only in mergelint land` names a rule that
 only `land` judges: `can merge` before it does not promise that one, and
 `land` refuses with its findings when it finds something.

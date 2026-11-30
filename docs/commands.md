@@ -136,6 +136,20 @@ A name is lowercase words joined by hyphens. A depth that could never apply,
 such as one listed after a depth with no `only`, is refused when the file is
 read.
 
+The files the process stands on are verified at the deepest depth whatever
+the `only` of a lighter one says. `mergelint.toml` is always one of them, and
+a repository names more:
+
+```toml
+protect = [".github/workflows/**", "CODEOWNERS"]
+```
+
+A change that touches one of them is taken by no depth with an `only`: it
+gets the last depth when that one leaves `only` out, and is asked for
+everything when none does. So a depth such as `only = ["*.toml"]` lightens
+`Cargo.toml` and never `mergelint.toml`, and `next` asks the verifier for the
+deepest depth's `ask`. A pattern in `protect` may not be empty.
+
 ## Verifying again after a verdict
 
 A change that was verified and then got new commits is, by default, verified
