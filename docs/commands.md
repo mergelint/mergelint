@@ -737,10 +737,15 @@ When that comment cannot be written the change is landed all the same; the
 last line then lacks `; recorded` and standard error says why.
 
 Anything else is exit code `3`: the rules could not be resolved, the change
-could not be read, or the forge refused, and nothing is landed. One case is
-different: a forge that takes the request and does not say which commit the
-change landed as. The change may then be in, nothing is recorded on it, and
-the message says so. `land` needs an
+could not be read, or the forge refused, and nothing is landed. When GitHub
+refuses the merge, or its answer is lost, as a timeout loses it, `land` reads
+back whether the change is in: a pull request merged at the head that was
+judged, or a default branch now at that commit, counts as landed, and is
+recorded as one. Otherwise the message says the change is not in, and where
+it stands; when even that cannot be read, it says the change may be landed,
+to look before landing it again. One case is different: a forge that takes
+the request and does not say which commit the change landed as. The change
+may then be in, nothing is recorded on it, and the message says so. `land` needs an
 account that may merge, or push to the default branch, as the repository's own
 protections allow; mergelint asks for no more than the forge gives.
 

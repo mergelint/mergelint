@@ -1346,8 +1346,12 @@ fn a_pull_request_the_forge_does_not_merge_is_not_reported_as_landed() {
     let moved = json!({ "message": "Head branch was modified. Review and try the merge again." });
     let unmerged = json!({ "merged": false, "message": "Pull Request is not mergeable" });
     let unnamed = json!({ "merged": true });
+    let open = json!({ "data": { "repository": { "pullRequest": {
+        "merged": false, "headRefOid": head(), "mergeCommit": null
+    } } } });
     let (url, heard) = http(vec![
         ("409 Conflict", moved.to_string()),
+        ("200 OK", open.to_string()),
         ("200 OK", unmerged.to_string()),
         ("200 OK", unnamed.to_string()),
     ])
@@ -1355,7 +1359,7 @@ fn a_pull_request_the_forge_does_not_merge_is_not_reported_as_landed() {
     let api = api(&url);
     assert_eq!(
         api.land("7", &at_head(), None).unwrap_err().0,
-        "GitHub did not accept the request: Head branch was modified. Review and try the merge again. (HTTP 409)"
+        "GitHub did not accept the request: Head branch was modified. Review and try the merge again. (HTTP 409); the pull request 7 is not merged"
     );
     assert_eq!(
         api.land("7", &at_head(), None).unwrap_err().0,
@@ -1370,8 +1374,9 @@ fn a_pull_request_the_forge_does_not_merge_is_not_reported_as_landed() {
 
 #[test]
 fn a_commit_lands_by_moving_the_default_branch_forward_to_it_and_never_by_force() {
-    let branch =
-        json!({ "data": { "repository": { "defaultBranchRef": { "name": "release/2" } } } });
+    let branch = json!({ "data": { "repository": { "defaultBranchRef": {
+        "name": "release/2", "target": { "oid": "f".repeat(40) }
+    } } } });
     let moved = json!({ "ref": "refs/heads/release/2", "object": { "sha": head() } });
     let behind = json!({ "message": "Update is not a fast forward" });
     let (url, heard) = http(vec![
@@ -1379,6 +1384,7 @@ fn a_commit_lands_by_moving_the_default_branch_forward_to_it_and_never_by_force(
         ("200 OK", moved.to_string()),
         ("200 OK", branch.to_string()),
         ("422 Unprocessable Entity", behind.to_string()),
+        ("200 OK", branch.to_string()),
     ])
     .unwrap();
     let api = api(&url);
@@ -1388,7 +1394,11 @@ fn a_commit_lands_by_moving_the_default_branch_forward_to_it_and_never_by_force(
     );
     assert_eq!(
         api.land(&head(), &at_head(), None).unwrap_err().0,
-        "GitHub did not accept the request: Update is not a fast forward (HTTP 422)"
+        format!(
+            "GitHub did not accept the request: Update is not a fast forward (HTTP 422); release/2 is at {}, not at {}",
+            "f".repeat(40),
+            head()
+        )
     );
     let other = Sha::parse(&"c".repeat(40)).unwrap();
     assert_eq!(
@@ -1406,7 +1416,43 @@ fn a_commit_lands_by_moving_the_default_branch_forward_to_it_and_never_by_force(
             .starts_with("patch /repos/acme/widgets/git/refs/heads/release/2 http/1.1\r\n")
     );
     assert_eq!(sent(&heard[1]), json!({ "sha": head(), "force": false }));
-    assert_eq!(heard.len(), 4);
+    assert_eq!(heard.len(), 5);
+}
+
+#[test]
+fn a_landing_whose_answer_is_lost_is_read_back_and_counts_when_the_change_is_in() {
+    let lost = json!({ "message": "We couldn't respond to your request in time." });
+    let merged_as = "d".repeat(40);
+    let merged = json!({ "data": { "repository": { "pullRequest": {
+        "merged": true, "headRefOid": head(), "mergeCommit": { "oid": merged_as }
+    } } } });
+    let main_at = |oid: &str| {
+        json!({ "data": { "repository": { "defaultBranchRef": {
+            "name": "main", "target": { "oid": oid }
+        } } } })
+        .to_string()
+    };
+    let (url, heard) = http(vec![
+        ("504 Gateway Timeout", lost.to_string()),
+        ("200 OK", merged.to_string()),
+        ("200 OK", main_at(&"a".repeat(40))),
+        ("504 Gateway Timeout", lost.to_string()),
+        ("200 OK", main_at(&head())),
+        ("504 Gateway Timeout", lost.to_string()),
+        ("502 Bad Gateway", lost.to_string()),
+    ])
+    .unwrap();
+    let api = api(&url);
+    assert_eq!(
+        api.land("7", &at_head(), None).unwrap(),
+        Sha::parse(&merged_as).unwrap()
+    );
+    assert_eq!(api.land(&head(), &at_head(), None).unwrap(), at_head());
+    assert_eq!(
+        api.land("7", &at_head(), None).unwrap_err().0,
+        "GitHub did not accept the request: We couldn't respond to your request in time. (HTTP 504); whether the pull request 7 is merged could not be read either (GitHub did not accept the request: We couldn't respond to your request in time. (HTTP 502)), so it may be landed: look before landing it again"
+    );
+    assert_eq!(heard.join().unwrap().len(), 7);
 }
 
 #[test]

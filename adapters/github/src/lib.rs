@@ -947,7 +947,8 @@ impl ChangeSource for Github {
 
 const DRAFT: &str = "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { id isDraft headRefOid } } }";
 const READY: &str = "mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { pullRequest { isDraft } } }";
-const DEFAULT_BRANCH: &str = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } } }";
+const DEFAULT_BRANCH: &str = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { name target { oid } } } }";
+const MERGED: &str = "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { merged headRefOid mergeCommit { oid } } } }";
 
 impl Lander for Github {
     fn ready(&self, reference: &str, head: &Sha) -> Result<(), SourceError> {
@@ -1009,10 +1010,13 @@ impl Lander for Github {
                 if let Some(method) = method {
                     asked["merge_method"] = json!(method);
                 }
-                let merged = self.transport.put(
+                let merged = match self.transport.put(
                     &format!("repos/{}/{}/pulls/{number}/merge", at.owner, at.name),
                     &asked,
-                )?;
+                ) {
+                    Ok(merged) => merged,
+                    Err(refused) => return self.merged_after_all(&at, number, head, refused),
+                };
                 if merged["merged"].as_bool() != Some(true) {
                     return Err(SourceError(format!(
                         "GitHub did not merge the pull request {number}: {}",
@@ -1039,7 +1043,7 @@ impl Lander for Github {
                             at.owner, at.name
                         ))
                     })?;
-                let moved = self.transport.patch(
+                let moved = match self.transport.patch(
                     &format!(
                         "repos/{}/{}/git/refs/heads/{}",
                         at.owner,
@@ -1047,7 +1051,10 @@ impl Lander for Github {
                         encoded(branch)
                     ),
                     &json!({ "sha": head.as_str(), "force": false }),
-                )?;
+                ) {
+                    Ok(moved) => moved,
+                    Err(refused) => return self.moved_after_all(&at, head, refused),
+                };
                 moved["object"]["sha"].clone()
             }
         };
@@ -1061,6 +1068,85 @@ impl Lander for Github {
                 )
             })
     }
+}
+
+impl Github {
+    fn merged_after_all(
+        &self,
+        at: &Repository,
+        number: u64,
+        head: &Sha,
+        refused: SourceError,
+    ) -> Result<Sha, SourceError> {
+        let data = self
+            .query(
+                MERGED,
+                json!({ "owner": at.owner, "name": at.name, "number": number }),
+            )
+            .map_err(|unread| {
+                unknown(
+                    &refused,
+                    &format!("the pull request {number} is merged"),
+                    &unread,
+                )
+            })?;
+        let pull = &data["repository"]["pullRequest"];
+        let merged_as = pull["mergeCommit"]["oid"]
+            .as_str()
+            .and_then(|sha| Sha::parse(sha).ok());
+        match (
+            pull["merged"].as_bool(),
+            pull["headRefOid"].as_str(),
+            merged_as,
+        ) {
+            (Some(true), Some(merged_head), Some(merged_as)) if merged_head == head.as_str() => {
+                Ok(merged_as)
+            }
+            (Some(true), Some(merged_head), _) => Err(SourceError(format!(
+                "{}; the pull request {number} is merged, at {merged_head}, not at {head}, the head that was judged",
+                refused.0
+            ))),
+            _ => Err(SourceError(format!(
+                "{}; the pull request {number} is not merged",
+                refused.0
+            ))),
+        }
+    }
+
+    fn moved_after_all(
+        &self,
+        at: &Repository,
+        head: &Sha,
+        refused: SourceError,
+    ) -> Result<Sha, SourceError> {
+        let data = self
+            .query(
+                DEFAULT_BRANCH,
+                json!({ "owner": at.owner, "name": at.name }),
+            )
+            .map_err(|unread| unknown(&refused, "the default branch moved", &unread))?;
+        let branch = &data["repository"]["defaultBranchRef"];
+        match branch["target"]["oid"].as_str() {
+            Some(at_now) if at_now == head.as_str() => Ok(head.clone()),
+            Some(at_now) => Err(SourceError(format!(
+                "{}; {} is at {at_now}, not at {head}",
+                refused.0,
+                branch["name"].as_str().unwrap_or("the default branch")
+            ))),
+            None => Err(unknown(
+                &refused,
+                "the default branch moved",
+                &SourceError("GitHub did not say where it is".to_owned()),
+            )),
+        }
+    }
+}
+
+fn unknown(refused: &SourceError, whether: &str, unread: &SourceError) -> SourceError {
+    SourceError(format!(
+        "{}; whether {whether} could not be read either ({}), so it may be landed: look before landing it again",
+        refused.0, unread.0
+    ))
 }
 
 impl MergedSource for Github {
