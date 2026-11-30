@@ -96,10 +96,7 @@ pub fn fresh_folder(root: &str, name: &str) -> io::Result<PathBuf> {
     let folder = Path::new(root).join(name);
     let mut claimed = CLAIMED.lock().unwrap_or_else(PoisonError::into_inner);
     let mine = thread::current().id();
-    if claimed
-        .insert(folder.clone(), mine)
-        .is_some_and(|other| other != mine)
-    {
+    if *claimed.entry(folder.clone()).or_insert(mine) != mine {
         return Err(io::Error::other(format!(
             "two tests use the folder {name}; give each test folders of its own, since tests run at once"
         )));
