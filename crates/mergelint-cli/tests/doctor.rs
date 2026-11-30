@@ -1,6 +1,6 @@
 #![cfg(unix)]
 
-use mergelint_fakes::{fresh_folder, github_cli, script};
+use mergelint_fakes::{fresh_folder, github_cli, http, script};
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -135,6 +135,7 @@ fn doctor_reads_a_command_as_the_shell_would_and_looks_at_the_oracle_rule_comman
             "[checks.env]\nrun = \"CI=1 true\"\n\n",
             "[checks.quoted]\nrun = \"\\\"true\\\" --x\"\n\n",
             "[checks.shell]\nrun = \"(cd . && true)\"\n\n",
+            "[checks.spaced]\nrun = \"\\\"tools here/judge\\\" --all\"\n\n",
             "[oracle]\nuse = \"jev\"\n\n",
             "[rule.\"team/merged\"]\nsummary = \"It compiles merged.\"\nrun = \"no-such-judge --merged\"\n",
         ),
@@ -145,6 +146,7 @@ fn doctor_reads_a_command_as_the_shell_would_and_looks_at_the_oracle_rule_comman
         "{\"data\":{\"repository\":{\"object\":{\"text\":\"extends = [\",\"isTruncated\":false,\"isBinary\":false}}}}",
     )
     .unwrap();
+    script(&folder.join("tools here"), "judge", "true").unwrap();
     let said = text(doctor(&folder, &tools).stdout);
     assert!(!said.contains("[checks."), "{said}");
     for expected in [
@@ -167,4 +169,57 @@ fn doctor_reads_a_command_as_the_shell_would_and_looks_at_the_oracle_rule_comman
         said.contains("ok       the forge is the command [forge] names\nwarn     the default branch has no mergelint.toml yet"),
         "{said}"
     );
+}
+
+#[test]
+fn doctor_names_an_oracle_this_build_lacks_a_missing_github_cli_and_says_when_a_token_reaches_github()
+ {
+    let root = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "doctor-reach").unwrap();
+    let folder = root.join("repository");
+    fs::create_dir_all(&folder).unwrap();
+    git(&folder, &["init", "--quiet", "--initial-branch", "main"]);
+    fs::write(
+        folder.join("mergelint.toml"),
+        "extends = [\"mergelint/recommended\"]\n\n[oracle]\nuse = \"delphi\"\n",
+    )
+    .unwrap();
+    let bare = |environment: &[(&str, &str)]| {
+        Command::new(env!("CARGO_BIN_EXE_mergelint"))
+            .arg("doctor")
+            .current_dir(&folder)
+            .env("PATH", "/usr/bin:/bin")
+            .env("GITHUB_REPOSITORY", "acme/widgets")
+            .env_remove("GITHUB_TOKEN")
+            .env_remove("GH_TOKEN")
+            .env_remove("GITHUB_API_URL")
+            .envs(environment.iter().copied())
+            .output()
+            .unwrap()
+    };
+    let said = text(bare(&[]).stdout);
+    for expected in [
+        "problem  [oracle] uses delphi, and the only oracle in this build is jev\n",
+        "problem  neither GITHUB_TOKEN nor GH_TOKEN is set and the GitHub CLI (gh) is not installed, so GitHub cannot be reached\n",
+    ] {
+        assert!(said.contains(expected), "{said}");
+    }
+    let (url, heard) = http(vec![
+        (
+            "200 OK",
+            "{\"data\":{\"repository\":{\"object\":null}}}".to_owned(),
+        ),
+        (
+            "200 OK",
+            "{\"data\":{\"repository\":{\"viewerPermission\":\"MAINTAIN\"}}}".to_owned(),
+        ),
+    ])
+    .unwrap();
+    let said = text(bare(&[("GITHUB_TOKEN", "t0ken"), ("GITHUB_API_URL", &url)]).stdout);
+    for expected in [
+        "ok       GitHub is reached with the token in GITHUB_TOKEN or GH_TOKEN, for acme/widgets\n",
+        "ok       you may write to acme/widgets, so records and landings are yours to make\n",
+    ] {
+        assert!(said.contains(expected), "{said}");
+    }
+    assert_eq!(heard.join().unwrap().len(), 2);
 }

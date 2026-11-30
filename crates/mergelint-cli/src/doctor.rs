@@ -139,6 +139,13 @@ fn configured(report: &mut Report, local: &Local, config: &Config) {
             } else {
                 "with the token in GITHUB_TOKEN or GH_TOKEN"
             };
+            if github.through_the_cli() && !local.finds("gh") {
+                report.say(
+                    Found::Problem,
+                    "neither GITHUB_TOKEN nor GH_TOKEN is set and the GitHub CLI (gh) is not installed, so GitHub cannot be reached",
+                );
+                return;
+            }
             let Some(repository) = github.repository() else {
                 report.say(
                     Found::Problem,
@@ -203,13 +210,43 @@ fn read_rules(report: &mut Report, forge: &Forge) {
 }
 
 fn program(command: &str) -> Option<String> {
-    let word = command
-        .split_whitespace()
-        .find(|word| !assigns(word))?
-        .trim_matches(|quote| quote == '"' || quote == '\'');
-    let plain = !word.is_empty()
-        && !word.contains(|letter: char| "$`()[]{};|&<>*?!~\\'\"".contains(letter));
-    plain.then(|| word.to_owned())
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut quoted = false;
+    let mut open: Option<char> = None;
+    for letter in command.chars() {
+        match (open, letter) {
+            (Some(quote), _) if letter == quote => open = None,
+            (Some('"'), '\\' | '$' | '`') => return None,
+            (Some(_), _) => word.push(letter),
+            (None, '"' | '\'') => {
+                open = Some(letter);
+                quoted = true;
+            }
+            (None, _) if letter.is_whitespace() => {
+                if !word.is_empty() || quoted {
+                    words.push((std::mem::take(&mut word), quoted));
+                    quoted = false;
+                }
+                if words.iter().any(|(word, quoted)| *quoted || !assigns(word)) {
+                    break;
+                }
+            }
+            (None, _) if "$`()[]{};|&<>*?!~\\#".contains(letter) => return None,
+            (None, _) => word.push(letter),
+        }
+    }
+    if open.is_some() {
+        return None;
+    }
+    if !word.is_empty() || quoted {
+        words.push((word, quoted));
+    }
+    words
+        .into_iter()
+        .find(|(word, quoted)| *quoted || !assigns(word))
+        .map(|(word, _)| word)
+        .filter(|word| !word.is_empty())
 }
 
 fn assigns(word: &str) -> bool {
@@ -225,5 +262,31 @@ fn counted(number: usize, what: &str) -> String {
     match number {
         1 => format!("1 {what}"),
         _ => format!("{number} {what}s"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::program;
+
+    #[test]
+    fn the_program_of_a_command_is_read_as_the_shell_reads_its_first_word() {
+        for (command, expected) in [
+            ("pnpm vitest run", Some("pnpm")),
+            ("CI=1 true", Some("true")),
+            ("A=1 B=two make check", Some("make")),
+            ("\"/opt/my tools/check\" --all", Some("/opt/my tools/check")),
+            ("'my tool' arg", Some("my tool")),
+            ("make check | tee out.log", Some("make")),
+            ("echo hi; true", Some("echo")),
+            ("(cd ui && pnpm test)", None),
+            ("$HOME/bin/check", None),
+            ("\"$TOOL\" run", None),
+            ("FOO=bar", None),
+            ("\"unclosed", None),
+            ("", None),
+        ] {
+            assert_eq!(program(command).as_deref(), expected, "{command}");
+        }
     }
 }
