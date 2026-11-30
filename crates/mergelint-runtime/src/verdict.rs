@@ -1,4 +1,4 @@
-use crate::card::{self};
+use crate::card;
 use mergelint_config::Config;
 use mergelint_engine::{Next, evaluate, next, wanted_since};
 use mergelint_model::{Actor, Record, RecordKind, Scope, Sha, Verdict, Wanted};

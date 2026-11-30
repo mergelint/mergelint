@@ -133,3 +133,24 @@ pub struct Ran {
 pub trait Runner: fmt::Debug {
     fn run(&self, command: &str) -> Result<Ran, LocalError>;
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asset {
+    pub name: String,
+    pub id: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Release {
+    pub tag: String,
+    pub assets: Vec<Asset>,
+}
+
+pub trait Releases: fmt::Debug {
+    fn latest(&self) -> Result<Release, SourceError>;
+    fn download(&self, asset: &Asset) -> Result<Vec<u8>, SourceError>;
+}
+
+pub trait Installer: fmt::Debug {
+    fn install(&self, binary: &[u8], sha256: &str, version: &str) -> Result<String, LocalError>;
+}

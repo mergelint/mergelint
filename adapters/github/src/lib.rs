@@ -3,6 +3,7 @@ mod lander;
 mod pull;
 mod read;
 mod records;
+mod releases;
 mod transport;
 
 use read::{between, commit_sheet, encoded, in_order, linked, partial, shaped, shapeless};

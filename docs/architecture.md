@@ -16,7 +16,7 @@ Everything that touches the outside happens in `collect`. `judge` is pure.
 | --- | --- | --- | --- |
 | `crates/mergelint-model` | `Change`, `Record`, `Verdict`, `Finding`, `RuleId`, `DeclaredRule`, `Question`, `Likelihood` | nothing | yes |
 | `crates/mergelint-engine` | `Plugin`, `Registry`, `Ruleset`, `evaluate`, `next` | model | yes |
-| `crates/mergelint-ports` | `ChangeSource`, `RulesSource`, `MergedSource`, `RecordWriter`, `Lander`, `Checkout`, `Runner`, `PassCache`, `Oracle`, `RuleCommand` | model | yes |
+| `crates/mergelint-ports` | `ChangeSource`, `RulesSource`, `MergedSource`, `RecordWriter`, `Lander`, `Checkout`, `Runner`, `PassCache`, `Oracle`, `RuleCommand`, `Releases`, `Installer` | model | yes |
 | `crates/mergelint-config` | `mergelint.toml` into `Config` | model; `serde`, `toml` | yes |
 | `crates/mergelint-runtime` | `judge`: resolve the rules, collect, ask, evaluate. `audit`: the same over merged changes. `check`: run the checks, record the result | model, engine, ports, config | yes |
 | `crates/mergelint-cli` | the `mergelint` binary | anything | no |
@@ -121,8 +121,8 @@ An adapter implements, for one outside system, the ports that system answers.
 | Path | Port | Reaches |
 | --- | --- | --- |
 | `adapters/command` | `ChangeSource`, `RulesSource`, `MergedSource`, `RecordWriter`, `Lander` | whatever forge an executable named in `mergelint.toml` speaks for, over JSON; see [forge-command.md](forge-command.md) |
-| `adapters/github` | `ChangeSource`, `RulesSource`, `MergedSource`, `RecordWriter`, `Lander` | a pull request or a commit with its comments, files and CI results; the default branch's `mergelint.toml`; the changes that landed last; writing a comment, completing the one just written, and folding outdated ones; merging a pull request or moving the default branch to a commit; marking a draft pull request ready for review. One set of queries, sent either with a token over HTTP or through `gh api` |
-| `adapters/local` | `Checkout`, `Runner`, `PassCache`, `RuleCommand` | this machine: the commit checked out, whether it is clean, the tree of its files and the files the work touches, through git; a command, through `sh`; passes remembered under `.git/mergelint/`; a rule's own command, given the change on standard input |
+| `adapters/github` | `ChangeSource`, `RulesSource`, `MergedSource`, `RecordWriter`, `Lander`, `Releases` | a pull request or a commit with its comments, files and CI results; the default branch's `mergelint.toml`; the changes that landed last; writing a comment, completing the one just written, and folding outdated ones; merging a pull request or moving the default branch to a commit; marking a draft pull request ready for review. One set of queries, sent either with a token over HTTP or through `gh api` |
+| `adapters/local` | `Checkout`, `Runner`, `PassCache`, `RuleCommand`, `Installer` | this machine: the commit checked out, whether it is clean, the tree of its files and the files the work touches, through git; a command, through `sh`; passes remembered under `.git/mergelint/`; a rule's own command, given the change on standard input |
 | `adapters/jev` | `Oracle` | TypeSafe's Jev over HTTP: one question as one Noul, the probability of yes back |
 
 Ports that exist: `ChangeSource` (a change and its records, by reference),
@@ -136,7 +136,9 @@ files under some paths in a tree, a change replayed on another base, and the
 files the work touches since it left the default branch), `Runner` (a
 command and whether it passed), `PassCache` (which checks passed on which
 tree), `Oracle` (the likelihood that a question's answer is yes) and
-`RuleCommand` (a rule's own command and the findings it gives). Ports are added when
+`RuleCommand` (a rule's own command and the findings it gives), `Releases`
+(the newest release of mergelint and its files) and `Installer` (a binary put
+in place of the running one, once its checksum and its version hold). Ports are added when
 a command needs them, and each new outside system is one more folder under
 `adapters/`.
 

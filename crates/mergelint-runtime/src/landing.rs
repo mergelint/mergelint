@@ -1,5 +1,5 @@
 use crate::Askers;
-use crate::card::{self};
+use crate::card;
 use mergelint_config::{Config, LandMessage};
 use mergelint_engine::{Report, Ruleset, evaluate};
 use mergelint_model::{Change, Record, RecordKind, Role, Scope, Severity, Sha};

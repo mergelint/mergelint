@@ -16,6 +16,7 @@
 | `mergelint doctor` | says what is set up here and what to fix | built |
 | `mergelint next <change> [--as author\|verifier] [--by <name>] [--json]` | the one next thing to do for the change | built |
 | `mergelint rules` | lists the rules and presets the installed plugins define | built |
+| `mergelint update [--check]` | installs the newest release in place of the running one | built |
 | `mergelint --version` | prints the version | built |
 | `mergelint why <change>` | explains each finding | planned |
 | `mergelint status` | where every open change stands | planned |
@@ -858,6 +859,32 @@ It looks at:
 A line that begins `warn` is worth knowing and fixes nothing that stops
 mergelint working. The last line is `nothing to fix` or how many problems
 there are, and the exit code is `0` or `1`.
+
+## `mergelint update [--check]`
+
+Installs the newest release of mergelint from GitHub in place of the one that
+runs:
+
+```text
+updated mergelint 0.1.0 to 0.2.0 at /Users/octo/.local/bin/mergelint
+```
+
+It reads the newest release of `mergelint/mergelint`, or of the repository
+`MERGELINT_RELEASES` names, through the token in `GITHUB_TOKEN` or `GH_TOKEN`,
+or else the GitHub CLI, as the other commands reach GitHub. A release holds
+one binary for each machine it is built for, named `mergelint-<target>`
+(`aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-musl`,
+`x86_64-unknown-linux-musl`), and `SHA256SUMS`. It downloads the one for this
+machine and installs it only when:
+
+- its SHA-256 is the one `SHA256SUMS` gives for it;
+- it runs, and says it is the version of the release.
+
+It is written next to the running binary and then put in its place, so a
+failure at any step leaves the running one as it was, and says why. A release
+no newer than this one changes nothing: `mergelint 0.2.0 is the newest
+release`. With `--check`, it only says whether there is a newer one. It needs
+to be allowed to write where mergelint is installed.
 
 ## `mergelint init [--extends <preset>]... [--check <name>=<command>]...`
 

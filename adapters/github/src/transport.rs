@@ -12,12 +12,15 @@ pub trait Transport: fmt::Debug {
     fn patch(&self, path: &str, body: &Value) -> Result<Value, SourceError>;
     fn put(&self, path: &str, body: &Value) -> Result<Value, SourceError>;
 
+    fn download(&self, path: &str) -> Result<Vec<u8>, SourceError>;
+
     fn is_cli(&self) -> bool {
         false
     }
 }
 
 const PUBLIC: &str = "https://api.github.com";
+const DOWNLOADED_AT_MOST: u64 = 200 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Endpoints {
@@ -129,6 +132,26 @@ impl Transport for Http {
         self.send(&format!("{}/{path}", self.endpoints.rest), body)
     }
 
+    fn download(&self, path: &str) -> Result<Vec<u8>, SourceError> {
+        let mut response = self
+            .agent
+            .get(format!("{}/{path}", self.endpoints.rest))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Accept", "application/octet-stream")
+            .header("User-Agent", "mergelint")
+            .call()
+            .map_err(|error| Self::unreached(&error))?;
+        if !response.status().is_success() {
+            return Self::read(response).map(|_| Vec::new());
+        }
+        response
+            .body_mut()
+            .with_config()
+            .limit(DOWNLOADED_AT_MOST)
+            .read_to_vec()
+            .map_err(|error| SourceError(format!("GitHub's answer could not be read: {error}")))
+    }
+
     fn patch(&self, path: &str, body: &Value) -> Result<Value, SourceError> {
         self.agent
             .patch(format!("{}/{path}", self.endpoints.rest))
@@ -234,6 +257,32 @@ impl Transport for Cli {
 
     fn get(&self, path: &str) -> Result<Value, SourceError> {
         self.run(&[path], None, false)
+    }
+
+    fn download(&self, path: &str) -> Result<Vec<u8>, SourceError> {
+        let mut command = Command::new(&self.program);
+        command
+            .args(["api", "--header", "Accept: application/octet-stream", path])
+            .stdin(Stdio::null());
+        if let Some(hostname) = &self.hostname {
+            command.args(["--hostname", hostname]);
+        }
+        let output = command.output().map_err(|error| {
+            SourceError(format!(
+                "the GitHub CLI ({}) did not start: {error}",
+                self.program
+            ))
+        })?;
+        if output.status.success() {
+            Ok(output.stdout)
+        } else {
+            Err(SourceError(format!(
+                "GitHub did not accept the request: {}",
+                String::from_utf8_lossy(&output.stderr)
+                    .trim()
+                    .trim_start_matches("gh: ")
+            )))
+        }
     }
 
     fn post(&self, path: &str, body: &Value) -> Result<Value, SourceError> {

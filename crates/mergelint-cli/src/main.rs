@@ -8,6 +8,7 @@ mod oracle;
 mod plugins;
 mod record;
 mod stats;
+mod update;
 
 use mergelint_model::Sha;
 use std::io::{self, Write};
@@ -72,6 +73,9 @@ Commands:
   rules                     List the rules and presets the installed plugins define
   doctor                    Say what is set up here and what is not: git, mergelint.toml,
                             the commands it runs, the forge and what you may do there
+  update [--check]          Install the newest release of mergelint in place of this one,
+                            after checking its SHA-256 and that it runs; --check only says
+                            whether there is one
   --version                 Print the version
 ";
 
@@ -90,6 +94,8 @@ fn main() -> ExitCode {
     }
     match words.as_slice() {
         ["--version"] => say(&format!("mergelint {}\n", env!("CARGO_PKG_VERSION"))),
+        ["update"] => told(update::run(true)),
+        ["update", "--check"] => told(update::run(false)),
         ["doctor"] => {
             let (text, fine) = doctor::run();
             answer(&text, fine)

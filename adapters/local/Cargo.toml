@@ -1,6 +1,6 @@
 [package]
 name = "mergelint-adapter-local"
-description = "This machine: the checkout, through git, and the commands that check it."
+description = "This machine: the checkout, through git, the commands that check it, and the installed binary."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,6 +12,7 @@ publish.workspace = true
 mergelint-model.workspace = true
 mergelint-ports.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 
 [lints]
 workspace = true
