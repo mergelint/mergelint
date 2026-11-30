@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: The tag names the version in Cargo.toml
         run: |
           stated="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
@@ -44,7 +44,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: sudo apt-get update && sudo apt-get install -y musl-tools
       - run: rustup target add ${{ matrix.target }}
       - name: Build
@@ -55,7 +55,7 @@ jobs:
           cargo build --release --locked -p mergelint-cli --target ${{ matrix.target }}
           cp target/${{ matrix.target }}/release/mergelint mergelint-${{ matrix.target }}
           ./mergelint-${{ matrix.target }} --version
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: mergelint-${{ matrix.target }}
           path: mergelint-${{ matrix.target }}
@@ -63,10 +63,10 @@ jobs:
 
   macos:
     needs: version
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - name: Build
         run: |
@@ -75,7 +75,7 @@ jobs:
             cp "target/$target/release/mergelint" "mergelint-$target"
           done
           ./mergelint-aarch64-apple-darwin --version
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: mergelint-apple-darwin
           path: mergelint-*-apple-darwin
@@ -86,8 +86,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
         with:
           path: dist
           merge-multiple: true

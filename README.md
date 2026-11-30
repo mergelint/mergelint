@@ -69,7 +69,7 @@ gh release download --repo mergelint/mergelint --pattern install.sh --output - |
 The script downloads the binary built for this machine (macOS or Linux, Apple
 silicon, ARM or x86-64), checks its SHA-256 against the release's
 `SHA256SUMS`, and puts it in `~/.local/bin`, or in `MERGELINT_INSTALL_DIR`.
-`MERGELINT_VERSION=v0.1.0` installs that release instead of the newest. The
+`MERGELINT_VERSION=v0.1.1` installs that release instead of the newest. The
 GitHub CLI reaches the repository while it is private, logged in or with
 `GH_TOKEN` set; once it is public, `curl` does too:
 

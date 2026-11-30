@@ -12,8 +12,8 @@ publishes the GitHub release; nothing else runs in GitHub Actions.
 2. Tag the commit on `main` that carries it and push the tag:
 
    ```sh
-   git tag v0.1.0 <commit>
-   git push origin v0.1.0
+   git tag v0.1.1 <commit>
+   git push origin v0.1.1
    ```
 
 The workflow refuses a tag that is not the version in `Cargo.toml`.
@@ -23,8 +23,9 @@ The workflow refuses a tag that is not the version in `Cargo.toml`.
 - Builds `mergelint-cli` with `--release --locked` for
   `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl`, each on a
   Linux runner of its own kind, statically linked against musl, and for
-  `aarch64-apple-darwin` and `x86_64-apple-darwin` together on one macOS
-  runner. Each binary its runner can run is run once with `--version`; the
+  `aarch64-apple-darwin` and `x86_64-apple-darwin` together on the newest
+  macOS runner, `macos-latest`, since a pinned macOS image is retired and its
+  jobs then fail before they start. Each binary its runner can run is run once with `--version`; the
   x86-64 Apple one is built on an ARM runner and not run there.
 - Publishes the release with the four binaries, named `mergelint-<target>`,
   `install.sh`, and `SHA256SUMS` over all of them, with notes GitHub writes
