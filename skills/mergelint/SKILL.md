@@ -324,6 +324,7 @@ the merge. It does not mean you may skip a step the user asked for.
 | `mergelint audit` | judges the last changes that reached the default branch, with or without a pull request, by today's rules; changes nothing |
 | `mergelint stats [--json]` | how those changes went: verdicts that failed first, time from the first checks to landing, the files most touched; changes nothing |
 | `mergelint init --check <name>=<command>` | writes a first `mergelint.toml` |
+| `mergelint doctor` | says what is set up here and what to fix; run it first when a command fails to reach the forge or a check is not found |
 | `mergelint rules` | lists the rules and presets that exist |
 
 `mergelint audit` lists the default branch newest first. A line that begins

@@ -1,6 +1,7 @@
 mod audit;
 mod can_merge;
 mod check;
+mod doctor;
 mod forge;
 mod init;
 mod oracle;
@@ -69,6 +70,8 @@ Commands:
                             branch went: verdicts that failed first, time from
                             the first checks to landing, the files most touched
   rules                     List the rules and presets the installed plugins define
+  doctor                    Say what is set up here and what is not: git, mergelint.toml,
+                            the commands it runs, the forge and what you may do there
   --version                 Print the version
 ";
 
@@ -87,6 +90,10 @@ fn main() -> ExitCode {
     }
     match words.as_slice() {
         ["--version"] => say(&format!("mergelint {}\n", env!("CARGO_PKG_VERSION"))),
+        ["doctor"] => {
+            let (text, fine) = doctor::run();
+            answer(&text, fine)
+        }
         ["rules"] => match rules() {
             Ok(text) => say(&text),
             Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),

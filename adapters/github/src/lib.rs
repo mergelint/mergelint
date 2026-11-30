@@ -102,6 +102,34 @@ fn named(repository: Option<&str>) -> Result<Option<Repository>, SourceError> {
         .ok_or_else(|| SourceError(format!("{repository} is not owner/name")))
 }
 
+const PERMISSION: &str = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { viewerPermission } }";
+
+impl Github {
+    pub fn permission(&self) -> Result<String, SourceError> {
+        let at = self.here()?;
+        let data = self.query(PERMISSION, json!({ "owner": at.owner, "name": at.name }))?;
+        data["repository"]["viewerPermission"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| {
+                SourceError(format!(
+                    "GitHub does not show the repository {}/{}",
+                    at.owner, at.name
+                ))
+            })
+    }
+
+    pub fn repository(&self) -> Option<String> {
+        self.repository
+            .as_ref()
+            .map(|at| format!("{}/{}", at.owner, at.name))
+    }
+
+    pub fn through_the_cli(&self) -> bool {
+        self.transport.is_cli()
+    }
+}
+
 impl RulesSource for Github {
     fn rules(&self) -> Result<Option<String>, SourceError> {
         let at = self.here().map_err(|_| {

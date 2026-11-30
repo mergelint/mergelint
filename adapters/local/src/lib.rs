@@ -283,6 +283,42 @@ impl Local {
         self.git(&["remote", "get-url", "origin"], None).ok()
     }
 
+    pub fn git_version(&self) -> Result<(u32, u32), LocalError> {
+        let said = self.git(&["--version"], None)?;
+        let mut numbers = said
+            .split_whitespace()
+            .find(|word| word.starts_with(|first: char| first.is_ascii_digit()))
+            .unwrap_or_default()
+            .split('.')
+            .map(|part| part.parse::<u32>().ok());
+        match (numbers.next().flatten(), numbers.next().flatten()) {
+            (Some(major), Some(minor)) => Ok((major, minor)),
+            _ => Err(LocalError(format!("git said its version as \"{said}\""))),
+        }
+    }
+
+    pub fn knows_the_default_branch(&self) -> bool {
+        self.git(
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                "refs/remotes/origin/HEAD",
+            ],
+            None,
+        )
+        .is_ok()
+    }
+
+    pub fn finds(&self, program: &str) -> bool {
+        Command::new("sh")
+            .args(["-c", "command -v \"$1\" >/dev/null", "sh", program])
+            .current_dir(&self.folder)
+            .stdin(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+
     fn kept(&self) -> Result<PathBuf, LocalError> {
         let common = self.git(&["rev-parse", "--git-common-dir"], None)?;
         fs::canonicalize(self.folder.join(&common))

@@ -11,6 +11,10 @@ pub trait Transport: fmt::Debug {
     fn post(&self, path: &str, body: &Value) -> Result<Value, SourceError>;
     fn patch(&self, path: &str, body: &Value) -> Result<Value, SourceError>;
     fn put(&self, path: &str, body: &Value) -> Result<Value, SourceError>;
+
+    fn is_cli(&self) -> bool {
+        false
+    }
 }
 
 const PUBLIC: &str = "https://api.github.com";
@@ -220,6 +224,10 @@ impl Cli {
 }
 
 impl Transport for Cli {
+    fn is_cli(&self) -> bool {
+        true
+    }
+
     fn graphql(&self, body: &Value) -> Result<Value, SourceError> {
         self.run(&["graphql", "--input", "-"], Some(body), true)
     }

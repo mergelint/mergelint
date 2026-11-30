@@ -10,13 +10,14 @@
 | `mergelint submit <change> --by <name>` | records who the author of the change is | built |
 | `mergelint verdict <change> <verdict> [--by <name>] [--notes <file>] [--whole] [--head <commit>]` | records a verdict at the change's head, with what was verified | built |
 | `mergelint verify-start <change> --by <name> [--take-over]` | records that a verifier has started on the change's head, so that another one waits | built |
+| `mergelint ready <change>` | marks a draft pull request ready for review once nothing the author or a verifier owes is left | built |
 | `mergelint land <change> [--by <name>]` | judges the change and, only when it can merge, merges it at exactly the head it judged; records that it landed | built |
 | `mergelint init [--extends <preset>]... [--check <name>=<command>]...` | writes a first `mergelint.toml` | built |
+| `mergelint doctor` | says what is set up here and what to fix | built |
 | `mergelint next <change> [--as author\|verifier] [--by <name>] [--json]` | the one next thing to do for the change | built |
 | `mergelint rules` | lists the rules and presets the installed plugins define | built |
 | `mergelint --version` | prints the version | built |
 | `mergelint why <change>` | explains each finding | planned |
-| `mergelint doctor` | checks the setup | planned |
 | `mergelint status` | where every open change stands | planned |
 | `mergelint answer` | records a verifier's answer to a question a rule asks | planned |
 | `mergelint approve` / `reject` | a person's decision, through a path only a person has | planned |
@@ -824,6 +825,39 @@ then `not marked ready: something above is still owed`, and the exit code is
 nothing was changed`. When the head has moved since it was judged, nothing is
 marked. A change in another repository is refused, as by `land`. Nothing is
 recorded.
+
+## `mergelint doctor`
+
+Says, one line each, what is set up where it is run and what is not, and
+changes nothing:
+
+```text
+ok       git 2.47
+ok       refs/remotes/origin/HEAD names the default branch
+ok       mergelint.toml: 5 rules on, 2 checks
+ok       GitHub is reached through the GitHub CLI, for acme/widgets
+ok       the default branch's mergelint.toml is read, and judges every change
+problem  you may only read acme/widgets; records written from here do not count, and nothing lands
+1 problem to fix
+```
+
+It looks at:
+
+- git, and whether it is new enough to remember passes (2.34);
+- whether `refs/remotes/origin/HEAD` names the default branch, without which
+  `mergelint check` runs every check;
+- `mergelint.toml` here: that it reads, how many rules it turns on and how
+  many checks it declares, and that the program each check and each rule's
+  command starts is found;
+- the oracle's key, when `[oracle]` names one;
+- the forge: how GitHub is reached, with a token or through the GitHub CLI,
+  which repository this is, whether the default branch's `mergelint.toml`
+  reads, and whether you may write to the repository, which recording and
+  landing need. Through a `[forge] command`, only the rules are read.
+
+A line that begins `warn` is worth knowing and fixes nothing that stops
+mergelint working. The last line is `nothing to fix` or how many problems
+there are, and the exit code is `0` or `1`.
 
 ## `mergelint init [--extends <preset>]... [--check <name>=<command>]...`
 
