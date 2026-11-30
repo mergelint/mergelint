@@ -133,6 +133,7 @@ fn doctor_reads_a_command_as_the_shell_would_and_looks_at_the_oracle_rule_comman
         concat!(
             "extends = [\"mergelint/recommended\"]\n\n",
             "[checks.env]\nrun = \"CI=1 true\"\n\n",
+            "[checks.flags]\nrun = \"RUSTFLAGS=\\\"-D warnings\\\" true\"\n\n",
             "[checks.quoted]\nrun = \"\\\"true\\\" --x\"\n\n",
             "[checks.shell]\nrun = \"(cd . && true)\"\n\n",
             "[checks.spaced]\nrun = \"\\\"tools here/judge\\\" --all\"\n\n",
@@ -183,11 +184,21 @@ fn doctor_names_an_oracle_this_build_lacks_a_missing_github_cli_and_says_when_a_
         "extends = [\"mergelint/recommended\"]\n\n[oracle]\nuse = \"delphi\"\n",
     )
     .unwrap();
+    let only = root.join("only-git-and-sh");
+    fs::create_dir_all(&only).unwrap();
+    for program in ["git", "sh"] {
+        let found = Command::new("sh")
+            .args(["-c", &format!("command -v {program}")])
+            .output()
+            .unwrap();
+        let at = String::from_utf8(found.stdout).unwrap();
+        std::os::unix::fs::symlink(at.trim(), only.join(program)).unwrap();
+    }
     let bare = |environment: &[(&str, &str)]| {
         Command::new(env!("CARGO_BIN_EXE_mergelint"))
             .arg("doctor")
             .current_dir(&folder)
-            .env("PATH", "/usr/bin:/bin")
+            .env("PATH", &only)
             .env("GITHUB_REPOSITORY", "acme/widgets")
             .env_remove("GITHUB_TOKEN")
             .env_remove("GH_TOKEN")

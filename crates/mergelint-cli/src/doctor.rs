@@ -209,53 +209,63 @@ fn read_rules(report: &mut Report, forge: &Forge) {
     }
 }
 
+#[derive(Default)]
+struct Word {
+    text: String,
+    quoted: bool,
+    assigns: bool,
+}
+
+impl Word {
+    fn take(&mut self) -> Option<Self> {
+        let taken = std::mem::take(self);
+        (!taken.text.is_empty() || taken.quoted).then_some(taken)
+    }
+}
+
 fn program(command: &str) -> Option<String> {
-    let mut words = Vec::new();
-    let mut word = String::new();
-    let mut quoted = false;
+    let mut words: Vec<Word> = Vec::new();
+    let mut word = Word::default();
     let mut open: Option<char> = None;
     for letter in command.chars() {
         match (open, letter) {
             (Some(quote), _) if letter == quote => open = None,
             (Some('"'), '\\' | '$' | '`') => return None,
-            (Some(_), _) => word.push(letter),
+            (Some(_), _) => word.text.push(letter),
             (None, '"' | '\'') => {
                 open = Some(letter);
-                quoted = true;
+                word.quoted = true;
+            }
+            (None, '=') if !word.quoted && !word.assigns && is_variable(&word.text) => {
+                word.assigns = true;
+                word.text.push(letter);
             }
             (None, _) if letter.is_whitespace() => {
-                if !word.is_empty() || quoted {
-                    words.push((std::mem::take(&mut word), quoted));
-                    quoted = false;
-                }
-                if words.iter().any(|(word, quoted)| *quoted || !assigns(word)) {
+                words.extend(word.take());
+                if words.iter().any(|word| !word.assigns) {
                     break;
                 }
             }
             (None, _) if "$`()[]{};|&<>*?!~\\#".contains(letter) => return None,
-            (None, _) => word.push(letter),
+            (None, _) => word.text.push(letter),
         }
     }
     if open.is_some() {
         return None;
     }
-    if !word.is_empty() || quoted {
-        words.push((word, quoted));
-    }
+    words.extend(word.take());
     words
         .into_iter()
-        .find(|(word, quoted)| *quoted || !assigns(word))
-        .map(|(word, _)| word)
-        .filter(|word| !word.is_empty())
+        .find(|word| !word.assigns)
+        .map(|word| word.text)
+        .filter(|text| !text.is_empty())
 }
 
-fn assigns(word: &str) -> bool {
-    word.split_once('=').is_some_and(|(name, _)| {
-        name.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_')
-            && name
-                .chars()
-                .all(|letter| letter.is_ascii_alphanumeric() || letter == '_')
-    })
+fn is_variable(name: &str) -> bool {
+    name.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_')
+        && name
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || letter == '_')
 }
 
 fn counted(number: usize, what: &str) -> String {
@@ -283,6 +293,11 @@ mod tests {
             ("$HOME/bin/check", None),
             ("\"$TOOL\" run", None),
             ("FOO=bar", None),
+            ("CI=\"1\" true", Some("true")),
+            ("RUSTFLAGS=\"-D warnings\" cargo build", Some("cargo")),
+            ("A='x y' B=2 make", Some("make")),
+            ("\"A=1\" run", Some("A=1")),
+            ("1A=2 run", Some("1A=2")),
             ("\"unclosed", None),
             ("", None),
         ] {
