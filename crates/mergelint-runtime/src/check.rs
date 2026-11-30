@@ -377,19 +377,6 @@ pub fn check(
         ));
     }
     let ran: Vec<&Run> = tried.passed.iter().chain(&tried.failed).collect();
-    if told.only.is_none() {
-        let took = (!ran.is_empty()).then(|| ran.iter().map(|run| run.took).sum());
-        lines.push(Record::compose(
-            &config.prefix,
-            &kind,
-            &checkout,
-            None,
-            &Scope {
-                took,
-                ..scope.clone()
-            },
-        ));
-    }
     let mut each: Vec<(String, Option<u64>)> = ran
         .iter()
         .map(|run| (run.name.clone(), Some(run.took)))
@@ -414,6 +401,19 @@ pub fn check(
                 check: Some(name),
                 took,
                 ..Scope::default()
+            },
+        ));
+    }
+    if told.only.is_none() {
+        let took = (!ran.is_empty()).then(|| ran.iter().map(|run| run.took).sum());
+        lines.push(Record::compose(
+            &config.prefix,
+            &kind,
+            &checkout,
+            None,
+            &Scope {
+                took,
+                ..scope.clone()
             },
         ));
     }

@@ -959,3 +959,27 @@ fn a_draft_a_held_change_and_one_aimed_away_from_the_default_branch_do_not_merge
         )]
     );
 }
+
+#[test]
+fn a_failing_run_of_every_check_fails_when_no_check_is_wanted_whatever_order_its_lines_came_in() {
+    let one = |name: &str, passed: bool| Record {
+        scope: Scope {
+            check: Some(name.to_owned()),
+            ..Scope::default()
+        },
+        ..checks(passed, "b")
+    };
+    for records in [
+        vec![one("build", false), one("test", true), checks(false, "b")],
+        vec![checks(false, "b"), one("build", false), one("test", true)],
+    ] {
+        assert_eq!(
+            found("mergelint/checks-pass-at-head", records.clone()),
+            [format!(
+                "the newest checks at head {} failed",
+                "b".repeat(40)
+            )],
+            "{records:?}"
+        );
+    }
+}

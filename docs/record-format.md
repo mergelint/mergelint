@@ -76,8 +76,9 @@ mergelint-landed sha=<sha> as=<sha> by=<name>
 - `check=<name>` on a `checks` record says the record is about that one check
   of `mergelint.toml` alone; without it, a `checks` record is about every
   check the change needs. `check <change>` writes one such line for each
-  check it ran or took an earlier pass for, after the line about every check,
-  and `check <change> --only` writes only those, so checks that run on
+  check it ran or took an earlier pass for, then the line about every check,
+  which is the newest; `check <change> --only` writes only the lines about
+  one check each, so checks that run on
   different machines are recorded where they ran. On a record of another kind
   it does not hold together.
 - `ms=<milliseconds>` on a `checks` record says how long the check took, in

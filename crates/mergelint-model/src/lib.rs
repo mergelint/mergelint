@@ -443,6 +443,48 @@ mod tests {
     }
 
     #[test]
+    fn a_failing_run_of_every_check_stops_a_verdict_carrying_whatever_order_its_lines_came_in() {
+        let head = "b".repeat(40);
+        let earlier = "a".repeat(40);
+        let verdict = (
+            "octo",
+            format!("mergelint-verdict sha={earlier} verdict=PASS by=v1"),
+        );
+        let every = |result: &str| {
+            (
+                "octo",
+                format!("mergelint-checks sha={head} result={result} replaces={earlier}"),
+            )
+        };
+        let one = |name: &str, result: &str| {
+            (
+                "octo",
+                format!("mergelint-checks sha={head} result={result} check={name}"),
+            )
+        };
+        for comments in [
+            vec![
+                verdict.clone(),
+                one("build", "fail"),
+                one("test", "pass"),
+                every("fail"),
+            ],
+            vec![
+                verdict.clone(),
+                every("fail"),
+                one("build", "fail"),
+                one("test", "pass"),
+            ],
+        ] {
+            let change = assembled(&comments);
+            assert_eq!(change.evidence(true).verdict, None, "{comments:?}");
+            assert!(change.clone().carrying().verdict_at(&change.head).is_none());
+        }
+        let passed = assembled(&[verdict, one("test", "pass"), every("pass")]);
+        assert!(passed.evidence(true).verdict.is_some());
+    }
+
+    #[test]
     fn a_checks_record_may_name_the_one_check_it_is_about_and_no_other_record_may() {
         let sha = Sha::parse(&"b".repeat(40)).unwrap();
         let about = Scope {

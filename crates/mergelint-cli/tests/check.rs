@@ -143,7 +143,7 @@ fn passing_checks_are_recorded_on_the_pull_request_at_the_head() {
     let commented = timed(&checkout.commented().unwrap());
     assert!(
         commented.starts_with(&format!(
-            "<!--\nmergelint-checks sha={head} result=pass ms=N\nmergelint-checks sha={head} result=pass check=files ms=N\n-->\n### ✅ Checks passed\n",
+            "<!--\nmergelint-checks sha={head} result=pass check=files ms=N\nmergelint-checks sha={head} result=pass ms=N\n-->\n### ✅ Checks passed\n",
             head = checkout.head
         )),
         "{commented}"
@@ -178,7 +178,7 @@ fn a_failing_check_shows_its_output_exits_1_and_is_recorded_as_failed() {
     let commented = timed(&checkout.commented().unwrap());
     assert!(
         commented.contains(&format!(
-            "<!--\nmergelint-checks sha={head} result=fail ms=N\nmergelint-checks sha={head} result=pass check=files ms=N\nmergelint-checks sha={head} result=fail check=missing ms=N\n-->\n### ❌ Checks failed\n",
+            "<!--\nmergelint-checks sha={head} result=pass check=files ms=N\nmergelint-checks sha={head} result=fail check=missing ms=N\nmergelint-checks sha={head} result=fail ms=N\n-->\n### ❌ Checks failed\n",
             head = checkout.head
         )),
         "{commented}"
@@ -335,7 +335,7 @@ fn a_check_recorded_with_by_names_the_author_in_the_same_comment() {
     let commented = timed(&checkout.commented().unwrap());
     assert!(
         commented.contains(&format!(
-            "<!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass ms=N\nmergelint-checks sha={head} result=pass check=files ms=N\n-->\n",
+            "<!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass check=files ms=N\nmergelint-checks sha={head} result=pass ms=N\n-->\n",
             head = checkout.head
         )),
         "{commented}"
@@ -390,7 +390,7 @@ fn a_commit_without_a_pull_request_is_checked_and_recorded_on_the_commit() {
         )
     );
     assert!(timed(&checkout.commented().unwrap()).starts_with(&format!(
-        "<!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass since={parent} ms=N\nmergelint-checks sha={head} result=pass check=files since={parent} ms=N\n-->\n",
+        "<!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass check=files since={parent} ms=N\nmergelint-checks sha={head} result=pass since={parent} ms=N\n-->\n",
         head = checkout.head,
         parent = "9".repeat(40)
     )));

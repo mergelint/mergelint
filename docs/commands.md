@@ -217,8 +217,8 @@ carry = "same-patch"
   character of difference, an indentation included, and it is not said. What
   is compared is the commit, never the files on disk.
 - With `carry = "same-patch"`, a verdict recorded at a commit the head
-  replaces counts as recorded at the head, as long as the newest checks at the
-  head passed. Every rule then sees it at the head: a `FAIL` carries as a
+  replaces counts as recorded at the head, as long as the newest record about
+  every check at the head passed; one about a single check does not decide. Every rule then sees it at the head: a `FAIL` carries as a
   `PASS` does, the depth it was given at still has to cover the change, the
   author's own verdict is still the author's own, and a verdict that builds on
   an earlier one still has to have that one on record. A head that replaces a
@@ -358,8 +358,8 @@ landed at the depth: full 9, light 8, standard 12
 touched by a quarter of them or more:
   14  docs/commands.md
 time the checks took, where it was recorded:
-  test  41 runs, median 3m, 90% under 6m, slowest 9m, 2h11m in all; failed 3 times, on 2 changes
-  lint  41 runs, median 12s, 90% under 20s, slowest 31s, 8m in all; never failed
+  test  41 runs, median 3m 10s, 90% under 6m 02s, slowest 9m 40s, 2h 11m in all; failed 3 times, on 2 changes
+  lint  41 runs, median 12s, 90% under 20s, slowest 31s, 8m 12s in all; never failed
 never failed in 10 runs or more: lint; does what they catch earn the time they take?
 verdicts that verified only what changed since an earlier one: 12 of 40
 failed verification first:
@@ -699,10 +699,11 @@ Run at the root of a checkout of the change's head, where
    check concerns the change, nothing runs and the record says `result=pass`:
    every check the repository asks of these paths passed.
 3. Writes one comment on the pull request or the commit. It holds the
-   records out of sight: `mergelint-checks sha=<head> result=pass` or
-   `result=fail` about every check, with how long those that ran took
-   together, then one line for each check, `check=<name>`, with how long it
-   took (`ms=`), or none when it was not run again. For readers it says which
+   records out of sight: one line for each check, `check=<name>`, with how
+   long it took (`ms=`), or none when it was not run again, then
+   `mergelint-checks sha=<head> result=pass` or `result=fail` about every
+   check, with how long those that ran took together. That last line is the
+   newest, and it is the one that says how the run as a whole went. For readers it says which
    checks ran, with which commands, on which commit, how each went and how
    long it took. The output of a failed check is not posted.
 

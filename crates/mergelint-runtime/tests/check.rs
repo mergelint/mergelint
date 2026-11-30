@@ -436,7 +436,7 @@ fn every_declared_check_runs_and_a_pass_is_recorded_at_the_head() {
     assert_eq!(written.len(), 1);
     assert!(
         written[0].starts_with(&format!(
-            "7: <!--\nmergelint-checks sha={head} result=pass ms=14\nmergelint-checks sha={head} result=pass check=lint ms=7\nmergelint-checks sha={head} result=pass check=test ms=7\n-->\n### ✅ Checks passed\n\nThe checks this repository declares in `mergelint.toml` were run on commit `bbbbbbbbbbbb`, and all of them passed.\n\n| Check | Command | Result |\n| --- | --- | --- |\n| `lint` | `lint .` | ✅ passed in <1s |\n| `test` | `test all` | ✅ passed in <1s |\n"
+            "7: <!--\nmergelint-checks sha={head} result=pass check=lint ms=7\nmergelint-checks sha={head} result=pass check=test ms=7\nmergelint-checks sha={head} result=pass ms=14\n-->\n### ✅ Checks passed\n\nThe checks this repository declares in `mergelint.toml` were run on commit `bbbbbbbbbbbb`, and all of them passed.\n\n| Check | Command | Result |\n| --- | --- | --- |\n| `lint` | `lint .` | ✅ passed in <1s |\n| `test` | `test all` | ✅ passed in <1s |\n"
         )),
         "{}",
         written[0]
@@ -606,7 +606,7 @@ fn a_failing_check_does_not_stop_the_others_and_a_fail_is_recorded_with_their_na
     let written = forge.written.borrow();
     assert!(
         written[0].starts_with(&format!(
-            "7: <!--\nmergelint-checks sha={head} result=fail ms=21\nmergelint-checks sha={head} result=fail check=lint ms=7\nmergelint-checks sha={head} result=pass check=test ms=7\nmergelint-checks sha={head} result=fail check=types ms=7\n-->\n### ❌ Checks failed\n\nThe checks this repository declares in `mergelint.toml` were run on commit `bbbbbbbbbbbb`, and 2 of 3 failed.\n",
+            "7: <!--\nmergelint-checks sha={head} result=fail check=lint ms=7\nmergelint-checks sha={head} result=pass check=test ms=7\nmergelint-checks sha={head} result=fail check=types ms=7\nmergelint-checks sha={head} result=fail ms=21\n-->\n### ❌ Checks failed\n\nThe checks this repository declares in `mergelint.toml` were run on commit `bbbbbbbbbbbb`, and 2 of 3 failed.\n",
             head = "b".repeat(40)
         )),
         "{}",
@@ -926,7 +926,7 @@ fn a_check_recorded_with_the_authors_name_says_both_in_one_comment() {
     let written = forge.written.borrow();
     assert!(
         written[0].starts_with(&format!(
-            "7: <!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass\nmergelint-checks sha={head} result=pass check=lint\nmergelint-checks sha={head} result=pass check=test\n-->\n### ✅ Checks passed\n"
+            "7: <!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass check=lint\nmergelint-checks sha={head} result=pass check=test\nmergelint-checks sha={head} result=pass\n-->\n### ✅ Checks passed\n"
         )),
         "{}",
         written[0]
@@ -1415,7 +1415,7 @@ fn a_checks_or_verdict_record_names_the_commit_its_change_runs_since_whenever_th
         let written = forge.written.borrow();
         assert!(
             written[0].starts_with(&format!(
-                "7: <!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass{since} ms=14\nmergelint-checks sha={head} result=pass check=lint{since} ms=7\nmergelint-checks sha={head} result=pass check=test{since} ms=7\n-->\n"
+                "7: <!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass check=lint{since} ms=7\nmergelint-checks sha={head} result=pass check=test{since} ms=7\nmergelint-checks sha={head} result=pass{since} ms=14\n-->\n"
             )),
             "{}",
             written[0]
@@ -1940,7 +1940,11 @@ fn replacing(forge: &Forge, desk: &Desk, replaces: Option<&Sha>) -> (Checked, St
         },
     )
     .unwrap();
-    let written = forge.written.borrow()[0].lines().nth(1).unwrap().to_owned();
+    let written = forge.written.borrow()[0]
+        .lines()
+        .find(|line| line.starts_with("mergelint-checks ") && !line.contains(" check="))
+        .unwrap()
+        .to_owned();
     (checked, written)
 }
 

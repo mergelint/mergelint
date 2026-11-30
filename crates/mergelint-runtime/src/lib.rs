@@ -1,4 +1,6 @@
 mod card;
+
+pub use card::spent;
 mod check;
 mod landing;
 mod stats;

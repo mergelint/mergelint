@@ -73,7 +73,12 @@ fn checks_pass_at_head(change: &Change, _: &Options, wanted: &Wanted) -> Vec<Fou
     let passed = |record: &Record| matches!(record.kind, RecordKind::Checks { passed: true });
     let one_by_one = at_head.iter().any(|record| record.scope.check.is_some());
     if !one_by_one || wanted.checks.is_empty() {
-        return match at_head.last() {
+        let about_every_check = at_head
+            .iter()
+            .rev()
+            .find(|record| record.scope.check.is_none())
+            .or(at_head.last());
+        return match about_every_check {
             Some(record) if passed(record) => Vec::new(),
             Some(_) => vec![Found::author(
                 format!("the newest checks at head {} failed", change.head),

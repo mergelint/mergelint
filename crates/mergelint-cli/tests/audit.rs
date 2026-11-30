@@ -295,13 +295,21 @@ fn stats_says_how_the_changes_that_reached_the_default_branch_went() {
     first.title = "feat: add search".to_owned();
     first.files = vec!["docs/a.md".to_owned(), "src/x.rs".to_owned()];
     first.comments = vec![
-        record(format!("mergelint-checks sha={head} result=pass"), "00"),
+        record(
+            format!("mergelint-checks sha={head} result=fail check=test ms=125000"),
+            "00",
+        ),
+        record(
+            format!("mergelint-checks sha={head} result=pass check=test ms=100000"),
+            "01",
+        ),
+        record(format!("mergelint-checks sha={head} result=pass"), "02"),
         record(
             format!("mergelint-verdict sha={head} verdict=FAIL by=v"),
             "05",
         ),
         record(
-            format!("mergelint-verdict sha={head} verdict=PASS by=v depth=standard"),
+            format!("mergelint-verdict sha={head} verdict=PASS by=v depth=standard after={c}"),
             "20",
         ),
         record(format!("mergelint-landed sha={head} as={a}"), "21"),
@@ -311,6 +319,10 @@ fn stats_says_how_the_changes_that_reached_the_default_branch_went() {
     second.title = "docs: fix a link".to_owned();
     second.files = vec!["docs/a.md".to_owned()];
     second.comments = vec![
+        record(
+            format!("mergelint-checks sha={head} result=pass check=test ms=95000"),
+            "00",
+        ),
         record(format!("mergelint-checks sha={head} result=pass"), "00"),
         record(
             format!("mergelint-verdict sha={head} verdict=PASS by=v"),
@@ -347,6 +359,9 @@ fn stats_says_how_the_changes_that_reached_the_default_branch_went() {
          landed at the depth: no depth named 1, standard 1\n\
          touched by a quarter of them or more:\n\
          \x20\x202  docs/a.md\n\
+         time the checks took, where it was recorded:\n\
+         \x20\x20test  3 runs, median 1m 40s, 90% under 2m 05s, slowest 2m 05s, 5m 20s in all; failed once\n\
+         verdicts that verified only what changed since an earlier one: 1 of 3\n\
          failed verification first:\n\
          \x20\x20#14  1 FAIL of 2 verdicts, 21m to land  feat: add search\n"
     );
@@ -362,6 +377,24 @@ fn stats_says_how_the_changes_that_reached_the_default_branch_went() {
     );
     assert_eq!(json["rounds"][0]["depth"], "standard");
     assert_eq!(json["hotspots"][0]["path"], "docs/a.md");
+    assert_eq!(
+        json["checks"],
+        serde_json::json!([{
+            "check": "test",
+            "runs": 3,
+            "total_ms": 320000,
+            "median_ms": 100000,
+            "ninetieth_ms": 125000,
+            "slowest_ms": 125000,
+            "failed": 1,
+            "changes_failed": 1,
+            "unproven": false
+        }])
+    );
+    assert_eq!(
+        (&json["verdicts"], &json["built_on"]),
+        (&Value::from(3), &Value::from(1))
+    );
     for refused in ["0", "201", "many"] {
         assert_eq!(
             run(&["stats", "--limit", refused]).status.code(),

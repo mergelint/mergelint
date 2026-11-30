@@ -1,6 +1,6 @@
 use crate::check::settled;
 use mergelint_model::Sha;
-use mergelint_runtime::{Rounds, Spans, Spread, Stats, UNPROVEN_AFTER, stats};
+use mergelint_runtime::{Rounds, Spans, Spread, Stats, UNPROVEN_AFTER, spent, stats};
 use serde_json::{Value, json};
 
 pub fn run(limit: usize, as_json: bool) -> Result<String, String> {
@@ -36,13 +36,6 @@ fn took(seconds: i64) -> String {
         0..60 => format!("{seconds}s"),
         60..3_600 => format!("{}m", seconds / 60),
         _ => format!("{}h{:02}m", seconds / 3_600, seconds % 3_600 / 60),
-    }
-}
-
-fn spent(millis: u64) -> String {
-    match millis {
-        0..1_000 => "<1s".to_owned(),
-        _ => took(i64::try_from(millis / 1_000).unwrap_or(i64::MAX)),
     }
 }
 

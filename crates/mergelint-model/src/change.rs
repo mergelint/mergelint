@@ -195,7 +195,11 @@ impl Change {
             .iter()
             .rev()
             .find_map(|record| match record.kind {
-                RecordKind::Checks { passed } if record.sha == self.head => Some(passed),
+                RecordKind::Checks { passed }
+                    if record.sha == self.head && record.scope.check.is_none() =>
+                {
+                    Some(passed)
+                }
                 _ => None,
             })
             .unwrap_or(false)
