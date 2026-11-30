@@ -35,6 +35,7 @@ pub struct Run {
     pub name: String,
     pub run: String,
     pub output: String,
+    pub took: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -179,6 +180,7 @@ fn run_checks(
             name: check.name.clone(),
             run: check.run.clone(),
             output: ran.output,
+            took: ran.took,
         };
         if ran.passed {
             tried.passed.push(run);
@@ -374,37 +376,46 @@ pub fn check(
             &Scope::default(),
         ));
     }
-    match told.only {
-        None => lines.push(Record::compose(
+    let ran: Vec<&Run> = tried.passed.iter().chain(&tried.failed).collect();
+    if told.only.is_none() {
+        let took = (!ran.is_empty()).then(|| ran.iter().map(|run| run.took).sum());
+        lines.push(Record::compose(
             &config.prefix,
             &kind,
             &checkout,
             None,
-            &scope,
-        )),
-        Some(_) => {
-            let ran = tried
-                .passed
+            &Scope {
+                took,
+                ..scope.clone()
+            },
+        ));
+    }
+    let mut each: Vec<(String, Option<u64>)> = ran
+        .iter()
+        .map(|run| (run.name.clone(), Some(run.took)))
+        .chain(
+            tried
+                .reused
                 .iter()
-                .chain(&tried.failed)
-                .map(|run| run.name.clone())
-                .chain(tried.reused.iter().cloned())
-                .chain(tried.reused_by_paths.iter().cloned());
-            for name in ran {
-                let passed = !tried.failed.iter().any(|run| run.name == name);
-                lines.push(Record::compose(
-                    &config.prefix,
-                    &RecordKind::Checks { passed },
-                    &checkout,
-                    None,
-                    &Scope {
-                        since: scope.since.clone(),
-                        check: Some(name),
-                        ..Scope::default()
-                    },
-                ));
-            }
-        }
+                .chain(&tried.reused_by_paths)
+                .map(|name| (name.clone(), None)),
+        )
+        .collect();
+    each.sort_by_key(|(name, _)| config.checks.iter().position(|check| &check.name == name));
+    for (name, took) in each {
+        let passed = !tried.failed.iter().any(|run| run.name == name);
+        lines.push(Record::compose(
+            &config.prefix,
+            &RecordKind::Checks { passed },
+            &checkout,
+            None,
+            &Scope {
+                since: scope.since.clone(),
+                check: Some(name),
+                took,
+                ..Scope::default()
+            },
+        ));
     }
     let card = card::checks(
         &lines,

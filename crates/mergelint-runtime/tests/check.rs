@@ -323,6 +323,7 @@ impl Runner for Desk {
         Ok(Ran {
             passed: !command.contains("broken"),
             output: format!("output of {command}\n"),
+            took: 7,
         })
     }
 }
@@ -435,7 +436,7 @@ fn every_declared_check_runs_and_a_pass_is_recorded_at_the_head() {
     assert_eq!(written.len(), 1);
     assert!(
         written[0].starts_with(&format!(
-            "7: <!--\nmergelint-checks sha={head} result=pass\n-->\n### ✅ Checks passed\n\nThe checks this repository declares in `mergelint.toml` were run on commit `bbbbbbbbbbbb`, and all of them passed.\n\n| Check | Command | Result |\n| --- | --- | --- |\n| `lint` | `lint .` | ✅ passed |\n| `test` | `test all` | ✅ passed |\n"
+            "7: <!--\nmergelint-checks sha={head} result=pass ms=14\nmergelint-checks sha={head} result=pass check=lint ms=7\nmergelint-checks sha={head} result=pass check=test ms=7\n-->\n### ✅ Checks passed\n\nThe checks this repository declares in `mergelint.toml` were run on commit `bbbbbbbbbbbb`, and all of them passed.\n\n| Check | Command | Result |\n| --- | --- | --- |\n| `lint` | `lint .` | ✅ passed in <1s |\n| `test` | `test all` | ✅ passed in <1s |\n"
         )),
         "{}",
         written[0]
@@ -466,9 +467,11 @@ fn a_check_for_paths_the_change_does_not_touch_is_not_run_and_the_others_record_
     assert_eq!(*first.ran.borrow(), ["lint ."]);
     let written = untouched.written.borrow();
     assert!(
-        written[0].contains("result=pass\n")
+        written[0].contains("result=pass ms=7\n")
+            && written[0].contains("result=pass check=lint ms=7\n")
+            && !written[0].contains("check=screens")
             && written[0].contains(
-                "| `lint` | `lint .` | ✅ passed |\n| `screens` | `screens` | ➖ not run: not for the paths this change touches |\n"
+                "| `lint` | `lint .` | ✅ passed in <1s |\n| `screens` | `screens` | ➖ not run: not for the paths this change touches |\n"
             ),
         "{}",
         written[0]
@@ -603,14 +606,14 @@ fn a_failing_check_does_not_stop_the_others_and_a_fail_is_recorded_with_their_na
     let written = forge.written.borrow();
     assert!(
         written[0].starts_with(&format!(
-            "7: <!--\nmergelint-checks sha={} result=fail\n-->\n### ❌ Checks failed\n\nThe checks this repository declares in `mergelint.toml` were run on commit `bbbbbbbbbbbb`, and 2 of 3 failed.\n",
-            "b".repeat(40)
+            "7: <!--\nmergelint-checks sha={head} result=fail ms=21\nmergelint-checks sha={head} result=fail check=lint ms=7\nmergelint-checks sha={head} result=pass check=test ms=7\nmergelint-checks sha={head} result=fail check=types ms=7\n-->\n### ❌ Checks failed\n\nThe checks this repository declares in `mergelint.toml` were run on commit `bbbbbbbbbbbb`, and 2 of 3 failed.\n",
+            head = "b".repeat(40)
         )),
         "{}",
         written[0]
     );
     assert!(written[0].contains(
-        "| `lint` | `broken lint` | ❌ failed |\n| `test` | `test all` | ✅ passed |\n| `types` | `broken types` | ❌ failed |\n"
+        "| `lint` | `broken lint` | ❌ failed in <1s |\n| `test` | `test all` | ✅ passed in <1s |\n| `types` | `broken types` | ❌ failed in <1s |\n"
     ));
     assert!(written[0].contains("The output is not posted here"));
     assert!(!written[0].contains("output of broken lint"));
@@ -923,7 +926,7 @@ fn a_check_recorded_with_the_authors_name_says_both_in_one_comment() {
     let written = forge.written.borrow();
     assert!(
         written[0].starts_with(&format!(
-            "7: <!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass\n-->\n### ✅ Checks passed\n"
+            "7: <!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass\nmergelint-checks sha={head} result=pass check=lint\nmergelint-checks sha={head} result=pass check=test\n-->\n### ✅ Checks passed\n"
         )),
         "{}",
         written[0]
@@ -1412,7 +1415,7 @@ fn a_checks_or_verdict_record_names_the_commit_its_change_runs_since_whenever_th
         let written = forge.written.borrow();
         assert!(
             written[0].starts_with(&format!(
-                "7: <!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass{since}\n-->\n"
+                "7: <!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass{since} ms=14\nmergelint-checks sha={head} result=pass check=lint{since} ms=7\nmergelint-checks sha={head} result=pass check=test{since} ms=7\n-->\n"
             )),
             "{}",
             written[0]
@@ -1973,7 +1976,7 @@ fn a_head_is_recorded_as_replacing_a_commit_only_when_that_change_replays_to_exa
     assert_eq!(checked.replaced, Some(Ok(sha("c"))));
     assert_eq!(
         written,
-        format!("mergelint-checks sha={head} result=pass since={base} replaces={earlier}")
+        format!("mergelint-checks sha={head} result=pass since={base} replaces={earlier} ms=7")
     );
     assert_eq!(
         *desk.replays_asked.borrow(),
@@ -2015,7 +2018,7 @@ fn what_a_replay_is_compared_with_is_the_head_commit_and_not_the_files_on_disk()
 #[test]
 fn a_head_that_is_not_the_change_replayed_is_not_recorded_as_replacing_anything() {
     let (head, base, earlier) = ("b".repeat(40), "a".repeat(40), sha("c"));
-    let plain = format!("mergelint-checks sha={head} result=pass since={base}");
+    let plain = format!("mergelint-checks sha={head} result=pass since={base} ms=7");
     let differs = replays_to("another-tree");
     let (checked, written) = replacing(&rebased(), &differs, Some(&earlier));
     assert_eq!(
@@ -2028,7 +2031,11 @@ fn a_head_that_is_not_the_change_replayed_is_not_recorded_as_replacing_anything(
     assert_eq!(written, plain);
     let (unasked, written) = replacing(&rebased(), &differs, None);
     assert_eq!(unasked.replaced, None);
-    assert_eq!(written, plain);
+    assert_eq!(
+        written,
+        format!("mergelint-checks sha={head} result=pass since={base}"),
+        "the second run takes the pass the first remembered, so it took no time"
+    );
     assert_eq!(
         replacing(&rebased(), &desk("b", true), Some(&earlier))
             .0
@@ -2121,7 +2128,7 @@ fn a_head_rebased_twice_is_found_to_replace_the_commit_that_was_verified() {
     let (checked, written) = replacing(&twice, &desk, Some(&sha("c")));
     assert_eq!(checked.replaced, Some(Ok(sha("e"))));
     assert!(
-        written.ends_with(&format!(" replaces={verified}")),
+        written.ends_with(&format!(" replaces={verified} ms=7")),
         "{written}"
     );
     assert_eq!(
@@ -2249,10 +2256,10 @@ fn checks_named_with_only_run_alone_and_each_is_recorded_on_its_own_line() {
     assert_eq!(checked.tried.failed.len(), 1);
     let written = ui.written.borrow();
     assert!(
-        written[0].contains(&format!("mergelint-checks sha={head} result=fail check=mac-ui\n"))
+        written[0].contains(&format!("mergelint-checks sha={head} result=fail check=mac-ui ms=7\n"))
             && !written[0].contains("check=rust")
             && written[0].contains("Only the checks named below were run on commit `bbbbbbbbbbbb`, as asked, and 1 of 1 failed.")
-            && written[0].contains("| `mac-ui` | `broken screens` | ❌ failed |")
+            && written[0].contains("| `mac-ui` | `broken screens` | ❌ failed in <1s |")
             && !written[0].contains("| `rust` |"),
         "{}",
         written[0]
@@ -2270,9 +2277,10 @@ fn checks_named_with_only_run_alone_and_each_is_recorded_on_its_own_line() {
         },
     )
     .unwrap();
-    assert!(ui.written.borrow()[1].contains(&format!(
-        "mergelint-checks sha={head} result=pass check=rust\nmergelint-checks sha={head} result=fail check=mac-ui\n"
-    )));
+    let second = ui.written.borrow()[1].clone();
+    assert!(second.contains(&format!(
+        "mergelint-checks sha={head} result=fail check=mac-ui ms=7\nmergelint-checks sha={head} result=pass check=rust ms=7\n"
+    )), "{second}");
     let docs = Forge {
         paths: vec!["docs/guide.md".to_owned()],
         ..forge("b")

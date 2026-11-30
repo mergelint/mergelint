@@ -563,6 +563,7 @@ impl Apart {
 
 impl Runner for Local {
     fn run(&self, command: &str) -> Result<Ran, LocalError> {
+        let started = std::time::Instant::now();
         let output = Command::new("sh")
             .arg("-c")
             .arg(format!("exec 2>&1\n{command}"))
@@ -573,6 +574,7 @@ impl Runner for Local {
         Ok(Ran {
             passed: output.status.success(),
             output: String::from_utf8_lossy(&output.stdout).into_owned(),
+            took: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
         })
     }
 }

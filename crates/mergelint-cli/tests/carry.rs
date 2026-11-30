@@ -187,7 +187,7 @@ fn a_commit_rebased_without_a_pull_request_carries_its_verdict_when_told_what_it
     assert!(said.contains("now: it can merge."), "{said}");
     assert!(
         rebased.posted().contains(&format!(
-            "mergelint-checks sha={} result=pass since={} replaces={}\n",
+            "mergelint-checks sha={} result=pass since={} replaces={} ms=",
             rebased.head, rebased.moved, rebased.verified
         )),
         "{}",
@@ -293,7 +293,7 @@ fn carries_on_the_pull_request(rebased: &Rebased) {
     );
     assert!(
         rebased.posted().contains(&format!(
-            "mergelint-checks sha={} result=pass since={} replaces={}\n",
+            "mergelint-checks sha={} result=pass since={} replaces={} ms=",
             rebased.head, rebased.moved, rebased.verified
         )),
         "{}",

@@ -7,7 +7,7 @@ mod verdict;
 
 pub use check::{Bench, CheckError, Checked, Checking, Machine, Run, Told, Tried, check, rehearse};
 pub use landing::{Dock, Landing, Readying, land, ready};
-pub use stats::{Rounds, Spans, Spread, Stats, stats};
+pub use stats::{CheckCost, Rounds, Spans, Spread, Stats, UNPROVEN_AFTER, stats};
 pub use update::{UpdateError, Updated, update};
 pub use verdict::{Hold, How, Recorded, Started, submit, verdict, verify_start};
 

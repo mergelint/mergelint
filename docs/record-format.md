@@ -48,7 +48,7 @@ and nothing else.
 
 ```text
 mergelint-submit sha=<sha> by=<name>
-mergelint-checks sha=<sha> result=<pass|fail> check=<name> since=<sha> replaces=<sha>
+mergelint-checks sha=<sha> result=<pass|fail> check=<name> since=<sha> replaces=<sha> ms=<milliseconds>
 mergelint-verify-start sha=<sha> by=<name> from=<name>
 mergelint-verdict sha=<sha> verdict=<verdict> by=<name> since=<sha> depth=<name> after=<sha>
 mergelint-landed sha=<sha> as=<sha> by=<name>
@@ -75,9 +75,17 @@ mergelint-landed sha=<sha> as=<sha> by=<name>
   be a full hash for the line to hold together.
 - `check=<name>` on a `checks` record says the record is about that one check
   of `mergelint.toml` alone; without it, a `checks` record is about every
-  check the change needs. `check <change> --only` writes one such line for
-  each check it ran, so checks that run on different machines are recorded
-  where they ran. On a record of another kind it does not hold together.
+  check the change needs. `check <change>` writes one such line for each
+  check it ran or took an earlier pass for, after the line about every check,
+  and `check <change> --only` writes only those, so checks that run on
+  different machines are recorded where they ran. On a record of another kind
+  it does not hold together.
+- `ms=<milliseconds>` on a `checks` record says how long the check took, in
+  whole milliseconds, or, on the line about every check, how long all those
+  that ran took together. A check not run again, because it had passed on
+  the same files, has no `ms=`. `stats` sums them; no rule reads them. On a
+  record of another kind it does not hold together. A key a reader does not
+  know is left alone, so an older mergelint reads these lines too.
 - `replaces=<sha>` on a `checks` record names an earlier commit that this one
   is exactly the same change as: replaying that commit's change, from the base
   its verdict names, on the base this one has gives this commit's files.

@@ -149,6 +149,7 @@ mod tests {
                 after: Some(base.clone()),
                 replaces: Some(base.clone()),
                 check: None,
+                took: None,
             },
         ];
         for kind in kinds {
@@ -200,6 +201,45 @@ mod tests {
                 "mergelint-verdict sha={sha} verdict=PASS by=verifier since={base} depth=full-and-slow after={base} replaces={base}"
             )
         );
+    }
+
+    #[test]
+    fn a_checks_record_says_how_many_milliseconds_its_checks_took_and_no_other_record_may() {
+        let sha = Sha::parse(&"b".repeat(40)).unwrap();
+        let timed = Scope {
+            check: Some("test".to_owned()),
+            took: Some(184_250),
+            ..Scope::default()
+        };
+        let line = Record::compose(
+            "mergelint",
+            &RecordKind::Checks { passed: false },
+            &sha,
+            None,
+            &timed,
+        );
+        assert_eq!(
+            line,
+            format!("mergelint-checks sha={sha} result=fail check=test ms=184250")
+        );
+        assert_eq!(parsed(&line).unwrap().unwrap().scope, timed);
+        for (line, problem) in [
+            (
+                format!("mergelint-checks sha={sha} result=pass ms=1.5"),
+                "ms=1.5 is not a whole number of milliseconds",
+            ),
+            (
+                format!("mergelint-checks sha={sha} result=pass ms=-3"),
+                "ms=-3 is not a whole number of milliseconds",
+            ),
+            (
+                format!("mergelint-verdict sha={sha} verdict=PASS ms=10"),
+                "ms= belongs on a checks record",
+            ),
+        ] {
+            let invalid = parsed(&line).unwrap().unwrap_err();
+            assert!(invalid.0.starts_with(problem), "{invalid}");
+        }
     }
 
     #[test]

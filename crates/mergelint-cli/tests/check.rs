@@ -102,6 +102,25 @@ impl Checkout {
     }
 }
 
+fn timed(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("ms=") {
+        out.push_str(&rest[..at + 3]);
+        rest = &rest[at + 3..];
+        let digits = rest.len()
+            - rest
+                .trim_start_matches(|digit: char| digit.is_ascii_digit())
+                .len();
+        if digits > 0 {
+            out.push('N');
+        }
+        rest = &rest[digits..];
+    }
+    out.push_str(rest);
+    out
+}
+
 fn text(bytes: Vec<u8>) -> String {
     String::from_utf8(bytes).unwrap()
 }
@@ -121,15 +140,15 @@ fn passing_checks_are_recorded_on_the_pull_request_at_the_head() {
         )
     );
     assert_eq!(output.status.code(), Some(0));
-    let commented = checkout.commented().unwrap();
+    let commented = timed(&checkout.commented().unwrap());
     assert!(
         commented.starts_with(&format!(
-            "<!--\nmergelint-checks sha={} result=pass\n-->\n### ✅ Checks passed\n",
-            checkout.head
+            "<!--\nmergelint-checks sha={head} result=pass ms=N\nmergelint-checks sha={head} result=pass check=files ms=N\n-->\n### ✅ Checks passed\n",
+            head = checkout.head
         )),
         "{commented}"
     );
-    assert!(commented.contains("| `files` | `ls mergelint.toml` | ✅ passed |\n"));
+    assert!(commented.contains("| `files` | `ls mergelint.toml` | ✅ passed in "));
     assert!(commented.ends_with("</sub>\n"), "{commented}");
     assert_eq!(
         checkout.posted_to(),
@@ -156,17 +175,16 @@ fn a_failing_check_shows_its_output_exits_1_and_is_recorded_as_failed() {
         "{shown}"
     );
     assert_eq!(output.status.code(), Some(1));
-    let commented = checkout.commented().unwrap();
+    let commented = timed(&checkout.commented().unwrap());
     assert!(
         commented.contains(&format!(
-            "<!--\nmergelint-checks sha={} result=fail\n-->\n### ❌ Checks failed\n",
-            checkout.head
+            "<!--\nmergelint-checks sha={head} result=fail ms=N\nmergelint-checks sha={head} result=pass check=files ms=N\nmergelint-checks sha={head} result=fail check=missing ms=N\n-->\n### ❌ Checks failed\n",
+            head = checkout.head
         )),
         "{commented}"
     );
-    assert!(commented.contains(
-        "| `files` | `ls mergelint.toml` | ✅ passed |\n| `missing` | `echo looking; ls no-such-file` | ❌ failed |\n"
-    ));
+    assert!(commented.contains("| `files` | `ls mergelint.toml` | ✅ passed in "));
+    assert!(commented.contains("| `missing` | `echo looking; ls no-such-file` | ❌ failed in "));
     assert!(
         commented.contains("The output is not posted here"),
         "{commented}"
@@ -314,10 +332,10 @@ fn a_check_recorded_with_by_names_the_author_in_the_same_comment() {
     let checkout = checkout("check-by", "[checks.files]\nrun = \"ls mergelint.toml\"\n");
     let output = checkout.run(&["check", "7", "--by", "worker", "--fresh"]);
     assert_eq!(output.status.code(), Some(0));
-    let commented = checkout.commented().unwrap();
+    let commented = timed(&checkout.commented().unwrap());
     assert!(
         commented.contains(&format!(
-            "<!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass\n-->\n",
+            "<!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass ms=N\nmergelint-checks sha={head} result=pass check=files ms=N\n-->\n",
             head = checkout.head
         )),
         "{commented}"
@@ -371,8 +389,8 @@ fn a_commit_without_a_pull_request_is_checked_and_recorded_on_the_commit() {
             checkout.head
         )
     );
-    assert!(checkout.commented().unwrap().starts_with(&format!(
-        "<!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass since={parent}\n-->\n",
+    assert!(timed(&checkout.commented().unwrap()).starts_with(&format!(
+        "<!--\nmergelint-submit sha={head} by=worker\nmergelint-checks sha={head} result=pass since={parent} ms=N\nmergelint-checks sha={head} result=pass check=files since={parent} ms=N\n-->\n",
         head = checkout.head,
         parent = "9".repeat(40)
     )));

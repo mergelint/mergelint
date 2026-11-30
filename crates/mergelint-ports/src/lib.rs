@@ -128,6 +128,7 @@ pub trait PassCache: fmt::Debug {
 pub struct Ran {
     pub passed: bool,
     pub output: String,
+    pub took: u64,
 }
 
 pub trait Runner: fmt::Debug {

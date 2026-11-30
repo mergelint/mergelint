@@ -66,6 +66,7 @@ pub struct Scope {
     pub after: Option<Sha>,
     pub replaces: Option<Sha>,
     pub check: Option<String>,
+    pub took: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -146,7 +147,13 @@ impl Record {
             .as_ref()
             .map(|name| format!(" check={name}"))
             .unwrap_or_default();
-        format!("{prefix}-{word} sha={sha}{field}{check}{by}{from}{since}{depth}{after}{replaces}")
+        let took = scope
+            .took
+            .map(|millis| format!(" ms={millis}"))
+            .unwrap_or_default();
+        format!(
+            "{prefix}-{word} sha={sha}{field}{check}{by}{from}{since}{depth}{after}{replaces}{took}"
+        )
     }
 
     pub fn parse(line: &str, prefix: &str, writer: &Actor) -> Option<Result<Self, InvalidRecord>> {
@@ -239,6 +246,17 @@ impl Record {
             (Some(_), _) => return Err("check= belongs on a checks record".to_owned()),
             (None, _) => None,
         };
+        let took = match (fields.get("ms"), &kind) {
+            (Some(millis), RecordKind::Checks { .. }) => Some(
+                millis
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|_| millis.chars().all(|digit| digit.is_ascii_digit()))
+                    .ok_or_else(|| format!("ms={millis} is not a whole number of milliseconds"))?,
+            ),
+            (Some(_), _) => return Err("ms= belongs on a checks record".to_owned()),
+            (None, _) => None,
+        };
         Ok(Self {
             kind,
             sha,
@@ -262,6 +280,7 @@ impl Record {
                     None => None,
                 },
                 check,
+                took,
             },
         })
     }

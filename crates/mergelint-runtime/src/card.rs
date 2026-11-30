@@ -92,16 +92,23 @@ pub fn checks(
         .iter()
         .filter(|check| in_this_run(&check.name))
     {
+        let took = tried
+            .passed
+            .iter()
+            .chain(&tried.failed)
+            .find(|run| run.name == check.name)
+            .map(|run| format!(" in {}", spent(run.took)))
+            .unwrap_or_default();
         let result = if tried.failed.iter().any(|failed| failed.name == check.name) {
-            "❌ failed"
+            format!("❌ failed{took}")
         } else if tried.skipped.contains(&check.name) {
-            "➖ not run: not for the paths this change touches"
+            "➖ not run: not for the paths this change touches".to_owned()
         } else if tried.reused.contains(&check.name) {
-            "✅ passed (not run again: these exact files had already passed)"
+            "✅ passed (not run again: these exact files had already passed)".to_owned()
         } else if tried.reused_by_paths.contains(&check.name) {
-            "✅ passed (not run again: the files under its paths had already passed)"
+            "✅ passed (not run again: the files under its paths had already passed)".to_owned()
         } else {
-            "✅ passed"
+            format!("✅ passed{took}")
         };
         rows.push_str(&format!(
             "| `{}` | {} | {result} |\n",
@@ -311,5 +318,15 @@ pub fn landed(
             hidden(&[line])
         ),
         footer: "<sub>Written by `mergelint land`, which lands only what `mergelint can-merge` lets through, and exactly the commit it judged.</sub>\n".to_owned(),
+    }
+}
+
+pub fn spent(millis: u64) -> String {
+    let seconds = millis / 1000;
+    match seconds {
+        0 => "<1s".to_owned(),
+        1..60 => format!("{seconds}s"),
+        60..3600 => format!("{}m {:02}s", seconds / 60, seconds % 60),
+        _ => format!("{}h {:02}m", seconds / 3600, seconds % 3600 / 60),
     }
 }

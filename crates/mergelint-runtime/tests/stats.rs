@@ -1,6 +1,6 @@
 use mergelint_model::{Actor, Change, Comment, Moment, Pull, Sha};
 use mergelint_ports::{Merged, MergedSource, SourceError};
-use mergelint_runtime::{Spans, Spread, stats};
+use mergelint_runtime::{CheckCost, Spans, Spread, stats};
 
 fn sha(letter: char) -> String {
     letter.to_string().repeat(40)
@@ -303,4 +303,82 @@ fn a_change_merged_another_way_ends_its_times_where_the_forge_says_it_was_merged
     );
     let by_land = stats(&MergedBy(landed_too, merged), 1, false).unwrap();
     assert_eq!(by_land.changes[0].spans.to_land, Some(540));
+}
+
+#[test]
+fn each_check_is_counted_by_its_runs_the_time_they_took_and_the_changes_it_failed_on() {
+    let heads = "0123456789a";
+    let changes: Vec<Change> = heads
+        .chars()
+        .enumerate()
+        .map(|(index, head)| {
+            let at = sha(head);
+            let mut said = vec![(
+                format!(
+                    "mergelint-checks sha={at} result=pass check=lint ms={}",
+                    10 * (index + 1)
+                ),
+                0,
+            )];
+            if index == 0 {
+                said.push((
+                    format!("mergelint-checks sha={at} result=pass check=test ms=100"),
+                    1,
+                ));
+            }
+            if index == 1 {
+                said.push((
+                    format!("mergelint-checks sha={at} result=fail check=test ms=300"),
+                    1,
+                ));
+                said.push((
+                    format!("mergelint-checks sha={at} result=fail check=test ms=200"),
+                    2,
+                ));
+                said.push((
+                    format!("mergelint-checks sha={at} result=pass check=test"),
+                    3,
+                ));
+            }
+            if index == 2 {
+                said.push((
+                    format!(
+                        "mergelint-verdict sha={at} verdict=PASS by=v after={}",
+                        sha('f')
+                    ),
+                    4,
+                ));
+                said.push((format!("mergelint-verdict sha={at} verdict=PASS by=v"), 5));
+            }
+            landed(head, &["src/lib.rs"], &said)
+        })
+        .collect();
+    let stats = stats(&Listed(changes), 30, false).unwrap();
+    let cost =
+        |name: &str, runs, total, median, ninetieth, slowest, failed, changes_failed| CheckCost {
+            name: name.to_owned(),
+            runs,
+            total,
+            median,
+            ninetieth,
+            slowest,
+            failed,
+            changes_failed,
+        };
+    assert_eq!(
+        stats.checks,
+        [
+            cost("lint", 11, 660, 60, 100, 110, 0, 0),
+            cost("test", 3, 600, 200, 300, 300, 2, 1),
+        ]
+    );
+    assert_eq!(
+        stats
+            .checks
+            .iter()
+            .map(CheckCost::unproven)
+            .collect::<Vec<_>>(),
+        [true, false]
+    );
+    assert_eq!((stats.built_on, stats.verdicts()), (1, 2));
 }
