@@ -1527,6 +1527,25 @@ fn trailers_join_those_a_description_ends_in_and_a_rebase_is_sent_no_message() {
             "It flickered.\n\nCo-authored-by: Ada <ada@example.invalid>\nMergelint-Record: mergelint-checks sha={head} result=pass by=hubot\nMergelint-Record: mergelint-verdict sha={head} verdict=PASS by=hubot"
         )
     );
+    for (name, body) in [
+        (
+            "land-co-authored-crlf",
+            "It flickered.\r\n\r\nCo-authored-by: Ada <ada@example.invalid>\r\n",
+        ),
+        (
+            "land-co-authored-folded",
+            "It flickered.\n\nCo-authored-by: Ada\n <ada@example.invalid>\n",
+        ),
+    ] {
+        let message = landing(name, config, body)["commit_message"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(
+            !message.contains("\r") && message.contains(">\nMergelint-Record: "),
+            "{message:?}"
+        );
+    }
     let rebased = landing(
         "land-rebased",
         &config.replace("squash", "rebase"),

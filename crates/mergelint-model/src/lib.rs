@@ -874,8 +874,8 @@ impl Change {
         Self {
             head: pull.head,
             author,
-            title: pull.title,
-            body: pull.body,
+            title: pull.title.replace("\r\n", "\n"),
+            body: pull.body.replace("\r\n", "\n"),
             paths: pull.paths,
             ci: pull.ci,
             span: pull.span,

@@ -761,8 +761,8 @@ it merges, so a change that can merge there may still be refused here. See
   `pull-request` makes its title the pull request's title, which GitHub
   follows with its number, and its message the description followed by those
   trailers; a description that ends in trailers of its own, such as
-  `Co-authored-by:`, gets them added to that block so that git still reads
-  them. Either applies when the pull request is merged or squashed; with
+  `Co-authored-by:`, folded lines and Windows line endings included, gets them
+  added to that block so that git still reads them. Either applies when the pull request is merged or squashed; with
   `rebase` no commit of its own is made, so neither is sent.
 - **A commit without a pull request** lands by moving the default branch
   forward to exactly that commit. It is never forced: when the default branch

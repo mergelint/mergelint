@@ -869,7 +869,7 @@ fn landing_message(change: &Change, config: &Config) -> (Option<String>, Option<
 
 fn ends_in_trailers(text: &str) -> bool {
     let last = text.rsplit("\n\n").next().unwrap_or_default();
-    last.lines().all(|line| {
+    let is_trailer = |line: &str| {
         line.split_once(": ").is_some_and(|(token, value)| {
             !token.is_empty()
                 && !value.trim().is_empty()
@@ -877,7 +877,10 @@ fn ends_in_trailers(text: &str) -> bool {
                     .chars()
                     .all(|letter| letter.is_ascii_alphanumeric() || letter == '-')
         })
-    })
+    };
+    let mut lines = last.lines();
+    lines.next().is_some_and(is_trailer)
+        && lines.all(|line| line.starts_with([' ', '\t']) || is_trailer(line))
 }
 
 pub fn land(
