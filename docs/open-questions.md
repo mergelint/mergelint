@@ -19,9 +19,10 @@ dependency of a crate that judges. Not decided.
 
 ## Letting CI stand in for the checks of a bot's pull request
 
-`mergelint/checks-pass-at-head` counts only checks `mergelint check` ran and
-recorded, which means building a change where the person or agent who checks
-it works. For a bot's pull request that brings newer dependencies, that runs
+`mergelint/checks-pass-at-head` counts only a checks record at the head,
+which `mergelint check` writes by building the change where the person or
+agent who checks it works. `mergelint/ci-passes` reads CI, but as a further
+requirement, never in place of that record. For a bot's pull request that brings newer dependencies, that runs
 code from outside on a machine that holds keys, so this repository merges
 Dependabot's pull requests by hand once CI passes, past mergelint. A
 `mergelint.toml` could instead name a CI job whose pass at the head counts as
