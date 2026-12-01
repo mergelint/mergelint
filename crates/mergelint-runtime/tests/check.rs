@@ -1120,6 +1120,7 @@ static ASKING: LazyLock<Ruleset> = LazyLock::new(|| {
             judgment: Judgment::Answer(mergelint_engine::Asked {
                 ask: "Is the title clear?",
                 otherwise: "the title is not clear",
+                action: None,
                 state: title,
             }),
         }],

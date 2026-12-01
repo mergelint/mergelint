@@ -19,6 +19,7 @@ fn rules_lists_every_plugins_rules_and_presets() {
          mergelint/conventional-title  The title is a type, an optional scope and a summary, as in Conventional Commits: `fix(list): stop the flicker`.\n\
          mergelint/not-draft  A pull request still marked as a draft does not merge.\n\
          mergelint/not-held  A change carrying a label that holds it does not merge.\n\
+         mergelint/one-behaviour  The description describes one change in behaviour, not several. (asks an oracle)\n\
          mergelint/records-hold-together  Every record on the change can be read.\n\
          mergelint/rules-not-loosened  A change that loosens the rules in mergelint.toml is merged by a person, not landed, unless one of the people named approves it at its head.\n\
          mergelint/small-change  The change touches no more paths than the repository allows.\n\

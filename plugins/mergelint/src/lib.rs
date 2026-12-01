@@ -1,4 +1,6 @@
-use mergelint_engine::{Judgment, Plugin, PresetDefinition, RuleDefinition, approved, either};
+use mergelint_engine::{
+    Asked, Judgment, Plugin, PresetDefinition, RuleDefinition, approved, either,
+};
 use mergelint_model::{
     BUILT_ON_AT_MOST, Change, Found, NO_VERDICT, Options, Outcome, Record, RecordKind, Setting,
     SettingKind, Severity, Unfounded, Verdict, Wanted,
@@ -67,6 +69,19 @@ pub fn plugin() -> Plugin {
                 summary: "The change touches no more paths than the repository allows.",
                 options: &[("max_paths", SettingKind::Number)],
                 judgment: Judgment::Facts(small_change),
+            },
+            RuleDefinition {
+                name: "one-behaviour",
+                summary: "The description describes one change in behaviour, not several.",
+                options: &[],
+                judgment: Judgment::Answer(Asked {
+                    ask: "Does this pull request description describe a single change in behaviour, counting the tests and documentation that go with it as part of that change, rather than several changes that could each stand alone?",
+                    otherwise: "the description describes several changes that could each stand alone",
+                    action: Some(
+                        "split the change into pull requests that each change one behaviour, and land them one by one",
+                    ),
+                    state: description,
+                }),
             },
         ],
         presets: vec![PresetDefinition {
@@ -490,6 +505,10 @@ fn small_change(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
         format!("the change touches {paths} paths; the limit is {limit}"),
         "split it into changes that each do one thing, and land them one by one",
     )]
+}
+
+fn description(change: &Change) -> String {
+    format!("{}\n\n{}", change.title, change.body)
 }
 
 fn records_hold_together(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {

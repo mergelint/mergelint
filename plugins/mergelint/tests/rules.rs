@@ -1207,3 +1207,63 @@ fn a_change_touches_no_more_paths_than_the_repository_allows() {
         "the change touches 6 paths; the limit is 5"
     );
 }
+
+#[test]
+fn a_description_of_several_changes_is_asked_to_be_split() {
+    let registry = Registry::with([mergelint_plugin_mergelint::plugin()]).unwrap();
+    let ruleset = registry
+        .ruleset(
+            &[],
+            &[Level {
+                rule: RuleId::parse("mergelint/one-behaviour").unwrap(),
+                severity: Severity::Warn,
+                options: Options::new(),
+            }],
+        )
+        .unwrap();
+    let mut described = Change {
+        head: sha("b"),
+        author: Actor::Agent("worker".to_owned()),
+        title: "fix: stop the flicker and add search".to_owned(),
+        body: "The list flickered. Search is new.".to_owned(),
+        paths: Vec::new(),
+        ci: Vec::new(),
+        span: None,
+        proposed: Default::default(),
+        loosens: Vec::new(),
+        records: Vec::new(),
+        rejected: Vec::new(),
+    };
+    let questions = ruleset.questions(&described);
+    assert_eq!(
+        questions[0].state,
+        "fix: stop the flicker and add search\n\nThe list flickered. Search is new."
+    );
+    let answered = |probability: f64| -> Answers {
+        [(
+            RuleId::parse("mergelint/one-behaviour").unwrap(),
+            Ok(mergelint_model::Answer::Likelihood(
+                mergelint_model::Likelihood::from_probability(probability).unwrap(),
+            )),
+        )]
+        .into_iter()
+        .collect()
+    };
+    let findings = evaluate(&described, &ruleset, &answered(0.03)).findings;
+    assert_eq!(
+        findings
+            .iter()
+            .map(|finding| (finding.message.as_str(), finding.action.as_str()))
+            .collect::<Vec<_>>(),
+        [(
+            "the description describes several changes that could each stand alone",
+            "split the change into pull requests that each change one behaviour, and land them one by one"
+        )]
+    );
+    described.title = "fix: stop the flicker".to_owned();
+    assert!(
+        evaluate(&described, &ruleset, &answered(0.97))
+            .findings
+            .is_empty()
+    );
+}

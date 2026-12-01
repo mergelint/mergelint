@@ -88,6 +88,7 @@ fn registry() -> Registry {
                 judgment: Judgment::Answer(Asked {
                     ask: "Does it explain?",
                     otherwise: "it does not explain",
+                    action: None,
                     state: body,
                 }),
             },

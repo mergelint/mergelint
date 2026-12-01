@@ -429,6 +429,15 @@ the rule warns, says why, and stops nothing; every other rule is judged as
 usual. With the key, the title and description the rule asks about are sent to
 the oracle's service.
 
+Rules that ask, each off until a repository turns it on:
+
+- `pstack/description-says-why`: whether the description gives a reason the
+  change is needed, beyond describing what was changed.
+- `mergelint/one-behaviour`: whether the description describes a single
+  change in behaviour, its tests and documentation counted as part of it,
+  rather than several that could each stand alone. When the answer is no, it
+  asks the author to split the change.
+
 ## Exit codes
 
 | Code | Meaning |

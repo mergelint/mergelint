@@ -19,6 +19,7 @@ pub type State = fn(&Change) -> String;
 pub struct Asked {
     pub ask: &'static str,
     pub otherwise: &'static str,
+    pub action: Option<&'static str>,
     pub state: State,
 }
 
@@ -55,6 +56,7 @@ enum Judge {
     Answer {
         ask: String,
         otherwise: String,
+        action: Option<String>,
         state: State,
     },
     Heading(String),
@@ -190,6 +192,7 @@ impl Registry {
                 Judgment::Answer(asked) => Judge::Answer {
                     ask: asked.ask.to_owned(),
                     otherwise: asked.otherwise.to_owned(),
+                    action: asked.action.map(str::to_owned),
                     state: asked.state,
                 },
             };
@@ -232,6 +235,7 @@ impl Registry {
             } => Judge::Answer {
                 ask: ask.clone(),
                 otherwise: otherwise.clone(),
+                action: None,
                 state: match about {
                     Part::Title => title,
                     Part::Body => body,
@@ -625,13 +629,20 @@ pub fn evaluate_since(
                     Found::nobody(format!("`{command}` was not run for this change")),
                 )],
             },
-            Judge::Answer { ask, otherwise, .. } => match answers.get(&rule.id) {
+            Judge::Answer {
+                ask,
+                otherwise,
+                action,
+                ..
+            } => match answers.get(&rule.id) {
                 Some(Ok(Answer::Likelihood(likelihood))) if likelihood.holds() => Vec::new(),
                 Some(Ok(Answer::Likelihood(likelihood))) if likelihood.fails() => vec![(
                     *severity,
                     Found::author(
                         otherwise.clone(),
-                        &format!("change the description so that the answer to \"{ask}\" is yes"),
+                        &action.clone().unwrap_or_else(|| {
+                            format!("change the description so that the answer to \"{ask}\" is yes")
+                        }),
                     ),
                 )],
                 Some(Ok(Answer::Likelihood(likelihood))) => vec![(

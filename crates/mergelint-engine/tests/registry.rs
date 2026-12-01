@@ -61,6 +61,7 @@ fn sample() -> Plugin {
                 judgment: Judgment::Answer(Asked {
                     ask: "Is this text kind?",
                     otherwise: "the description is not kind",
+                    action: None,
                     state: body,
                 }),
             },
