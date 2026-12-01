@@ -165,6 +165,7 @@ fn doctor_reads_a_command_as_the_shell_would_and_looks_at_the_oracle_rule_comman
         format!("[forge]\ncommand = \"{}\"\n", forge.display()),
     )
     .unwrap();
+    mergelint_fakes::landed(&forged).unwrap();
     let said = text(doctor(&forged, &tools).stdout);
     assert!(
         said.contains("ok       the forge is the command [forge] names\nwarn     the default branch has no mergelint.toml yet"),

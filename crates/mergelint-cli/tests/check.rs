@@ -75,6 +75,10 @@ impl Checkout {
     }
 
     fn run(&self, arguments: &[&str]) -> Output {
+        self.run_in(&self.folder, arguments)
+    }
+
+    fn run_in(&self, folder: &Path, arguments: &[&str]) -> Output {
         let path = format!(
             "{}:{}",
             self.tools.display(),
@@ -82,7 +86,7 @@ impl Checkout {
         );
         Command::new(env!("CARGO_BIN_EXE_mergelint"))
             .args(arguments)
-            .current_dir(&self.folder)
+            .current_dir(folder)
             .env("PATH", path)
             .env("GITHUB_REPOSITORY", "acme/widgets")
             .env_remove("GITHUB_TOKEN")
@@ -1296,6 +1300,42 @@ fn a_pull_request_from_outside_that_names_a_forge_command_of_its_own_runs_nothin
     assert!(text(refused.stderr).starts_with(
         "mergelint: stranger, who opened this pull request, may not write to this repository"
     ),);
+    assert!(!checkout.root.join("ran-forge").exists());
+    assert!(!checkout.root.join("ran").exists());
+    let unknown = "mergelint.toml here names a [forge] command, and git cannot say which one the default branch names: ";
+    git(
+        folder,
+        &["symbolic-ref", "--delete", "refs/remotes/origin/HEAD"],
+    );
+    for arguments in [
+        &["check", "7"][..],
+        &["land", "7"],
+        &["ready", "7"],
+        &["doctor"],
+    ] {
+        let output = checkout.run(arguments);
+        let said = format!("{}{}", text(output.stdout), text(output.stderr));
+        assert!(
+            said.contains(&format!("{unknown}refs/remotes/origin/HEAD is not set;")),
+            "{arguments:?}: {said}"
+        );
+        assert!(!checkout.root.join("ran-forge").exists(), "{arguments:?}");
+    }
+    git(
+        folder,
+        &[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ],
+    );
+    let below = folder.join("sub");
+    fs::create_dir_all(&below).unwrap();
+    fs::copy(folder.join("mergelint.toml"), below.join("mergelint.toml")).unwrap();
+    let output = checkout.run_in(&below, &["check", "7"]);
+    assert!(text(output.stderr).contains(&format!(
+        "{unknown}this directory is sub/ inside the checkout, not its top;"
+    )),);
     assert!(!checkout.root.join("ran-forge").exists());
     assert!(!checkout.root.join("ran").exists());
 }

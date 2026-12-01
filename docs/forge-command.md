@@ -100,8 +100,11 @@ directory it was run in, so that editing that file in a change does not loosen
 the rules the change is judged by. The command asked is the one the default
 branch's `mergelint.toml` names, as git has it at `refs/remotes/origin/HEAD`,
 so a change that names another command neither runs it nor is answered by it
-until it lands. Only where git has no `mergelint.toml` on the default branch
-is the command the one the file in the directory names. A reply without
+until it lands. Only where git shows the default branch has no
+`mergelint.toml` is the command the one the file in the directory names. Where
+git cannot say, because `refs/remotes/origin/HEAD` is not set (`git remote
+set-head origin --auto` sets it) or mergelint runs below the top of the
+checkout, mergelint runs no command and says why. A reply without
 `text` is an error.
 
 ## `rules <commit>`

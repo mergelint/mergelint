@@ -110,6 +110,40 @@ pub fn fresh_folder(root: &str, name: &str) -> io::Result<PathBuf> {
 }
 
 #[cfg(unix)]
+pub fn landed(folder: &Path) -> io::Result<()> {
+    let steps: [&[&str]; 5] = [
+        &["init", "--quiet", "--initial-branch", "main"],
+        &["add", "--all"],
+        &["commit", "--quiet", "--message", "first"],
+        &["update-ref", "refs/remotes/origin/main", "HEAD"],
+        &[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ],
+    ];
+    for step in steps {
+        let status = std::process::Command::new("git")
+            .args([
+                "-c",
+                "user.name=Tester",
+                "-c",
+                "user.email=tester@example.invalid",
+            ])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(step)
+            .current_dir(folder)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_SYSTEM", "/dev/null")
+            .stdout(std::process::Stdio::null())
+            .status()?;
+        if !status.success() {
+            return Err(io::Error::other(format!("git {} failed", step.join(" "))));
+        }
+    }
+    Ok(())
+}
+
 pub fn script(folder: &Path, name: &str, body: &str) -> io::Result<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
     fs::create_dir_all(folder)?;

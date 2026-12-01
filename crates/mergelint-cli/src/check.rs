@@ -24,9 +24,13 @@ pub fn settled() -> Result<(Config, Forge), String> {
 
 pub fn reached(here: &Config) -> Result<Config, String> {
     match Local::new(Path::new(".")).on_the_default_branch(FILE) {
-        Some(text) => mergelint_config::parse(&text)
+        Ok(Some(text)) => mergelint_config::parse(&text)
             .map_err(|error| format!("{FILE} on the default branch, as git has it here: {error}")),
-        None => Ok(here.clone()),
+        Ok(None) => Ok(here.clone()),
+        Err(_) if here.forge.is_none() => Ok(here.clone()),
+        Err(unknown) => Err(format!(
+            "{FILE} here names a [forge] command, and git cannot say which one the default branch names: {unknown}; mergelint runs no forge command a change brings, so run it at the top of the checkout, with refs/remotes/origin/HEAD set by `git remote set-head origin --auto`"
+        )),
     }
 }
 

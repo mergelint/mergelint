@@ -312,6 +312,7 @@ fn a_repository_can_name_its_own_command_as_the_forge() {
         program.display()
     );
     fs::write(folder.join("mergelint.toml"), config).unwrap();
+    mergelint_fakes::landed(&folder).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_mergelint"))
         .args(["next", "!42"])
         .current_dir(&folder)
@@ -1029,6 +1030,7 @@ fn where_only_the_change_can_say_which_repository_it_is_in_naming_it_by_its_url_
         ),
     )
     .unwrap();
+    mergelint_fakes::landed(&folder).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_mergelint"))
         .args(["can-merge", "7"])
         .current_dir(&folder)

@@ -300,15 +300,22 @@ impl Local {
         }
     }
 
-    pub fn on_the_default_branch(&self, path: &str) -> Option<String> {
-        let below_the_top = self.git(&["rev-parse", "--show-prefix"], None).ok()?;
+    pub fn on_the_default_branch(&self, path: &str) -> Result<Option<String>, LocalError> {
+        let below_the_top = self.git(&["rev-parse", "--show-prefix"], None)?;
         if !below_the_top.is_empty() {
-            return None;
+            return Err(LocalError(format!(
+                "this directory is {below_the_top} inside the checkout, not its top"
+            )));
+        }
+        if !self.knows_the_default_branch() {
+            return Err(LocalError("refs/remotes/origin/HEAD is not set".to_owned()));
         }
         let spec = format!("refs/remotes/origin/HEAD:{path}");
+        if self.git_said(&["cat-file", "-e", &spec], None).is_err() {
+            return Ok(None);
+        }
         self.git_said(&["cat-file", "blob", &spec], None)
-            .ok()
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            .map(|bytes| Some(String::from_utf8_lossy(&bytes).into_owned()))
     }
 
     pub fn knows_the_default_branch(&self) -> bool {
