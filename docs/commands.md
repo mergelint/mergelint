@@ -1047,7 +1047,8 @@ It looks at:
   landing need; a warning when the account GitHub is reached as is one of
   the `people` of `mergelint/rules-not-loosened`, since an agent running
   mergelint with it can approve as a person. Through a `[forge] command`,
-  only the rules are read.
+  only the rules are read, with a warning when that command is the one the
+  `mergelint.toml` here names because git shows none on the default branch.
 
 A line that begins `warn` is worth knowing and fixes nothing that stops
 mergelint working. The last line is `nothing to fix` or how many problems

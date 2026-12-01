@@ -171,6 +171,24 @@ fn doctor_reads_a_command_as_the_shell_would_and_looks_at_the_oracle_rule_comman
         said.contains("ok       the forge is the command [forge] names\nwarn     the default branch has no mergelint.toml yet"),
         "{said}"
     );
+    assert!(
+        !said.contains("that command is the one mergelint.toml here names"),
+        "{said}"
+    );
+    let first = root.join("first");
+    fs::create_dir_all(&first).unwrap();
+    fs::write(first.join("README.md"), "# widgets\n").unwrap();
+    mergelint_fakes::landed(&first).unwrap();
+    fs::write(
+        first.join("mergelint.toml"),
+        format!("[forge]\ncommand = \"{}\"\n", forge.display()),
+    )
+    .unwrap();
+    let said = text(doctor(&first, &tools).stdout);
+    assert!(
+        said.contains("ok       the forge is the command [forge] names\nwarn     that command is the one mergelint.toml here names, since git shows no mergelint.toml on the default branch (refs/remotes/origin/HEAD); until one lands there, any checkout's own command runs, so check no one else's change here, and run `git fetch` if the default branch has one\n"),
+        "{said}"
+    );
 }
 
 #[test]

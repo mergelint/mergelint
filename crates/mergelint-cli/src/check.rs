@@ -34,6 +34,14 @@ pub fn reached(here: &Config) -> Result<Config, String> {
     }
 }
 
+pub fn forged_here(here: &Config) -> bool {
+    here.forge.is_some()
+        && matches!(
+            Local::new(Path::new(".")).on_the_default_branch(FILE),
+            Ok(None)
+        )
+}
+
 pub fn settled_with_rules() -> Result<(Config, Forge, Option<Config>), String> {
     let here = config()?;
     let forge = Forge::of(&reached(&here)?)?;

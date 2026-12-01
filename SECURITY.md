@@ -15,8 +15,11 @@ report itself.
   by an account that may not write to the repository, unless `--outside` is
   given. That is a person's decision: those commands are a stranger's.
   A `[forge] command` is taken from the default branch's `mergelint.toml` as
-  git has it at `refs/remotes/origin/HEAD`, never from a change's own; where
-  git cannot show it, the command is not run at all.
+  git has it at `refs/remotes/origin/HEAD`; where git cannot show it, the
+  command is not run at all. Only while git shows no `mergelint.toml` on the
+  default branch, before the first one lands, is the checkout's own command
+  used, and `mergelint doctor` warns of it: check no one else's change there
+  until then.
   `mergelint check` with no change named runs whatever is checked out, and so
   does any test run by hand: try a pull request from outside only where no
   token or key is, such as a container or a machine kept for it.

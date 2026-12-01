@@ -208,6 +208,12 @@ fn configured(report: &mut Report, local: &Local, config: &Config) {
         }
         Ok(forge) => {
             report.say(Found::Fine, "the forge is the command [forge] names");
+            if crate::check::forged_here(config) {
+                report.say(
+                    Found::Worth,
+                    "that command is the one mergelint.toml here names, since git shows no mergelint.toml on the default branch (refs/remotes/origin/HEAD); until one lands there, any checkout's own command runs, so check no one else's change here, and run `git fetch` if the default branch has one",
+                );
+            }
             read_rules(report, &forge);
         }
         Err(error) => report.say(Found::Problem, &error),
