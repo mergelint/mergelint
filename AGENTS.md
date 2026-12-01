@@ -64,7 +64,7 @@ cargo run -p mergelint-cli -- rules
 | `adapters/<name>` | the ports one outside system answers | model, ports, outside libraries |
 | `crates/mergelint-fakes` | stand-ins for the outside, for tests | nothing; only tests depend on it |
 | `xtask` | the checks on this repository | no workspace crate |
-| `skills/<name>` | what an agent is told, as `SKILL.md` | nothing; it describes the commands |
+| `skills/` | what an agent is told: `mergelint.md` in full, printed by `mergelint skill`, and `mergelint/SKILL.md`, where installers start | nothing; it describes the commands |
 
 `cargo xtask rules` enforces the last column. A new crate under `crates/` gets
 a row in `xtask/src/layers.rs` in the same change.
@@ -76,6 +76,6 @@ a row in `xtask/src/layers.rs` in the same change.
   `refactor` or `test`. The summary names the behaviour that changes.
 - A change to a contract updates its page under `docs/` in place, in the same
   commit. A change to what a command does or prints also updates
-  `skills/mergelint/SKILL.md`. Pages state what is true now, not how it came to be.
+  `skills/mergelint.md`. Pages state what is true now, not how it came to be.
 - Something undecided goes to [docs/open-questions.md](docs/open-questions.md)
   and leaves it when decided.

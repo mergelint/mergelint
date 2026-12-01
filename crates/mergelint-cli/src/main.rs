@@ -14,7 +14,7 @@ use mergelint_model::Sha;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
-const SKILL: &str = include_str!("../../../skills/mergelint/SKILL.md");
+const SKILL: &str = include_str!("../../../skills/mergelint.md");
 
 const USAGE: &str = "Usage: mergelint <command>
 

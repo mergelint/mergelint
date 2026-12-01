@@ -7,8 +7,8 @@ publishes the GitHub release; nothing else runs in GitHub Actions.
 ## Cutting one
 
 1. Change the version in `Cargo.toml` (`[workspace.package]`), `plugin.json`,
-   `.claude-plugin/plugin.json` and the `metadata` of
-   `skills/mergelint/SKILL.md`, in one change that lands as any other.
+   `.claude-plugin/plugin.json` and the `metadata` of `skills/mergelint.md`,
+   in one change that lands as any other.
    `cargo xtask rules` fails while they disagree.
 2. Tag the commit on `main` that carries it and push the tag:
 

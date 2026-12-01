@@ -192,6 +192,10 @@ fn release_problems(root: &Path) -> Vec<String> {
         )),
         Err(problem) => problems.push(problem),
     }
+    match (read(release::SKILL_ENTRY), read(release::SKILL)) {
+        (Ok(entry), Ok(full)) => problems.extend(release::entry_problems(&entry, &full)),
+        (Err(problem), _) | (_, Err(problem)) => problems.push(problem),
+    }
     for file in release::STATING_VERSION {
         match read(file).map(|json| release::stated_version(&json).map(str::to_owned)) {
             Ok(Some(stated)) if stated == version => {}

@@ -99,20 +99,23 @@ kind of rule that runs outside the engine. Plugins are not loaded at run time.
 
 ## Skills
 
-What an agent is told lives in `skills/<name>/SKILL.md`, one folder per skill,
-at the root of the repository. That is where the `skills` CLI of skills.sh
-looks, so `npx skills add mergelint/mergelint` finds them for any agent it
-supports. `.claude-plugin/` makes the same folder a Claude Code plugin, and
-`plugin.json` at the root makes it a Codex plugin; neither holds a skill of its
-own.
+What an agent is told lives under `skills/` at the root of the repository.
+`skills/<name>/SKILL.md`, one folder per skill, is where the `skills` CLI of
+skills.sh looks, so `npx skills add mergelint/mergelint` finds them for any
+agent it supports. `.claude-plugin/` makes the same folder a Claude Code
+plugin, and `plugin.json` at the root makes it a Codex plugin; neither holds a
+skill of its own. What they install comes from the repository as it is, which
+may be ahead of the binary installed, so it is only where to start, and the
+binary prints the rest.
 
 | Path | For |
 | --- | --- |
-| `skills/mergelint` | using the commands: as the author, as a verifier, before merging |
+| `skills/mergelint/SKILL.md` | where to start: when mergelint applies, installing it, and `mergelint skill` |
+| `skills/mergelint.md` | using the commands: as the author, as a verifier, before merging; built into the binary and printed by `mergelint skill` |
 
-A skill that teaches one plugin's process is one more folder here, named
-`mergelint-<plugin>`. A skill describes commands that exist. A change to a
-command's behaviour or output updates the skill in the same commit.
+The two give the same name and description, which `cargo xtask rules`
+checks. A skill describes commands that exist. A change to a command's
+behaviour or output updates `skills/mergelint.md` in the same commit.
 
 ## Adapters
 

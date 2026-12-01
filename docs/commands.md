@@ -1077,16 +1077,19 @@ to be allowed to write where mergelint is installed.
 
 ## `mergelint skill`
 
-Prints `skills/mergelint/SKILL.md` as it was when this binary was built, so
-the skill matches the commands that are there:
+Prints the skill for agents in full, `skills/mergelint.md` as it was when
+this binary was built, so it matches the commands that are there. The skill
+that skills.sh and the plugins install, `skills/mergelint/SKILL.md`, is
+short: it says when mergelint applies and how to install it, and sends an
+agent here for the rest. The full skill can also be installed as a file:
 
 ```sh
 mergelint skill > ~/.claude/skills/mergelint/SKILL.md
 ```
 
-The skill names its version in its `metadata`, and tells an agent to read
-`mergelint skill` when `mergelint --version` says another, whichever way the
-skill was installed. It needs no `mergelint.toml` and reaches nothing.
+It names its version in its `metadata`, and tells an agent to read
+`mergelint skill` when `mergelint --version` says another. It needs no
+`mergelint.toml` and reaches nothing.
 `mergelint update` says, after it installs a version, that the skill changes
 with it.
 

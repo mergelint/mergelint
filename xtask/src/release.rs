@@ -13,7 +13,9 @@ pub const NAMING_TARGETS: [&str; 3] = [
 
 pub const STATING_VERSION: [&str; 2] = ["plugin.json", ".claude-plugin/plugin.json"];
 
-pub const SKILL: &str = "skills/mergelint/SKILL.md";
+pub const SKILL: &str = "skills/mergelint.md";
+
+pub const SKILL_ENTRY: &str = "skills/mergelint/SKILL.md";
 
 pub fn cargo_version(manifest: &str) -> Option<&str> {
     let after = manifest.split("[workspace.package]").nth(1)?;
@@ -31,11 +33,31 @@ pub fn stated_version(json: &str) -> Option<&str> {
 }
 
 pub fn skill_version(skill: &str) -> Option<&str> {
+    front_matter(skill, "  version: ").map(|value| value.trim_matches('"'))
+}
+
+pub fn front_matter<'a>(skill: &'a str, key: &str) -> Option<&'a str> {
     let front = skill.strip_prefix("---\n")?.split("\n---\n").next()?;
-    front.lines().find_map(|line| {
-        let value = line.strip_prefix("  version: ")?;
-        Some(value.trim_matches('"'))
-    })
+    front.lines().find_map(|line| line.strip_prefix(key))
+}
+
+pub fn entry_problems(entry: &str, full: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    for key in ["name: ", "description: "] {
+        let (said, meant) = (front_matter(entry, key), front_matter(full, key));
+        if said.is_none() || said != meant {
+            problems.push(format!(
+                "{SKILL_ENTRY} and {SKILL} give different {}s",
+                key.trim_end_matches(": ")
+            ));
+        }
+    }
+    if !entry.contains("`mergelint skill`") {
+        problems.push(format!(
+            "{SKILL_ENTRY} does not send an agent to `mergelint skill`"
+        ));
+    }
+    problems
 }
 
 pub fn unnamed(file: &str, text: &str) -> Vec<String> {
@@ -69,6 +91,18 @@ mod tests {
             Some("0.2.0")
         );
         assert_eq!(skill_version("# mergelint\n"), None);
+        let full = "---\nname: mergelint\ndescription: Use it.\n---\n\nAll of it.\n";
+        let entry = "---\nname: mergelint\ndescription: Use it.\n---\n\nRun `mergelint skill`.\n";
+        assert!(entry_problems(entry, full).is_empty());
+        assert_eq!(
+            entry_problems(&entry.replace("Use it.", "Use it now."), full),
+            ["skills/mergelint/SKILL.md and skills/mergelint.md give different descriptions"]
+        );
+        assert_eq!(
+            entry_problems(&entry.replace("`mergelint skill`", "it"), full),
+            ["skills/mergelint/SKILL.md does not send an agent to `mergelint skill`"]
+        );
+        assert_eq!(entry_problems("# mergelint\n", full).len(), 3);
     }
 
     #[test]
