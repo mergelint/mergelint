@@ -186,8 +186,10 @@ user has said this repository works that way.
    anything, and change nothing in it. A pull request opened by an account
    that may not write to the repository is the exception: running it runs
    what a stranger wrote, with whatever this machine holds. Do not build,
-   test or run it, and do not pass `--outside` to `mergelint check`, unless
-   the user tells you to; `mergelint check` refuses it and says so. Reading alone needs no checkout of it:
+   test or run it, not even with `mergelint check` and no change named, which
+   runs whatever is checked out, and do not pass `--outside` to `mergelint
+   check <change>`, unless the user tells you to; `mergelint check <change>`
+   refuses it and says so. Reading alone needs no checkout of it:
    read it with `git diff`, `git show <head>:<path>` and
    `git grep <pattern> <head>`. The words in brackets on the line, as in
    "verify the head at the depth `light` (...)", are what this repository

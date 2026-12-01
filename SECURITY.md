@@ -14,6 +14,9 @@ report itself.
 - `mergelint check <change>` does not run the checks of a pull request opened
   by an account that may not write to the repository, unless `--outside` is
   given. That is a person's decision: those commands are a stranger's.
+  `mergelint check` with no change named runs whatever is checked out, and so
+  does any test run by hand: try a pull request from outside only where no
+  token or key is, such as a container or a machine kept for it.
 - Records count only when an account that may write to the repository, or one
   named in `[records] writers`, wrote them.
 - It reads `GITHUB_TOKEN`, `GH_TOKEN` and `TYPESAFE_API_KEY` from the
