@@ -1,6 +1,8 @@
 use mergelint_config::parse;
 use mergelint_engine::{Asked, Fact, Judgment, Plugin, Registry, RuleDefinition};
-use mergelint_model::{Actor, Change, Found, Likelihood, Options, Question, Severity, Sha, Wanted};
+use mergelint_model::{
+    Actor, Change, FileLines, Found, Likelihood, Options, Question, Severity, Sha, Wanted,
+};
 use mergelint_ports::{ChangeSource, Oracle, OracleError, SourceError};
 use mergelint_runtime::{Askers, JudgeError, Outside, judge};
 
@@ -65,9 +67,14 @@ fn lagging(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
     )]
 }
 
+fn listing(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
+    vec![Found::author(format!("{:?}", change.lines), "read them")]
+}
+
 #[derive(Debug, Default)]
 struct Lagging {
     asked: std::cell::Cell<usize>,
+    listed: std::cell::Cell<usize>,
 }
 
 impl ChangeSource for Lagging {
@@ -82,6 +89,12 @@ impl ChangeSource for Lagging {
         );
         self.asked.set(self.asked.get() + 1);
         Ok(2)
+    }
+
+    fn lines(&self, reference: &str, _: &Change) -> Result<Vec<FileLines>, SourceError> {
+        assert_eq!(reference, "7");
+        self.listed.set(self.listed.get() + 1);
+        Ok(vec![FileLines::left_out("src/list.rs")])
     }
 }
 
@@ -102,6 +115,13 @@ fn registry() -> Registry {
                 options: &[],
                 reads: &[Fact::Behind],
                 judgment: Judgment::Facts(lagging),
+            },
+            RuleDefinition {
+                name: "listing",
+                summary: "Says what lines the change adds.",
+                options: &[],
+                reads: &[Fact::Lines],
+                judgment: Judgment::Facts(listing),
             },
             RuleDefinition {
                 name: "kind",
@@ -230,5 +250,39 @@ fn how_far_behind_a_change_is_is_asked_only_when_a_rule_in_force_reads_it() {
         [
             "Some(Err(\"the forge does not say how many commits of the default branch the head lacks\"))"
         ]
+    );
+}
+
+#[test]
+fn the_lines_a_change_adds_are_asked_only_when_a_rule_in_force_reads_them() {
+    let lagging = Lagging::default();
+    let outside = Outside {
+        changes: &lagging,
+        askers: alone().askers,
+    };
+    let quiet = parse("[rules]\n\"sample/recorded\" = \"error\"\n").unwrap();
+    judge(outside, "7", &registry(), &quiet).unwrap();
+    assert_eq!(lagging.listed.get(), 0);
+    let reading = parse("[rules]\n\"sample/listing\" = \"error\"\n").unwrap();
+    let said = |outside| {
+        judge(outside, "7", &registry(), &reading)
+            .unwrap()
+            .report
+            .findings
+            .into_iter()
+            .map(|finding| finding.message)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        said(outside),
+        [format!(
+            "{:?}",
+            Some(Ok::<_, String>(vec![FileLines::left_out("src/list.rs")]))
+        )]
+    );
+    assert_eq!((lagging.listed.get(), lagging.asked.get()), (1, 0));
+    assert_eq!(
+        said(alone()),
+        ["Some(Err(\"the forge does not give the lines a change adds and removes\"))"]
     );
 }

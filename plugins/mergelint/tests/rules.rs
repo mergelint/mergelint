@@ -1437,6 +1437,34 @@ fn a_line_that_keeps_a_test_from_running_is_found_in_the_languages_it_knows() {
             "x".repeat(71)
         )
     );
+    let moved = |path: &str, line: &str| mergelint_model::FileLines {
+        path: path.to_owned(),
+        added: Vec::new(),
+        removed: vec![line.to_owned()],
+        left_out: false,
+    };
+    assert!(
+        adding(
+            vec![
+                moved("src/list.rs", "    #[ignore]"),
+                added("tests/list.rs", &["#[ignore]"]),
+            ],
+            Options::new()
+        )
+        .is_empty(),
+        "a skip moved to another file, or indented anew, is not a new one"
+    );
+    assert_eq!(
+        adding(
+            vec![
+                moved("src/list.rs", "#[ignore]"),
+                added("src/list.rs", &["#[ignore]", "    #[ignore]"]),
+            ],
+            Options::new()
+        )[0]
+        .0,
+        "the change keeps tests from running: src/list.rs adds `#[ignore]`"
+    );
 }
 
 #[test]
@@ -1489,7 +1517,7 @@ fn skipping_a_test_is_a_persons_decision_and_lines_left_out_are_not_taken_as_cle
             change.lines = Some(Err("GitHub could not be reached".to_owned()));
         })[0]
             .0,
-        "the lines the change adds are not known, so neither is whether it keeps a test from running: GitHub could not be reached"
+        "the lines the change adds are not known, so neither is whether it keeps a test from running: GitHub could not be reached; a person reads them and merges the change on the forge"
     );
     assert!(
         shaped_found("mergelint/tests-not-skipped", Options::new(), |_| {}).is_empty(),

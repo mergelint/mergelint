@@ -2030,6 +2030,7 @@ fn the_lines_a_commit_adds_are_read_from_its_comparison_with_its_base() {
         ("200 OK", commit.reply()),
         ("200 OK", alone()),
         ("200 OK", commit_files(&["list_test.go"])),
+        ("200 OK", commit.reply()),
         (
             "200 OK",
             json!({ "status": "ahead", "files": [
@@ -2051,8 +2052,42 @@ fn the_lines_a_commit_adds_are_read_from_its_comparison_with_its_base() {
         }]
     );
     let heard = heard.join().unwrap();
-    assert!(heard[3].head.starts_with(&format!(
+    assert!(heard[4].head.starts_with(&format!(
         "get /repos/acme/widgets/compare/{base}...{}?per_page=1&page=1 http/1.1\r\n",
         head()
     )));
+}
+
+#[test]
+fn the_lines_of_a_commit_that_heads_a_pull_request_are_the_pull_requests() {
+    let mut commit = Commit::at(&head());
+    commit.pulls = vec![(7, head(), "acme/widgets".to_owned(), "main".to_owned())];
+    let (url, heard) = http(vec![
+        ("200 OK", commit.reply()),
+        ("200 OK", Pull::at(&head()).reply()),
+        ("200 OK", commit.reply()),
+        (
+            "200 OK",
+            json!([{ "filename": "src/list.rs", "changes": 1, "patch": "@@ -1,0 +2 @@\n+    #[ignore]" }])
+                .to_string(),
+        ),
+    ])
+    .unwrap();
+    let github = api(&url);
+    let change = github.change(&head()).unwrap();
+    assert_eq!(
+        github.lines(&head(), &change).unwrap(),
+        [mergelint_model::FileLines {
+            path: "src/list.rs".to_owned(),
+            added: vec!["    #[ignore]".to_owned()],
+            removed: Vec::new(),
+            left_out: false,
+        }]
+    );
+    let heard = heard.join().unwrap();
+    assert!(
+        heard[3]
+            .head
+            .starts_with("get /repos/acme/widgets/pulls/7/files?per_page=100&page=1 http/1.1\r\n")
+    );
 }

@@ -797,6 +797,9 @@ be told, the rule says so and stops the change. `audit` does not judge it: a
 change already landed is not compared with what landed after it, and a
 `"behind"` a forge command gives with one is not read.
 
+A change whose files are listed only in part is not
+judged: a rule limited to some paths could be skipped without anyone knowing.
+
 ### Rules that read the lines a change adds
 
 Whether code is right is for the checks. What a change does to them is not:
@@ -816,7 +819,8 @@ knows, by what the line begins with:
 | `.go` | `t.Skip`, `b.Skip`, `f.Skip` |
 
 A line counts whatever spaces come before it, and nowhere else: one that
-quotes such a line, or comments it out, does not. A focused test counts, since
+quotes such a line, or comments it out, does not. One the change also
+removes, as when a skipped test moves or is indented anew, is not counted. A focused test counts, since
 it leaves the rest out. Skipping a test is a person's decision, so the change
 is landed by a person on the forge, or, with `people = "alice, bob"`, by
 mergelint once one of them approves it at its head, read as the approvals of
@@ -824,9 +828,6 @@ mergelint once one of them approves it at its head, read as the approvals of
 lines the forge left out, such as one too large for GitHub to show, stops the
 change the same way, since nobody can say it skips nothing; so do lines that
 could not be read at all. `audit` does not judge it.
-
-A change whose files are listed only in part is not
-judged: a rule limited to some paths could be skipped without anyone knowing.
 
 ## `mergelint check`
 

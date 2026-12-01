@@ -476,12 +476,12 @@ fn a_change_may_give_the_lines_it_adds_and_removes_and_say_which_it_left_out() {
             },
         ]))
     );
+    let plain = forge(&printing("lines-plain", &pull(json!([]))));
+    let unlisted = plain.change("42").unwrap();
+    assert_eq!(unlisted.lines, None);
     assert_eq!(
-        forge(&printing("lines-plain", &pull(json!([]))))
-            .change("42")
-            .unwrap()
-            .lines,
-        None
+        plain.lines("42", &unlisted).unwrap_err().0,
+        "the forge does not give the lines a change adds and removes"
     );
     let mut wrong = pull(json!([]));
     wrong["lines"] = json!([{ "path": "src/list.rs", "added": "#[ignore]" }]);

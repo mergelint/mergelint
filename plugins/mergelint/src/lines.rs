@@ -90,22 +90,36 @@ pub fn tests_not_skipped(change: &Change, options: &Options, _: &Wanted) -> Vec<
         None => return Vec::new(),
         Some(Err(reason)) => {
             return vec![Found::nobody(format!(
-                "the lines the change adds are not known, so neither is whether it keeps a test from running: {reason}"
+                "the lines the change adds are not known, so neither is whether it keeps a test from running: {reason}; {unread_then}"
             ))];
         }
         Some(Ok(files)) => files,
     };
     let mut found = Vec::new();
-    let skipping: Vec<String> = files
-        .iter()
-        .filter(|file| !file.left_out)
+    let read = || files.iter().filter(|file| !file.left_out);
+    let mut kept: Vec<&str> = read()
         .flat_map(|file| {
-            file.added
+            file.removed
                 .iter()
                 .filter(|line| skips(file.extension(), line))
-                .map(|line| format!("{} adds `{}`", file.path, shown(line)))
+                .map(|line| line.trim())
         })
         .collect();
+    let mut skipping = Vec::new();
+    for file in read() {
+        for line in file
+            .added
+            .iter()
+            .filter(|line| skips(file.extension(), line))
+        {
+            match kept.iter().position(|was| *was == line.trim()) {
+                Some(at) => {
+                    kept.swap_remove(at);
+                }
+                None => skipping.push(format!("{} adds `{}`", file.path, shown(line))),
+            }
+        }
+    }
     if !skipping.is_empty() {
         found.push(Found::author(
             format!(

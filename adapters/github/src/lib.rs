@@ -215,14 +215,17 @@ impl ChangeSource for Github {
     fn lines(&self, reference: &str, change: &Change) -> Result<Vec<FileLines>, SourceError> {
         match self.place(reference)? {
             Place::Pull(at, number) => self.lines_of_pull(&at, number),
-            Place::Commit(at, sha) => {
-                let base = self.base(reference, change).ok_or_else(|| {
-                    SourceError(format!(
-                        "what the commit {sha} is based on is not known, so the lines it adds are not either"
-                    ))
-                })?;
-                self.lines_since(&at, &base, &sha)
-            }
+            Place::Commit(at, sha) => match self.heading_pull(&at, &sha)? {
+                Some(number) => self.lines_of_pull(&at, number),
+                None => {
+                    let base = self.base(reference, change).ok_or_else(|| {
+                        SourceError(format!(
+                            "what the commit {sha} is based on is not known, so the lines it adds are not either"
+                        ))
+                    })?;
+                    self.lines_since(&at, &base, &sha)
+                }
+            },
         }
     }
 

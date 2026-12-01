@@ -203,35 +203,32 @@ impl Github {
         )))
     }
 
-    pub(crate) fn commit(&self, at: &Repository, sha: &Sha) -> Result<Value, SourceError> {
+    fn commit_data(&self, at: &Repository, sha: &Sha) -> Result<Value, SourceError> {
         let data = self.query(
             &format!("{COMMIT} {OWN} {HEAD}"),
             json!({ "owner": at.owner, "name": at.name, "sha": sha.as_str() }),
         )?;
-        let object = &data["repository"]["object"];
-        if object["oid"].as_str() != Some(sha.as_str()) {
+        if data["repository"]["object"]["oid"].as_str() != Some(sha.as_str()) {
             return Err(SourceError(format!(
                 "there is no commit {sha} in {}/{}; push it first",
                 at.owner, at.name
             )));
         }
-        let here = format!("{}/{}", at.owner, at.name);
-        let default = data["repository"]["defaultBranchRef"]["name"].as_str();
-        let heading = object["associatedPullRequests"]["nodes"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|pull| {
-                pull["headRefOid"].as_str() == Some(sha.as_str())
-                    && pull["isCrossRepository"].as_bool() == Some(false)
-                    && default.is_some()
-                    && pull["baseRefName"].as_str() == default
-                    && pull["repository"]["nameWithOwner"]
-                        .as_str()
-                        .is_some_and(|name| name.eq_ignore_ascii_case(&here))
-            })
-            .and_then(|pull| pull["number"].as_u64());
-        if let Some(number) = heading {
+        Ok(data)
+    }
+
+    pub(crate) fn heading_pull(
+        &self,
+        at: &Repository,
+        sha: &Sha,
+    ) -> Result<Option<u64>, SourceError> {
+        Ok(heading(&self.commit_data(at, sha)?, at, sha))
+    }
+
+    pub(crate) fn commit(&self, at: &Repository, sha: &Sha) -> Result<Value, SourceError> {
+        let data = self.commit_data(at, sha)?;
+        let object = &data["repository"]["object"];
+        if let Some(number) = heading(&data, at, sha) {
             return self.pull(at, number);
         }
         let since = match self.since_default(at, sha, &data)? {
@@ -584,6 +581,25 @@ impl Github {
             encoded(base)
         ))
     }
+}
+
+fn heading(data: &Value, at: &Repository, sha: &Sha) -> Option<u64> {
+    let here = format!("{}/{}", at.owner, at.name);
+    let default = data["repository"]["defaultBranchRef"]["name"].as_str();
+    data["repository"]["object"]["associatedPullRequests"]["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|pull| {
+            pull["headRefOid"].as_str() == Some(sha.as_str())
+                && pull["isCrossRepository"].as_bool() == Some(false)
+                && default.is_some()
+                && pull["baseRefName"].as_str() == default
+                && pull["repository"]["nameWithOwner"]
+                    .as_str()
+                    .is_some_and(|name| name.eq_ignore_ascii_case(&here))
+        })
+        .and_then(|pull| pull["number"].as_u64())
 }
 
 fn file_lines(file: &Value) -> Result<FileLines, SourceError> {
