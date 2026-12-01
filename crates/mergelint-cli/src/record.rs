@@ -177,7 +177,7 @@ fn judged_here<T>(
     act: impl FnOnce(Dock<'_>, &str, &Config) -> Result<T, CheckError>,
 ) -> Result<T, String> {
     let reference = &crate::forge::resolved(reference)?;
-    Forge::of(&config()?)?
+    Forge::of(&crate::check::reached(&config()?)?)?
         .lander()
         .admits(reference)
         .map_err(|error| error.to_string())?;

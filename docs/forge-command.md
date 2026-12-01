@@ -97,9 +97,12 @@ Print `mergelint.toml` as it is on the default branch, the whole of it, or
 
 mergelint judges by this text rather than by the `mergelint.toml` in the
 directory it was run in, so that editing that file in a change does not loosen
-the rules the change is judged by. The command asked is still the one the
-file in the directory names: a change that names another command is answered
-by that command, whatever it says. A reply without `text` is an error.
+the rules the change is judged by. The command asked is the one the default
+branch's `mergelint.toml` names, as git has it at `refs/remotes/origin/HEAD`,
+so a change that names another command neither runs it nor is answered by it
+until it lands. Only where git has no `mergelint.toml` on the default branch
+is the command the one the file in the directory names. A reply without
+`text` is an error.
 
 ## `rules <commit>`
 

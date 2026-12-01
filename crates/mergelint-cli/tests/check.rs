@@ -1253,3 +1253,49 @@ fn a_pull_request_from_an_account_that_may_not_write_is_not_run_until_a_person_s
     assert!(checkout.root.join("ran").exists());
     assert_eq!(checkout.run(&["check", "--outside"]).status.code(), Some(2));
 }
+
+#[test]
+fn a_pull_request_from_outside_that_names_a_forge_command_of_its_own_runs_nothing() {
+    let checkout = checkout(
+        "check-outside-forge",
+        "[checks.marks]\nrun = \"touch ../ran\"\n",
+    );
+    let folder = &checkout.folder;
+    git(folder, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(
+        folder,
+        &[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ],
+    );
+    fs::write(
+        folder.join("mergelint.toml"),
+        "[forge]\ncommand = \"touch ../ran-forge; false\"\n\n[checks.marks]\nrun = \"touch ../ran\"\n",
+    )
+    .unwrap();
+    git(
+        folder,
+        &["commit", "--quiet", "--all", "--message", "its own forge"],
+    );
+    let head = git(folder, &["rev-parse", "HEAD"]);
+    let mut pull = Pull::at(&head);
+    pull.title = "t".to_owned();
+    pull.body = "b".to_owned();
+    pull.opened_by = "stranger".to_owned();
+    pull.association = "NONE".to_owned();
+    fs::write(checkout.root.join("graphql.json"), pull.reply()).unwrap();
+    let refused = checkout.check();
+    assert_eq!(
+        refused.status.code(),
+        Some(3),
+        "{}",
+        text(refused.stderr.clone())
+    );
+    assert!(text(refused.stderr).starts_with(
+        "mergelint: stranger, who opened this pull request, may not write to this repository"
+    ),);
+    assert!(!checkout.root.join("ran-forge").exists());
+    assert!(!checkout.root.join("ran").exists());
+}

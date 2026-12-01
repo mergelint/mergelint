@@ -22,9 +22,17 @@ pub fn settled() -> Result<(Config, Forge), String> {
     settled_with_rules().map(|(config, forge, _)| (config, forge))
 }
 
+pub fn reached(here: &Config) -> Result<Config, String> {
+    match Local::new(Path::new(".")).on_the_default_branch(FILE) {
+        Some(text) => mergelint_config::parse(&text)
+            .map_err(|error| format!("{FILE} on the default branch, as git has it here: {error}")),
+        None => Ok(here.clone()),
+    }
+}
+
 pub fn settled_with_rules() -> Result<(Config, Forge, Option<Config>), String> {
     let here = config()?;
-    let forge = Forge::of(&here)?;
+    let forge = Forge::of(&reached(&here)?)?;
     let Some(text) = forge.rules().rules().map_err(|error| error.to_string())? else {
         return Ok((here, forge, None));
     };

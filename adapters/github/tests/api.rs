@@ -1913,4 +1913,27 @@ fn a_pull_request_opened_by_an_account_that_may_not_write_comes_from_outside_unl
     assert!(!outside("octo", "OWNER"));
     assert!(!outside("octo", "COLLABORATOR"));
     assert!(!outside("our-bot", "NONE"));
+    let pull = Pull::at(&head());
+    let mut unsaid: Value = serde_json::from_str(&pull.reply()).unwrap();
+    unsaid["data"]["repository"]["pullRequest"]["authorAssociation"] = Value::Null;
+    let (url, _) = http(vec![("200 OK", unsaid.to_string())]).unwrap();
+    assert!(api(&url).change("7").unwrap().proposed.from_outside);
+}
+
+#[test]
+fn an_approval_of_a_commit_that_is_gone_is_left_out_and_the_rest_are_read() {
+    let mut pull = Pull::at(&head());
+    pull.reviews = vec![
+        json!({ "state": "APPROVED", "author": { "login": "bob" }, "commit": null }),
+        json!({ "state": "APPROVED", "author": { "login": "alice" }, "commit": { "oid": head() } }),
+    ];
+    let (url, _) = http(vec![("200 OK", pull.reply())]).unwrap();
+    let approvals = api(&url).change("7").unwrap().proposed.approvals;
+    assert_eq!(
+        approvals,
+        [mergelint_model::Approval {
+            by: "alice".to_owned(),
+            at: Sha::parse(&head()).unwrap()
+        }]
+    );
 }

@@ -132,7 +132,14 @@ fn configured(report: &mut Report, local: &Local, config: &Config) {
         Some(_) => report.say(Found::Fine, &format!("the oracle's key is in {}", oracle::KEY)),
         None => {}
     }
-    match Forge::of(config) {
+    let first = match crate::check::reached(config) {
+        Ok(first) => first,
+        Err(error) => {
+            report.say(Found::Problem, &error);
+            return;
+        }
+    };
+    match Forge::of(&first) {
         Ok(Forge::Github(github)) => {
             let how = if github.through_the_cli() {
                 "through the GitHub CLI"

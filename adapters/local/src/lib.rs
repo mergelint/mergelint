@@ -300,6 +300,17 @@ impl Local {
         }
     }
 
+    pub fn on_the_default_branch(&self, path: &str) -> Option<String> {
+        let below_the_top = self.git(&["rev-parse", "--show-prefix"], None).ok()?;
+        if !below_the_top.is_empty() {
+            return None;
+        }
+        let spec = format!("refs/remotes/origin/HEAD:{path}");
+        self.git_said(&["cat-file", "blob", &spec], None)
+            .ok()
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+    }
+
     pub fn knows_the_default_branch(&self) -> bool {
         self.git(
             &[

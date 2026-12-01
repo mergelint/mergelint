@@ -738,6 +738,7 @@ pub(crate) fn shaped(node: &Value, head: Head) -> Value {
             .iter()
             .filter(|review| review["state"] == "APPROVED")
             .filter(|review| review["author"]["login"].is_string())
+            .filter(|review| review["commit"]["oid"].is_string())
             .map(|review| json!({ "by": review["author"]["login"], "at": review["commit"]["oid"] }))
             .collect::<Vec<Value>>()
     })
