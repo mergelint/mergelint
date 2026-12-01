@@ -22,9 +22,10 @@ dependency of a crate that judges. Not decided.
 `mergelint/checks-pass-at-head` counts only a checks record at the head,
 which `mergelint check` writes by building the change where the person or
 agent who checks it works. `mergelint/ci-passes` reads CI, but as a further
-requirement, never in place of that record. For a bot's pull request that brings newer dependencies, that runs
-code from outside on a machine that holds keys, so this repository merges
-Dependabot's pull requests by hand once CI passes, past mergelint. A
+requirement, never in place of that record. Building a bot's pull request
+that brings newer dependencies runs code from outside on a machine that holds
+keys, so this repository merges Dependabot's pull requests on the forge, past
+mergelint, once a reading of the diff finds nothing and CI passes. A
 `mergelint.toml` could instead name a CI job whose pass at the head counts as
 a check's record for a bot's pull request, so it lands through mergelint
 without running anything locally. Not decided: whether a CI result may stand
@@ -41,9 +42,9 @@ would before the first one lands; `mergelint doctor` warns of that, but its
 advice to fetch does not move a stale reference. Naming the change's own
 branch, it shows the change's own `mergelint.toml`, which is then taken for
 the default branch's, so the change's command runs and nothing warns. In
-either case `check`, `can-merge` and `next` say nothing. Not decided whether to compare the
-reference with what the remote says, refuse when it names the checked-out
-branch, or warn from every command.
+either case `check`, `can-merge` and `next` say nothing. Not decided whether
+to compare the reference with what the remote says, refuse when it names the
+checked-out branch, or warn from every command.
 
 ## A person's approval while agents use the person's account
 

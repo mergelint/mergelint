@@ -145,12 +145,38 @@ pub fn landed(folder: &Path) -> io::Result<()> {
 }
 
 pub fn script(folder: &Path, name: &str, body: &str) -> io::Result<PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
     fs::create_dir_all(folder)?;
     let program = folder.join(name);
-    fs::write(&program, format!("#!/bin/sh\n{body}\n"))?;
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755))?;
+    placed_by_a_child_so_no_fork_holds_it_open(
+        &program,
+        "printf '%s\\n' \"$2\" > \"$1\" && chmod 755 \"$1\"",
+        format!("#!/bin/sh\n{body}"),
+    )?;
     Ok(program)
+}
+
+pub fn copied_executable(from: &Path, to: &Path) -> io::Result<()> {
+    placed_by_a_child_so_no_fork_holds_it_open(to, "cp \"$2\" \"$1\" && chmod 755 \"$1\"", from)
+}
+
+fn placed_by_a_child_so_no_fork_holds_it_open(
+    program: &Path,
+    writes: &str,
+    from: impl AsRef<std::ffi::OsStr>,
+) -> io::Result<()> {
+    let status = std::process::Command::new("/bin/sh")
+        .args(["-c", writes, "sh"])
+        .arg(program)
+        .arg(from)
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!(
+            "{} could not be written",
+            program.display()
+        )))
+    }
 }
 
 const HEARD: [&str; 11] = [
