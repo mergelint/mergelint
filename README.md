@@ -159,6 +159,7 @@ That copy names the version it is for, and tells an agent whose
 - [docs/rule-command.md](docs/rule-command.md): a rule of your own as a command, in any language
 - [docs/releasing.md](docs/releasing.md): how a release is cut and what it holds
 - [docs/open-questions.md](docs/open-questions.md): what is not decided yet
+- [SECURITY.md](SECURITY.md): reporting a vulnerability, and what mergelint runs and reads
 - [skills/mergelint.md](skills/mergelint.md): what an agent is told
 - [AGENTS.md](AGENTS.md): how to work in this repository
 
