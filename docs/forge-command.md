@@ -62,7 +62,10 @@ review approves the change, each `{"by": "<account>", "at": "<commit>"}` with
 the commit it approves. Give only accounts that may write to the repository
 and never the account that proposed the change, as GitHub does;
 `mergelint/rules-not-loosened` lets a change that loosens the rules land on
-the approval of one of its `people` at the head.
+the approval of one of its `people` at the head. `"from_outside"` is optional,
+false when left out: true when the change was proposed by an account that may
+not write to the repository, so that `mergelint check` runs its checks only
+with `--outside`. Leave it out only where nobody else can propose a change.
 
 `"commits"` is optional: how many commits the change is. With it, what
 mergelint writes says that a change is the last of several commits. `"base"`,

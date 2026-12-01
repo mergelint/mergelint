@@ -1228,3 +1228,28 @@ fn verify_start_and_verdict_take_the_deepest_depth_for_a_change_to_mergelint_tom
         "{commented}"
     );
 }
+
+#[test]
+fn a_pull_request_from_an_account_that_may_not_write_is_not_run_until_a_person_says_so() {
+    let checkout = checkout("check-outside", "[checks.marks]\nrun = \"touch ../ran\"\n");
+    let mut pull = Pull::at(&checkout.head);
+    pull.title = "t".to_owned();
+    pull.body = "b".to_owned();
+    pull.opened_by = "stranger".to_owned();
+    pull.association = "CONTRIBUTOR".to_owned();
+    fs::write(checkout.root.join("graphql.json"), pull.reply()).unwrap();
+    pull.comments = vec![just_written(&checkout.head)];
+    fs::write(checkout.root.join("graphql-after.json"), pull.reply()).unwrap();
+    let refused = checkout.check();
+    assert_eq!(refused.status.code(), Some(3));
+    assert_eq!(
+        text(refused.stderr),
+        "mergelint: stranger, who opened this pull request, may not write to this repository, and its checks would run the commands it brings with whatever this machine holds, its tokens and keys among them; whether to run them, here or somewhere that holds nothing, is a person's decision, and `--outside` runs them once a person has made it\n"
+    );
+    assert!(!checkout.root.join("ran").exists());
+    assert!(checkout.commented().is_none());
+    let run = checkout.run(&["check", "7", "--outside"]);
+    assert_eq!(run.status.code(), Some(0), "{}", text(run.stderr));
+    assert!(checkout.root.join("ran").exists());
+    assert_eq!(checkout.run(&["check", "--outside"]).status.code(), Some(2));
+}

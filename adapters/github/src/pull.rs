@@ -66,6 +66,10 @@ pub fn read(
         .as_str()
         .ok_or_else(|| missing("author"))?
         .to_owned();
+    let from_outside = !(pull["authorAssociation"]
+        .as_str()
+        .is_some_and(|association| WRITERS.contains(&association))
+        || writers.iter().any(|allowed| *allowed == login));
     let opened_by = if pull["author"]["is_bot"].as_bool() == Some(true) {
         Actor::Agent(login)
     } else {
@@ -159,6 +163,7 @@ pub fn read(
         into: pull["baseRefName"].as_str().map(str::to_owned),
         default_branch: pull["defaultBranch"].as_str().map(str::to_owned),
         approvals,
+        from_outside,
     };
     let pull = Pull {
         head,

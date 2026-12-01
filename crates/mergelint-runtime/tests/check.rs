@@ -1941,6 +1941,7 @@ fn replacing(forge: &Forge, desk: &Desk, replaces: Option<&Sha>) -> (Checked, St
             author: None,
             replaces,
             only: None,
+            outside: false,
         },
     )
     .unwrap();

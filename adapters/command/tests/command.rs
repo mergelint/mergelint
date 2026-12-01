@@ -328,11 +328,13 @@ fn a_change_may_say_it_is_a_draft_its_labels_and_where_it_merges() {
     said["into"] = json!("feature/search");
     said["default_branch"] = json!("main");
     said["approvals"] = json!([{ "by": "alice", "at": "b".repeat(40) }]);
+    said["from_outside"] = json!(true);
     let proposed = forge(&printing("proposed", &said))
         .change("42")
         .unwrap()
         .proposed;
     assert!(proposed.draft);
+    assert!(proposed.from_outside);
     assert_eq!(proposed.labels, ["hold"]);
     assert_eq!(proposed.into.as_deref(), Some("feature/search"));
     assert_eq!(proposed.default_branch.as_deref(), Some("main"));

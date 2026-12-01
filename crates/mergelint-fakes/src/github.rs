@@ -22,6 +22,7 @@ pub struct Pull {
     pub labels: Vec<String>,
     pub into: String,
     pub reviews: Vec<Value>,
+    pub association: String,
 }
 
 pub fn review(by: &str, state: &str, at: &str) -> Value {
@@ -51,6 +52,7 @@ impl Pull {
             labels: Vec::new(),
             into: "main".to_owned(),
             reviews: Vec::new(),
+            association: "MEMBER".to_owned(),
         }
     }
 
@@ -82,6 +84,7 @@ impl Pull {
                 "login": self.opened_by,
                 "__typename": if self.opened_by_a_bot { "Bot" } else { "User" }
             },
+            "authorAssociation": self.association,
             "comments": {
                 "nodes": self.comments,
                 "pageInfo": {

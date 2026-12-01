@@ -3,7 +3,7 @@ use crate::card::{self, Card};
 use mergelint_config::{CheckCommand, Config, Reuse};
 use mergelint_engine::{Next, Report, Ruleset, evaluate_since, next, touches};
 use mergelint_model::{
-    Change, REPLACED_AT_MOST, Record, RecordKind, Scope, Severity, Sha, is_agent_name,
+    Actor, Change, REPLACED_AT_MOST, Record, RecordKind, Scope, Severity, Sha, is_agent_name,
 };
 use mergelint_ports::{
     ChangeSource, Checkout, LocalError, PassCache, RecordWriter, Runner, SourceError, Unreplayed,
@@ -68,6 +68,7 @@ pub struct Told<'a> {
     pub author: Option<&'a str>,
     pub replaces: Option<&'a Sha>,
     pub only: Option<&'a [String]>,
+    pub outside: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,6 +80,7 @@ pub enum CheckError {
     NotTheHeadVerified { head: Sha, verified: Sha },
     InvalidName(String),
     NotesTooLong(usize),
+    FromOutside(Actor),
     Source(SourceError),
     Local(LocalError),
 }
@@ -111,6 +113,10 @@ impl fmt::Display for CheckError {
             Self::NotesTooLong(length) => write!(
                 formatter,
                 "the notes are {length} characters; a comment holds {NOTES} at most, so put the rest somewhere it can be linked to"
+            ),
+            Self::FromOutside(opener) => write!(
+                formatter,
+                "{opener}, who opened this pull request, may not write to this repository, and its checks would run the commands it brings with whatever this machine holds, its tokens and keys among them; whether to run them, here or somewhere that holds nothing, is a person's decision, and `--outside` runs them once a person has made it"
             ),
             Self::Source(error) => error.fmt(formatter),
             Self::Local(error) => error.fmt(formatter),
@@ -339,6 +345,9 @@ pub fn check(
         return Err(CheckError::UnknownCheck(unknown.clone()));
     }
     let before = at_head(bench, reference)?;
+    if before.proposed.from_outside && !told.outside {
+        return Err(CheckError::FromOutside(before.author));
+    }
     let checkout = before.head.clone();
     let (concerned, unconcerned): (Vec<&CheckCommand>, Vec<&CheckCommand>) = config
         .checks

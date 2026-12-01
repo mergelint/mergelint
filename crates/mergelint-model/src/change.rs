@@ -131,6 +131,7 @@ pub struct Proposed {
     pub into: Option<String>,
     pub default_branch: Option<String>,
     pub approvals: Vec<Approval>,
+    pub from_outside: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

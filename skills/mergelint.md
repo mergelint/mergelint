@@ -183,7 +183,11 @@ user has said this repository works that way.
    of you. When the line says `reading git diff ...`, those commands show what
    is to be verified; fetch the commits they name first. Check out the head
    of the change, the pull request's head or the commit, when you are to run
-   anything, and change nothing in it. Reading alone needs no checkout of it:
+   anything, and change nothing in it. A pull request opened by an account
+   that may not write to the repository is the exception: running it runs
+   what a stranger wrote, with whatever this machine holds. Do not build,
+   test or run it, and do not pass `--outside` to `mergelint check`, unless
+   the user tells you to; `mergelint check` refuses it and says so. Reading alone needs no checkout of it:
    read it with `git diff`, `git show <head>:<path>` and
    `git grep <pattern> <head>`. The words in brackets on the line, as in
    "verify the head at the depth `light` (...)", are what this repository
@@ -320,6 +324,7 @@ the merge. It does not mean you may skip a step the user asked for.
 ## Do not work around it
 
 - Never write a record by hand in a comment. Records come from the commands.
+- Never pass `--outside` unless the user has said to run that pull request.
 - Never approve a pull request on the forge, even when the account you work
   through may. An approval is a person's decision, and one of the `people`
   of `mergelint/rules-not-loosened` lands a change that loosens the rules.
@@ -342,7 +347,7 @@ the merge. It does not mean you may skip a step the user asked for.
 | Command | Does |
 | --- | --- |
 | `mergelint check` | runs the checks on the files as they are; records nothing |
-| `mergelint check <change> --by <name> [--replaces <commit>]` | runs them at the head; records the result and the author, and after a rebase whether the head is the same change as that commit |
+| `mergelint check <change> --by <name> [--replaces <commit>] [--outside]` | runs them at the head; records the result and the author, and after a rebase whether the head is the same change as that commit; `--outside` runs a pull request from an account that may not write here, only when the user says so |
 | `mergelint submit <change> --by <name>` | records who the author is, on its own |
 | `mergelint verify-start <change> --by <name>` | says you have started verifying the head; tells you to wait when someone else has |
 | `mergelint verdict <change> <verdict> --by <name> --notes <file> [--head <commit>]` | records a verdict at the head, with what was verified |

@@ -852,6 +852,11 @@ Run at the root of a checkout of the change's head, where
    `skip-worktree` file that is not in the checkout at all, as in a sparse
    checkout; a file put there is compared with the commit like any other. A
    record names a commit; the checks must have run on exactly that commit.
+   It refuses, too, a pull request opened by an account that may not write to
+   the repository: its checks are the commands it brings, and they would run
+   with whatever the machine holds, its tokens and keys among them. Whether to
+   run them, there or somewhere that holds nothing, is a person's decision;
+   `--outside` runs them once a person has made it.
 2. Runs every `[checks.<name>]` command with `sh`, in order, without input.
    One failing does not stop the rest. A check that names paths,
    `when = { paths = ["ui/**"] }`, runs only when the change touches one of

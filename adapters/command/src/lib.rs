@@ -179,6 +179,11 @@ impl CommandForge {
             into: branch("into")?,
             default_branch: branch("default_branch")?,
             approvals,
+            from_outside: match &pull["from_outside"] {
+                Value::Null => false,
+                Value::Bool(outside) => *outside,
+                _ => return Err(SourceError("from_outside is not true or false".to_owned())),
+            },
         };
         let pull = Pull {
             head,

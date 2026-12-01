@@ -30,12 +30,15 @@ Commands:
                             again unless --fresh is given. --show prints what
                             the passing checks printed too
   check <change> [--by <name>] [--replaces <commit>] [--only <names>] [--fresh] [--show]
+          [--outside]
                             Run them on the change's head and record the result;
                             --by also records who the author is, --replaces which
                             earlier commit this one is the same change as, after
                             a rebase, --only runs and records only the checks
                             named, joined by commas, for a machine that runs
-                            those
+                            those. A pull request opened by an account that may
+                            not write here is not run without --outside, which
+                            a person decides on
   submit <change> --by <name>
                             Record who the author of the change is
   verdict <change> <verdict> [--by <name>] [--notes <file>] [--whole]
@@ -313,11 +316,11 @@ fn main() -> ExitCode {
             let Some((given, plain)) = options(
                 rest,
                 &["--by", "--replaces", "--only"],
-                &["--fresh", "--show"],
+                &["--fresh", "--show", "--outside"],
             ) else {
                 return fail(USAGE, USAGE_ERROR);
             };
-            if plain.is_empty() && given.value("--replaces").is_some() {
+            if plain.is_empty() && (given.value("--replaces").is_some() || given.has("--outside")) {
                 return fail(USAGE, USAGE_ERROR);
             }
             if given.value("--replaces").is_some() && given.value("--only").is_some() {
@@ -362,6 +365,7 @@ fn main() -> ExitCode {
                         author,
                         replaces: replaces.as_ref(),
                         only: only.as_deref(),
+                        outside: given.has("--outside"),
                     };
                     match check::record(reference, given.has("--fresh"), told) {
                         Ok(mergelint_runtime::Checking::Recorded(checked)) => answer(
