@@ -90,6 +90,48 @@ silicon, ARM or x86-64), checks its SHA-256 against the release's
 After that, `mergelint update` installs each newer release in place, and
 `mergelint doctor` says what is set up and what to fix.
 
+## Connect
+
+### GitHub
+
+mergelint reads each change, and writes its records as comments, on GitHub.
+It calls GitHub's API with the token in `GITHUB_TOKEN` or `GH_TOKEN` when one
+is set, and otherwise goes through the GitHub CLI, signed in with
+`gh auth login`. The repository is the one the `origin` remote points at, or
+the one `GITHUB_REPOSITORY` names as `owner/name`; `GITHUB_API_URL`,
+`GITHUB_GRAPHQL_URL` and `GITHUB_SERVER_URL` point it at GitHub Enterprise
+Server.
+
+In GitHub Actions the job's own token is enough, with nothing else installed.
+Judging only reads: this repository's
+[mergelint.yml](.github/workflows/mergelint.yml) judges each pull request with
+`can-merge` and `next`, with `contents`, `pull-requests`, `issues`, `checks`
+and `statuses` at `read`. Recording checks and verdicts, and landing, write
+comments and merge, so they need a token that may write to the repository.
+
+Another forge is reached through a command a repository names; see
+[docs/forge-command.md](docs/forge-command.md).
+
+### Jev, for rules that ask
+
+Most rules are decided from facts. A rule that asks a question, such as
+`pstack/description-says-why` ("does the description say why the change is
+needed?"), is answered by [TypeSafe's Jev](https://docs.typesafe.ai), a small
+model that returns the probability of yes, which the rule judges by fixed
+thresholds. Name it in `mergelint.toml`:
+
+```toml
+[oracle]
+use = "jev"
+```
+
+and put the key in the environment as `TYPESAFE_API_KEY`; `mergelint.toml`
+has no place for it. Then the title and description such a rule asks about
+are sent to TypeSafe. Without the key nothing is sent, and the rule warns and
+stops nothing, as it does when Jev cannot be reached or is unsure. A rule that
+asks is off until a repository turns it on, and `mergelint rules` marks the
+rules that ask.
+
 ## Use
 
 In a repository, write a first `mergelint.toml` with the commands it is

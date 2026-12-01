@@ -391,6 +391,15 @@ So `gh` is needed only when there is no token. Naming the repository from the
 `GITHUB_REPOSITORY`. `mergelint check` without a pull request, and
 `mergelint rules`, reach nothing.
 
+Judging, as `can-merge`, `next`, `audit` and `stats` do, only reads. In GitHub
+Actions, `can-merge` and `next` judge a pull request with the job's token and
+`contents`, `pull-requests`, `issues`, `checks` and `statuses` at `read`, as
+`.github/workflows/mergelint.yml` in this repository has them. `check`,
+`submit`, `verify-start` and `verdict` write comments, and `land` and `ready`
+merge and mark pull requests, so they need a token that may write to the
+repository. A record counts only when an account that may write to the
+repository wrote it, or one named in `[records] writers`.
+
 ## Asking an oracle
 
 A rule that asks a question is answered by the oracle `mergelint.toml` names:
