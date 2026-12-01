@@ -1896,3 +1896,21 @@ fn the_rules_at_a_commit_are_read_from_that_commit() {
         format!("{}:mergelint.toml", head())
     );
 }
+
+#[test]
+fn a_pull_request_opened_by_an_account_that_may_not_write_comes_from_outside_unless_it_is_a_writer()
+{
+    let outside = |opener: &str, association: &str| {
+        let mut pull = Pull::at(&head());
+        pull.opened_by = opener.to_owned();
+        pull.association = association.to_owned();
+        let (url, _) = http(vec![("200 OK", pull.reply())]).unwrap();
+        api(&url).change("7").unwrap().proposed.from_outside
+    };
+    assert!(outside("stranger", "CONTRIBUTOR"));
+    assert!(outside("stranger", "NONE"));
+    assert!(!outside("octo", "MEMBER"));
+    assert!(!outside("octo", "OWNER"));
+    assert!(!outside("octo", "COLLABORATOR"));
+    assert!(!outside("our-bot", "NONE"));
+}

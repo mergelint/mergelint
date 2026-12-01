@@ -66,10 +66,9 @@ pub fn read(
         .as_str()
         .ok_or_else(|| missing("author"))?
         .to_owned();
-    let from_outside = !(pull["authorAssociation"]
+    let from_outside = pull["authorAssociation"]
         .as_str()
-        .is_some_and(|association| WRITERS.contains(&association))
-        || writers.iter().any(|allowed| *allowed == login));
+        .is_some_and(|association| !WRITERS.contains(&association) && !writers.contains(&login));
     let opened_by = if pull["author"]["is_bot"].as_bool() == Some(true) {
         Actor::Agent(login)
     } else {

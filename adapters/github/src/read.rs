@@ -720,7 +720,7 @@ pub(crate) fn shaped(node: &Value, head: Head) -> Value {
             "login": node["author"]["login"].as_str().unwrap_or("ghost"),
             "is_bot": node["author"]["__typename"].as_str() == Some("Bot")
         },
-        "authorAssociation": node["authorAssociation"],
+        "authorAssociation": node["authorAssociation"].as_str().unwrap_or("NONE"),
         "comments": comments,
         "commits": node["commits"]["totalCount"],
         "onCommit": head.comments,
