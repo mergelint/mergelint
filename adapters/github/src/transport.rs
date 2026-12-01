@@ -102,7 +102,7 @@ impl Http {
             .unwrap_or("no reason given");
         let hint = match status.as_u16() {
             401 | 403 => "; the token is read from GITHUB_TOKEN or GH_TOKEN",
-            404 => "; a repository the token cannot see answers this way too",
+            404 => "; so does a private repository this request may not see",
             _ => "",
         };
         Err(SourceError(format!(
