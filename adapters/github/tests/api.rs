@@ -1221,7 +1221,7 @@ fn an_answer_with_nothing_in_it_is_an_error_not_an_absence() {
     assert!(api.write("7", "a record").is_err());
     assert_eq!(
         api.change("7").unwrap_err().0,
-        "GitHub did not accept the request: Not Found (HTTP 404); a repository the token cannot see answers this way too"
+        "GitHub did not accept the request: Not Found (HTTP 404); so does a private repository this request may not see"
     );
     heard.join().unwrap();
 }

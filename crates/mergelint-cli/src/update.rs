@@ -59,7 +59,10 @@ pub fn run(install: bool) -> Result<String, String> {
             &[],
         )),
         None => match attempt(Github::anonymous(endpoints(), Some(&repository))) {
-            Err(_) if Local::new(Path::new(".")).finds("gh") => attempt(through_cli()),
+            Err(anonymous) if Local::new(Path::new(".")).finds("gh") => attempt(through_cli())
+                .map_err(|cli| {
+                    format!("without a token: {anonymous}; through the GitHub CLI: {cli}")
+                }),
             anonymous => anonymous,
         },
     };

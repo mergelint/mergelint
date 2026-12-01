@@ -50,8 +50,10 @@ elif command -v gh >/dev/null 2>&1; then
     gh release download --repo "$repository" --pattern "$binary" --pattern SHA256SUMS --dir "$scratch" --clobber ||
       fail "neither curl nor the GitHub CLI could download $binary from $repository; for a private repository, log the GitHub CLI in or set GH_TOKEN"
   fi
+elif command -v curl >/dev/null 2>&1; then
+  fail "curl could not download $binary from $base, and the GitHub CLI (gh) is not installed"
 else
-  fail "could not download $binary from $base with curl, and the GitHub CLI (gh) is not installed"
+  fail "neither curl nor the GitHub CLI (gh) is installed"
 fi
 
 expected="$(awk -v name="$binary" '$2 == name || $2 == "*" name { print $1 }' "$scratch/SHA256SUMS")"

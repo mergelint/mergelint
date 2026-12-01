@@ -210,7 +210,7 @@ fn update_reaches_the_release_through_the_github_cli_and_refuses_a_download_that
     assert_eq!(refused.status.code(), Some(3));
     assert_eq!(
         text(refused.stderr),
-        "mergelint: the download is not mergelint 9.9.9, it says \"mergelint 1.2.3\"; nothing was installed\n"
+        "mergelint: without a token: GitHub did not accept the request: Not Found (HTTP 404); so does a private repository this request may not see; through the GitHub CLI: the download is not mergelint 9.9.9, it says \"mergelint 1.2.3\"; nothing was installed\n"
     );
     assert_eq!(fs::read(&binary).unwrap(), original);
     let asked = fs::read_to_string(root.join("asked")).unwrap();
