@@ -1673,21 +1673,7 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
         .is_empty(),
         "one of the people approves taking it away"
     );
-    assert_eq!(
-        judged(vec![changed(
-            "ui/list.test.ts",
-            &[
-                "it.todo(\"shows\")",
-                "test.describe(\"list\", () => {",
-                "test.beforeEach(() => {",
-                "const next = it.next();"
-            ],
-            &["it(\"shows\", () => {"]
-        )])[0]
-            .0,
-        "the change takes away 1 test and adds 0: fewer in ui/list.test.ts",
-        "a todo, a group, a hook or an iterator is not a test"
-    );
+
     assert!(
         judged(vec![changed(
             "ui/list.test.ts",
@@ -1726,7 +1712,7 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
         "fit(\"x\", () => {",
         "test.describe(\"x\", () => {",
         "test.beforeEach(() => {",
-        "const next = it.next();",
+        "it.next();",
     ] {
         assert_eq!(
             judged(vec![changed(
@@ -1757,10 +1743,19 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
         .is_empty(),
         "an attribute followed by another"
     );
+    assert!(
+        judged(vec![changed(
+            "src/list.rs",
+            &["#[test]fn shows() {}"],
+            &["    #[test]"]
+        )])
+        .is_empty(),
+        "an attribute with its function right after it"
+    );
 }
 
 #[test]
-fn a_test_turned_into_one_that_does_not_run_is_found_with_both_line_rules_on() {
+fn a_test_turned_into_one_that_does_not_run_or_cannot_fail_is_found_with_both_line_rules_on() {
     let registry = Registry::with([mergelint_plugin_mergelint::plugin()]).unwrap();
     let on = |rule: &str| Level {
         rule: RuleId::parse(rule).unwrap(),
@@ -1782,7 +1777,7 @@ fn a_test_turned_into_one_that_does_not_run_is_found_with_both_line_rules_on() {
         "test.concurrent.skip(\"x\", async () => {",
         "test.fails(\"x\", () => {",
     ] {
-        let mut change = Change {
+        let change = Change {
             head: sha("b"),
             author: Actor::Agent("worker".to_owned()),
             title: String::new(),
@@ -1794,13 +1789,12 @@ fn a_test_turned_into_one_that_does_not_run_is_found_with_both_line_rules_on() {
             loosens: Vec::new(),
             records: Vec::new(),
             rejected: Vec::new(),
-            lines: None,
+            lines: Some(Ok(vec![changed(
+                "ui/list.test.ts",
+                &[turned],
+                &["test(\"x\", () => {"],
+            )])),
         };
-        change.lines = Some(Ok(vec![changed(
-            "ui/list.test.ts",
-            &[turned],
-            &["test(\"x\", () => {"],
-        )]));
         assert!(
             evaluate(&change, &ruleset, &Answers::new()).blocked(),
             "{turned}"

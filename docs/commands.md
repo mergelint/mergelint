@@ -838,15 +838,19 @@ begin a test: `#[test]` or `#[tokio::test` in `.rs`, `def test` or
 scripts above, with any chain of `.each`, `.concurrent`, `.sequential` and
 `.for` between the name and the call. In the scripts, what keeps a test or
 the others from running is in the call itself, so a chain with anything else,
-such as `.skip`, `.only`, `.todo`, `.skipIf`, `.runIf`, `.fails` or
-`.failing`, is not counted, nor are `xit(`, `xtest(` and `fit(`, a
-`describe` or a hook: turning a test into one of them takes a test away. They are counted in every file of those languages, test files or
-not, so `func TestMain` counts, and Go's benchmarks, fuzz tests and examples
-do not. A test moved from one file to another, or renamed, takes nothing
-away. In Rust, Python and Go a test skipped is still there, for
-`mergelint/tests-not-skipped` to find. Its `people`, lines left out and `audit` are as for
-`mergelint/tests-not-skipped`: while a file's lines are left out, no count is
-made, since a test may have moved there.
+such as `.skip`, `.only`, `.todo`, `.skipIf` or `.runIf`, is not counted,
+nor are `xit(`, `xtest(` and `fit(`, a `describe` or a hook: turning a test
+into one of them takes a test away. `.fails` and `.failing` turn a test's
+failure into a pass, so they are not counted either: turning a test into
+one takes it away, and deleting one takes nothing away. Options given in the
+call, such as `{ skip: true }`, and type arguments, as in `test.each<T>(`,
+are not read. Tests are counted in every file of those languages, test
+files or not, so `func TestMain` counts, and Go's benchmarks, fuzz tests and
+examples do not. A test moved from one file to another, or renamed, takes
+nothing away. In Rust, Python and Go a test skipped is still there, for
+`mergelint/tests-not-skipped` to find. Its `people`, lines left out and
+`audit` are as for `mergelint/tests-not-skipped`: while a file's lines are
+left out, no count is made, since a test may have moved there.
 
 ## `mergelint check`
 
