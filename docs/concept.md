@@ -40,7 +40,10 @@ Agents do the work; mergelint holds the process.
 9. **Success is silent.** Failure says what failed and what to do, once.
 10. **A rule that cannot show it is worth its cost is removed.**
 11. **A human decision needs a human path.** An account is not authority; an
-    agent acting through a person's account has not approved anything.
+    agent acting through a person's account has not approved anything. A
+    review on the forge counts only from the accounts a repository names, and
+    tells a person from an agent only while agents work through accounts of
+    their own.
 
 ## Questions, and what may answer them
 

@@ -22,7 +22,7 @@
 | `mergelint why <change>` | explains each finding | planned |
 | `mergelint status` | where every open change stands | planned |
 | `mergelint answer` | records a verifier's answer to a question a rule asks | planned |
-| `mergelint approve` / `reject` | a person's decision, through a path only a person has | planned |
+| `mergelint approve` / `reject` | a person's decision where the forge has no review to give it, through a path only a person has; see [open-questions.md](open-questions.md) | planned |
 | `mergelint dashboard` | the same facts in a terminal UI | planned |
 
 ## What a change is

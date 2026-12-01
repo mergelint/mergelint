@@ -59,12 +59,14 @@ other forge through a command a repository names.
   verification, at the depth the change's paths ask for.
 - `land` merges only a change that can merge, at the commit it judged, and can
   write the records it was judged by into the commit that lands. A change
-  that loosens `mergelint.toml` is left to a person.
+  that loosens `mergelint.toml` is left to a person, or lands once one of the
+  people the rules name approves it on the forge.
 - `audit` and `stats` look back at what reached the default branch: what the
   rules would have caught, how verification went, what each check costs and
   catches, and, split at a commit or against a `[budget]`, whether a change to
   the process helped.
-- `doctor` says what is set up, and `update` installs the newest release.
+- `doctor` says what is set up, `update` installs the newest release, and
+  `skill` prints what an agent is told, for the version installed.
 
 [docs/commands.md](docs/commands.md) says what is built and what is planned.
 
@@ -87,6 +89,30 @@ curl -fsSL https://github.com/mergelint/mergelint/releases/latest/download/insta
 
 After that, `mergelint update` installs each newer release in place, and
 `mergelint doctor` says what is set up and what to fix.
+
+## Use
+
+In a repository, write a first `mergelint.toml` with the commands it is
+tested with, and land it:
+
+```sh
+mergelint init --check test="cargo test"
+```
+
+Then each change, a pull request or a commit, goes the same way. The author
+records the checks, a verifier that did not write it records a verdict at the
+depth its paths ask for, and the change lands only when the rules say it can:
+
+```sh
+mergelint check <change> --by <author>
+mergelint verify-start <change> --by <verifier>
+mergelint verdict <change> PASS --by <verifier> --head <commit>
+mergelint land <change> --by <author>
+```
+
+`mergelint next <change>` says at any point whose move it is and what to do,
+and `mergelint can-merge <change>` what still stops it. Agents are told the
+same through the skill below.
 
 ## For agents
 
@@ -132,6 +158,8 @@ That copy names the version it is for, and tells an agent whose
 - [docs/forge-command.md](docs/forge-command.md): supporting a forge other than GitHub with a command of your own
 - [docs/rule-command.md](docs/rule-command.md): a rule of your own as a command, in any language
 - [docs/releasing.md](docs/releasing.md): how a release is cut and what it holds
+- [docs/open-questions.md](docs/open-questions.md): what is not decided yet
+- [skills/mergelint.md](skills/mergelint.md): what an agent is told
 - [AGENTS.md](AGENTS.md): how to work in this repository
 
 ## Build
