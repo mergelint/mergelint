@@ -191,20 +191,19 @@ fn install_says_whether_curl_failed_or_is_missing_and_what_the_github_cli_did() 
         let at = String::from_utf8(found.stdout).unwrap();
         std::os::unix::fs::symlink(at.trim(), tools.join(program)).unwrap();
     }
-    let run = || {
-        Command::new("/bin/sh")
+    let said_with = |version: &[(&str, &str)]| {
+        let output = Command::new("/bin/sh")
             .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../install.sh"))
             .env("PATH", &tools)
             .env("MERGELINT_INSTALL_DIR", root.join("bin"))
             .env("HOME", &root)
+            .envs(version.iter().copied())
             .output()
-            .unwrap()
-    };
-    let said = || {
-        let output = run();
+            .unwrap();
         assert_eq!(output.status.code(), Some(1));
         String::from_utf8(output.stderr).unwrap()
     };
+    let said = || said_with(&[]);
     let curl_failed = format!(
         "curl could not download mergelint-{} from https://github.com/mergelint/mergelint/releases/latest/download",
         target()
@@ -226,6 +225,13 @@ fn install_says_whether_curl_failed_or_is_missing_and_what_the_github_cli_did() 
     assert_eq!(
         said(),
         format!("mergelint install: {curl_failed}, and {gh_failed}\n")
+    );
+    assert_eq!(
+        said_with(&[("MERGELINT_VERSION", "v9.9.9")]),
+        format!(
+            "mergelint install: curl could not download mergelint-{0} from https://github.com/mergelint/mergelint/releases/download/v9.9.9, and the GitHub CLI could not download mergelint-{0} of v9.9.9 from mergelint/mergelint; for a private repository, log the GitHub CLI in or set GH_TOKEN\n",
+            target()
+        )
     );
     fs::remove_file(tools.join("curl")).unwrap();
     assert_eq!(
