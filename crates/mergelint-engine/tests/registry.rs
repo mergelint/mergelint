@@ -2,8 +2,8 @@ use mergelint_engine::{
     Asked, Judgment, Plugin, PresetDefinition, Registry, RegistryError, RuleDefinition, evaluate,
 };
 use mergelint_model::{
-    Actor, Answer, Answers, Change, DeclaredRule, Demand, Found, Level, Likelihood, Options, Part,
-    RuleId, Runs, Setting, SettingKind, Severity, Sha, Wanted,
+    Actor, Answer, Answers, Approval, Change, DeclaredRule, Demand, Found, Level, Likelihood,
+    Options, Part, RuleId, Runs, Setting, SettingKind, Severity, Sha, Wanted,
 };
 
 fn change() -> Change {
@@ -370,6 +370,35 @@ fn a_declared_rule_requires_a_change_to_one_of_its_paths_alongside() {
     let mut nested = change();
     nested.paths = vec!["src/list.rs".to_owned(), "docs/CHANGELOG.md".to_owned()];
     assert_eq!(judged(&rule, &nested, &Answers::new()).len(), 1);
+}
+
+#[test]
+fn a_declared_rule_requires_one_of_its_people_to_approve_the_head() {
+    let rule = declared(
+        &[".github/workflows/**"],
+        Demand::Approval(vec!["alice".to_owned(), "bob".to_owned()]),
+    );
+    let earlier = Sha::parse(&"b".repeat(40)).unwrap();
+    let approving = |by: &str, at: &Sha| {
+        let mut workflow = change();
+        workflow.paths = vec![".github/workflows/ci.yml".to_owned()];
+        workflow.proposed.approvals = vec![Approval {
+            by: by.to_owned(),
+            at: at.clone(),
+        }];
+        judged(&rule, &workflow, &Answers::new())
+    };
+    let head = change().head;
+    assert!(approving("Alice", &head).is_empty());
+    assert!(approving("bob", &head).is_empty());
+    let waiting = [format!(
+        "this rule keeps the change for a person to decide: mergelint lands it only once alice or bob approves it on the forge at {head}, and otherwise a person merges it there"
+    )];
+    assert_eq!(approving("alice", &earlier), waiting);
+    assert_eq!(approving("carol", &head), waiting);
+    let mut elsewhere = change();
+    elsewhere.paths = vec!["src/list.rs".to_owned()];
+    assert!(judged(&rule, &elsewhere, &Answers::new()).is_empty());
 }
 
 #[test]

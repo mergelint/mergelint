@@ -265,7 +265,11 @@ fn doctor_warns_when_the_account_it_reaches_github_as_may_approve_a_loosening() 
     git(&folder, &["init", "--quiet", "--initial-branch", "main"]);
     fs::write(
         folder.join("mergelint.toml"),
-        "extends = [\"mergelint/recommended\"]\n\n[rules]\n\"mergelint/rules-not-loosened\" = [\"error\", { people = \"alice, Octo\" }]\n",
+        concat!(
+            "extends = [\"mergelint/recommended\"]\n\n[rules]\n\"mergelint/rules-not-loosened\" = [\"error\", { people = \"alice, Octo\" }]\n\n",
+            "[rule.\"team/workflows-by-a-person\"]\nsummary = \"A person approves a change to the workflows.\"\n",
+            "when = { paths = [\".github/workflows/**\"] }\nrequire = { approval = [\"OCTO\", \"octo\"] }\n",
+        ),
     )
     .unwrap();
     let said = |login: &str| {
@@ -281,5 +285,7 @@ fn doctor_warns_when_the_account_it_reaches_github_as_may_approve_a_loosening() 
         warned.contains("warn     octo, the account GitHub is reached as here, is one of the people whose approval lands a change that loosens the rules; an agent that runs mergelint with it can approve as a person, so give agents an account of their own\n"),
         "{warned}"
     );
+    let declared = "warn     octo, the account GitHub is reached as here, is one of the people whose approval lands a change team/workflows-by-a-person keeps for a person to decide; an agent that runs mergelint with it can approve as a person, so give agents an account of their own\n";
+    assert_eq!(warned.matches(declared).count(), 1, "{warned}");
     assert!(!said("worker-bot").contains("is one of the people"));
 }

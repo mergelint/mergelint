@@ -59,6 +59,7 @@ enum Judge {
     },
     Heading(String),
     Paths(Vec<String>),
+    Approval(Vec<String>),
     Command {
         run: String,
         runs: Runs,
@@ -86,6 +87,22 @@ impl Rule {
 
 pub fn touches(when: &[String], paths: &[String]) -> bool {
     when.is_empty() || touches_one_of(when, paths)
+}
+
+pub fn approved(change: &Change, people: &[&str]) -> bool {
+    change.proposed.approvals.iter().any(|approval| {
+        approval.at == change.head
+            && people
+                .iter()
+                .any(|person| person.eq_ignore_ascii_case(&approval.by))
+    })
+}
+
+pub fn either(people: &[&str]) -> String {
+    match people {
+        [rest @ .., last] if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+        _ => people.join(""),
+    }
 }
 
 fn touches_one_of(patterns: &[String], paths: &[String]) -> bool {
@@ -203,6 +220,7 @@ impl Registry {
         let judge = match &declared.demand {
             Demand::Heading(heading) => Judge::Heading(heading.clone()),
             Demand::Paths(paths) => Judge::Paths(paths.clone()),
+            Demand::Approval(people) => Judge::Approval(people.clone()),
             Demand::Command { run, runs } => Judge::Command {
                 run: run.clone(),
                 runs: *runs,
@@ -458,9 +476,11 @@ impl Ruleset {
                     ask: ask.clone(),
                     state: state(change),
                 }),
-                Judge::Facts(_) | Judge::Heading(_) | Judge::Paths(_) | Judge::Command { .. } => {
-                    None
-                }
+                Judge::Facts(_)
+                | Judge::Heading(_)
+                | Judge::Paths(_)
+                | Judge::Approval(_)
+                | Judge::Command { .. } => None,
             })
             .collect()
     }
@@ -471,9 +491,11 @@ impl Ruleset {
             .filter(|(rule, _, _)| rule.applies(change))
             .filter_map(|(rule, _, _)| match &rule.judge {
                 Judge::Command { run, runs } => Some((rule.id.clone(), run.clone(), *runs)),
-                Judge::Facts(_) | Judge::Heading(_) | Judge::Paths(_) | Judge::Answer { .. } => {
-                    None
-                }
+                Judge::Facts(_)
+                | Judge::Heading(_)
+                | Judge::Paths(_)
+                | Judge::Approval(_)
+                | Judge::Answer { .. } => None,
             })
             .collect()
     }
@@ -555,17 +577,32 @@ pub fn evaluate_since(
                     ),
                 ),
             )],
-            Judge::Paths(wanted) if touches_one_of(wanted, &change.paths) => Vec::new(),
-            Judge::Paths(wanted) => vec![(
+            Judge::Paths(alongside) if touches_one_of(alongside, &change.paths) => Vec::new(),
+            Judge::Paths(alongside) => vec![(
                 *severity,
                 Found::author(
-                    format!("the change touches none of {}", wanted.join(", ")),
+                    format!("the change touches none of {}", alongside.join(", ")),
                     &format!(
                         "change one of {} as this rule asks, and push",
-                        wanted.join(", ")
+                        alongside.join(", ")
                     ),
                 ),
             )],
+            Judge::Approval(people) => {
+                let people: Vec<&str> = people.iter().map(String::as_str).collect();
+                if approved(change, &people) {
+                    Vec::new()
+                } else {
+                    vec![(
+                        *severity,
+                        Found::nobody(format!(
+                            "this rule keeps the change for a person to decide: mergelint lands it only once {} approves it on the forge at {}, and otherwise a person merges it there",
+                            either(&people),
+                            change.head
+                        )),
+                    )]
+                }
+            }
             Judge::Command { run: command, .. } => match answers.get(&rule.id) {
                 Some(Ok(Answer::Found(found))) => found
                     .iter()

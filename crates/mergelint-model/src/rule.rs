@@ -128,6 +128,7 @@ pub enum Part {
 pub enum Demand {
     Heading(String),
     Paths(Vec<String>),
+    Approval(Vec<String>),
     Answer {
         ask: String,
         otherwise: String,

@@ -1,4 +1,4 @@
-use mergelint_engine::{Judgment, Plugin, PresetDefinition, RuleDefinition};
+use mergelint_engine::{Judgment, Plugin, PresetDefinition, RuleDefinition, approved, either};
 use mergelint_model::{
     BUILT_ON_AT_MOST, Change, Found, NO_VERDICT, Options, Outcome, Record, RecordKind, Setting,
     SettingKind, Severity, Unfounded, Verdict, Wanted,
@@ -321,13 +321,7 @@ fn rules_not_loosened(change: &Change, options: &Options, _: &Wanted) -> Vec<Fou
         return Vec::new();
     }
     let people = approvers(options);
-    let approved = change.proposed.approvals.iter().any(|approval| {
-        approval.at == change.head
-            && people
-                .iter()
-                .any(|person| person.eq_ignore_ascii_case(&approval.by))
-    });
-    if approved {
+    if approved(change, &people) {
         return Vec::new();
     }
     let loosens = change.loosens.join("; ");
@@ -342,13 +336,6 @@ fn rules_not_loosened(change: &Change, options: &Options, _: &Wanted) -> Vec<Fou
         ),
     };
     vec![Found::nobody(message)]
-}
-
-fn either(people: &[&str]) -> String {
-    match people {
-        [rest @ .., last] if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
-        _ => people.join(""),
-    }
 }
 
 fn not_draft(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {

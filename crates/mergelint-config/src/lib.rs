@@ -205,6 +205,7 @@ struct RawWhen {
 struct RawRequire {
     heading: Option<String>,
     paths: Option<Vec<String>>,
+    approval: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -566,19 +567,32 @@ fn declare(rule: &str, raw: RawRule) -> Result<DeclaredRule, String> {
             if raw.otherwise.is_some() || raw.about.is_some() {
                 return Err("uses otherwise or about, which belong to ask".to_owned());
             }
-            match (require.heading, require.paths) {
-                (Some(heading), None) if heading.trim().is_empty() => {
+            match (require.heading, require.paths, require.approval) {
+                (Some(heading), None, None) if heading.trim().is_empty() => {
                     return Err("requires an empty heading".to_owned());
                 }
-                (Some(heading), None) => Demand::Heading(heading),
-                (None, Some(paths)) if paths.is_empty() => {
+                (Some(heading), None, None) => Demand::Heading(heading),
+                (None, Some(paths), None) if paths.is_empty() => {
                     return Err("requires a change to one of no paths".to_owned());
                 }
-                (None, Some(paths)) if paths.iter().any(|pattern| pattern.trim().is_empty()) => {
+                (None, Some(paths), None)
+                    if paths.iter().any(|pattern| pattern.trim().is_empty()) =>
+                {
                     return Err("has an empty pattern in require.paths".to_owned());
                 }
-                (None, Some(paths)) => Demand::Paths(paths),
-                _ => return Err("requires exactly one of heading and paths".to_owned()),
+                (None, Some(paths), None) => Demand::Paths(paths),
+                (None, None, Some(people)) if people.is_empty() => {
+                    return Err("requires approval from nobody".to_owned());
+                }
+                (None, None, Some(people))
+                    if people.iter().any(|person| person.trim().is_empty()) =>
+                {
+                    return Err("has an empty name in require.approval".to_owned());
+                }
+                (None, None, Some(people)) => Demand::Approval(people),
+                _ => {
+                    return Err("requires exactly one of heading, paths and approval".to_owned());
+                }
             }
         }
         (None, Some(ask), None) => {
@@ -692,6 +706,10 @@ mod tests {
             "summary = \"A change to the code says so in the changelog.\"\n",
             "when = { paths = [\"src/**\"] }\n",
             "require = { paths = [\"CHANGELOG.md\", \"changes/**\"] }\n\n",
+            "[rule.\"team/workflows-by-a-person\"]\n",
+            "summary = \"A person approves a change to the workflows.\"\n",
+            "when = { paths = [\".github/workflows/**\"] }\n",
+            "require = { approval = [\"alice\", \"bob\"] }\n\n",
             "[rule.\"team/title-says-what-changes\"]\n",
             "summary = \"The title says what changes.\"\n",
             "level = \"warn\"\n",
@@ -742,6 +760,13 @@ mod tests {
                         about: Part::Title,
                     },
                 },
+                DeclaredRule {
+                    id: RuleId::parse("team/workflows-by-a-person").unwrap(),
+                    summary: "A person approves a change to the workflows.".to_owned(),
+                    severity: Severity::Error,
+                    when: vec![".github/workflows/**".to_owned()],
+                    demand: Demand::Approval(vec!["alice".to_owned(), "bob".to_owned()]),
+                },
             ]
         );
     }
@@ -784,11 +809,23 @@ mod tests {
             ),
             (
                 "summary = \"S\"\nrequire = { heading = \"H\", paths = [\"docs/**\"] }\n",
-                "requires exactly one of heading and paths",
+                "requires exactly one of heading, paths and approval",
+            ),
+            (
+                "summary = \"S\"\nrequire = { paths = [\"docs/**\"], approval = [\"alice\"] }\n",
+                "requires exactly one of heading, paths and approval",
             ),
             (
                 "summary = \"S\"\nrequire = {}\n",
-                "requires exactly one of heading and paths",
+                "requires exactly one of heading, paths and approval",
+            ),
+            (
+                "summary = \"S\"\nrequire = { approval = [] }\n",
+                "requires approval from nobody",
+            ),
+            (
+                "summary = \"S\"\nrequire = { approval = [\"alice\", \"\"] }\n",
+                "has an empty name in require.approval",
             ),
             (
                 "summary = \"S\"\nrun = \"x\"\nask = \"Q?\"\n",
