@@ -17,6 +17,19 @@ code ends depends on the blocks that hold it. Finding headings as Markdown
 shows them needs a Markdown parser, which would be the first outside
 dependency of a crate that judges. Not decided.
 
+## Letting CI stand in for the checks of a bot's pull request
+
+`mergelint/checks-pass-at-head` counts only checks `mergelint check` ran and
+recorded, which means building a change where the person or agent who checks
+it works. For a bot's pull request that brings newer dependencies, that runs
+code from outside on a machine that holds keys, so this repository merges
+Dependabot's pull requests by hand once CI passes, past mergelint. A
+`mergelint.toml` could instead name a CI job whose pass at the head counts as
+a check's record for a bot's pull request, so it lands through mergelint
+without running anything locally. Not decided: whether a CI result may stand
+in for a record at all, how the bot is named, and what its long descriptions
+owe `pstack/pr-body-format`.
+
 ## Telling a default branch without mergelint.toml from a stale one
 
 A checkout's own `[forge] command` runs only while git shows no
