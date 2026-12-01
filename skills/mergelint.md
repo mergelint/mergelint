@@ -8,8 +8,9 @@ metadata:
 
 # mergelint
 
-mergelint is a linter for changes. It does not read the code. It reads how a
-change was verified (which checks ran on which commit, who gave the verdict)
+mergelint is a linter for changes. It does not judge the code; the
+repository's checks do. It reads how a change was verified (which checks ran
+on which commit, who gave the verdict, whether the change loosens the rules)
 and says whether that is enough to merge. The rules are in `mergelint.toml` at
 the root of the repository. You do the work; mergelint holds the process.
 
