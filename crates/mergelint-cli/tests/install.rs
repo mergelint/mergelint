@@ -144,3 +144,44 @@ fn install_downloads_through_the_github_cli_when_curl_cannot() {
     );
     assert!(root.join("bin/mergelint").exists());
 }
+
+#[test]
+fn install_says_whether_curl_failed_or_is_missing_when_there_is_no_github_cli() {
+    let root = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "install-without-gh").unwrap();
+    let tools = root.join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    for program in ["uname", "mktemp", "rm"] {
+        let found = Command::new("/bin/sh")
+            .args(["-c", &format!("command -v {program}")])
+            .output()
+            .unwrap();
+        let at = String::from_utf8(found.stdout).unwrap();
+        std::os::unix::fs::symlink(at.trim(), tools.join(program)).unwrap();
+    }
+    let run = || {
+        Command::new("/bin/sh")
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../install.sh"))
+            .env("PATH", &tools)
+            .env("MERGELINT_INSTALL_DIR", root.join("bin"))
+            .env("HOME", &root)
+            .output()
+            .unwrap()
+    };
+    let missing = run();
+    assert_eq!(missing.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(missing.stderr).unwrap(),
+        "mergelint install: neither curl nor the GitHub CLI (gh) is installed\n"
+    );
+    script(&tools, "curl", "exit 22").unwrap();
+    let failed = run();
+    assert_eq!(failed.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(failed.stderr).unwrap(),
+        format!(
+            "mergelint install: curl could not download mergelint-{} from https://github.com/mergelint/mergelint/releases/latest/download, and the GitHub CLI (gh) is not installed\n",
+            target()
+        )
+    );
+    assert!(!root.join("bin/mergelint").exists());
+}
