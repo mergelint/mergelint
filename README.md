@@ -102,8 +102,8 @@ the one `GITHUB_REPOSITORY` names as `owner/name`; `GITHUB_API_URL`,
 `GITHUB_GRAPHQL_URL` and `GITHUB_SERVER_URL` point it at GitHub Enterprise
 Server.
 
-In GitHub Actions the job's own token is enough, with nothing else installed.
-Judging only reads: this repository's
+In GitHub Actions, mergelint needs nothing installed besides itself and uses
+the job's token. Judging only reads: this repository's
 [mergelint.yml](.github/workflows/mergelint.yml) judges each pull request with
 `can-merge` and `next`, with `contents`, `pull-requests`, `issues`, `checks`
 and `statuses` at `read`. Recording checks and verdicts, and landing, write
