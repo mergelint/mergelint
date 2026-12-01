@@ -1,6 +1,7 @@
 # Judges each pull request with the newest release of mergelint, by the rules
 # on the default branch, and writes what `can-merge` and `next` say to the
-# run's summary, as of the last push. It fails when mergelint is not
+# run's summary, as of the last time it ran: when the pull request was
+# opened, reopened, marked ready or pushed to. It fails when mergelint is not
 # installed or does not answer with 0 or 1: a change that cannot merge yet (1)
 # is waiting for its checks or its verdict, and failing then would only hold
 # mergelint/ci-passes against itself.
@@ -9,6 +10,10 @@ name: mergelint
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+
+defaults:
+  run:
+    shell: bash
 
 permissions:
   contents: read
@@ -31,12 +36,10 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       - name: Install mergelint
-        shell: bash
         env:
           MERGELINT_INSTALL_DIR: ${{ runner.temp }}/bin
         run: curl -fsSL https://github.com/mergelint/mergelint/releases/latest/download/install.sh | sh
       - name: Judge the pull request
-        shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.pull_request.number }}

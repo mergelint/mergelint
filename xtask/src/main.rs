@@ -2,6 +2,7 @@ mod layers;
 mod pages;
 mod release;
 mod source;
+mod workflows;
 
 use std::fs;
 use std::io::{self, Write};
@@ -118,6 +119,17 @@ fn rules(root: &Path) -> Vec<String> {
         }));
     }
     problems.extend(release_problems(root));
+    for workflow in files(&root.join(".github/workflows"), "yml") {
+        let shown = workflow
+            .strip_prefix(root)
+            .unwrap_or(&workflow)
+            .display()
+            .to_string();
+        match fs::read_to_string(&workflow) {
+            Ok(text) => problems.extend(workflows::problems(&shown, &text)),
+            Err(error) => problems.push(format!("{shown} could not be read: {error}")),
+        }
+    }
     for page in pages {
         let shown = page
             .strip_prefix(root)
