@@ -3,7 +3,7 @@ name: mergelint
 description: Use mergelint to check, record and judge a change on its way to main, in a repository that has a mergelint.toml at its root, or when the user asks to set mergelint up. There, use it before saying a change is done or ready, when opening or updating a pull request, when asked to verify or review someone else's pull request, and before merging anything.
 license: MIT OR Apache-2.0
 metadata:
-  version: "0.2.1"
+  version: "0.2.2"
 ---
 
 # mergelint
