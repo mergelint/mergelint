@@ -204,6 +204,14 @@ impl ChangeSource for Github {
         Sha::parse(compared["merge_base_commit"]["sha"].as_str()?).ok()
     }
 
+    fn behind(&self, reference: &str, change: &Change) -> Result<u64, SourceError> {
+        let (Place::Pull(at, _) | Place::Commit(at, _)) = self.place(reference)?;
+        let base = change.proposed.default_branch.as_deref().unwrap_or("HEAD");
+        self.compared(&at, base, &change.head, 1)?["behind_by"]
+            .as_u64()
+            .ok_or_else(|| shapeless(base, &change.head))
+    }
+
     fn change(&self, reference: &str) -> Result<Change, SourceError> {
         let pull = match self.place(reference)? {
             Place::Pull(at, number) => self.pull(&at, number)?,

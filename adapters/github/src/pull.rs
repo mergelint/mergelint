@@ -163,6 +163,7 @@ pub fn read(
         default_branch: pull["defaultBranch"].as_str().map(str::to_owned),
         approvals,
         from_outside,
+        behind: None,
     };
     let pull = Pull {
         head,

@@ -1075,6 +1075,28 @@ fn shaped_found(
     options: Options,
     shape: impl FnOnce(&mut Change),
 ) -> Vec<(String, String)> {
+    shaped_findings(rule, options, shape)
+        .into_iter()
+        .map(|finding| (finding.message, finding.action))
+        .collect()
+}
+
+fn owed(
+    rule: &str,
+    options: Options,
+    shape: impl FnOnce(&mut Change),
+) -> Vec<mergelint_model::Role> {
+    shaped_findings(rule, options, shape)
+        .into_iter()
+        .map(|finding| finding.owed_by)
+        .collect()
+}
+
+fn shaped_findings(
+    rule: &str,
+    options: Options,
+    shape: impl FnOnce(&mut Change),
+) -> Vec<mergelint_model::Finding> {
     let registry = Registry::with([mergelint_plugin_mergelint::plugin()]).unwrap();
     let only = Level {
         rule: RuleId::parse(rule).unwrap(),
@@ -1096,11 +1118,7 @@ fn shaped_found(
         rejected: Vec::new(),
     };
     shape(&mut change);
-    evaluate(&change, &ruleset, &Answers::new())
-        .findings
-        .into_iter()
-        .map(|finding| (finding.message, finding.action))
-        .collect()
+    evaluate(&change, &ruleset, &Answers::new()).findings
 }
 
 #[test]
@@ -1265,5 +1283,51 @@ fn a_description_of_several_changes_is_asked_to_be_split() {
         evaluate(&described, &ruleset, &answered(0.97))
             .findings
             .is_empty()
+    );
+}
+
+#[test]
+fn a_head_lacks_no_more_commits_of_the_default_branch_than_the_repository_allows() {
+    let lacking = |behind: Option<Result<u64, String>>, options: Options| {
+        shaped_found("mergelint/up-to-date", options, |change| {
+            change.proposed.default_branch = Some("main".to_owned());
+            change.proposed.behind = behind;
+        })
+    };
+    assert!(lacking(Some(Ok(0)), Options::new()).is_empty());
+    assert_eq!(
+        lacking(Some(Ok(1)), Options::new()),
+        [(
+            "the head lacks 1 commit of main; this repository allows 0 commits".to_owned(),
+            "bring main into the change, by a rebase or a merge, push, then run `mergelint check <change>`".to_owned()
+        )]
+    );
+    let ours = set(&[("behind_at_most", mergelint_model::Setting::Number(3))]);
+    assert!(lacking(Some(Ok(3)), ours.clone()).is_empty());
+    assert_eq!(
+        lacking(Some(Ok(4)), ours)[0].0,
+        "the head lacks 4 commits of main; this repository allows 3 commits"
+    );
+    assert_eq!(
+        lacking(
+            Some(Err("GitHub could not compare them".to_owned())),
+            Options::new()
+        )[0]
+        .0,
+        "how many commits of main the head lacks is not known: GitHub could not compare them"
+    );
+    assert!(
+        lacking(None, Options::new()).is_empty(),
+        "a change already landed is not asked"
+    );
+    let owed_when = |behind: Result<u64, String>| {
+        owed("mergelint/up-to-date", Options::new(), |change| {
+            change.proposed.behind = Some(behind);
+        })
+    };
+    assert_eq!(owed_when(Ok(1)), [mergelint_model::Role::Author]);
+    assert_eq!(
+        owed_when(Err("not compared".to_owned())),
+        [mergelint_model::Role::Nobody]
     );
 }

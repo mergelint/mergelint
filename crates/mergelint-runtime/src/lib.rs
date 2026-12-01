@@ -20,7 +20,7 @@ pub use verdict::{Hold, How, Recorded, Started, submit, verdict, verify_start};
 
 use mergelint_config::Config;
 use mergelint_engine::{
-    Registry, RegistryError, Report, Ruleset, evaluate, evaluate_since, worth_building_on,
+    Fact, Registry, RegistryError, Report, Ruleset, evaluate, evaluate_since, worth_building_on,
 };
 use mergelint_model::{Answer, Answers, Change, Delta, Evidence, Level, Options, Runs};
 use mergelint_ports::{ChangeSource, MergedSource, Oracle, RuleCommand, RulesSource, SourceError};
@@ -103,7 +103,25 @@ pub struct Process<'a> {
     pub source: &'a dyn RulesSource,
 }
 
-pub(crate) fn guarded(askers: Askers<'_>, change: &Change) -> Change {
+pub(crate) fn collected(
+    askers: Askers<'_>,
+    changes: &dyn ChangeSource,
+    reference: &str,
+    ruleset: &Ruleset,
+    change: &Change,
+) -> Change {
+    let mut collected = guarded(askers, change);
+    if collected.proposed.behind.is_none() && ruleset.reads(Fact::Behind, change) {
+        collected.proposed.behind = Some(
+            changes
+                .behind(reference, change)
+                .map_err(|error| error.to_string()),
+        );
+    }
+    collected
+}
+
+fn guarded(askers: Askers<'_>, change: &Change) -> Change {
     let mut guarded = change.clone();
     let Some(process) = askers.process else {
         return guarded;
@@ -209,7 +227,13 @@ pub fn judge(
         .changes
         .change(reference)
         .map_err(JudgeError::Source)?;
-    let change = guarded(outside.askers, &change);
+    let change = collected(
+        outside.askers,
+        outside.changes,
+        reference,
+        &ruleset,
+        &change,
+    );
     let answers = asked(outside.askers, &ruleset, &change, Stage::Judging);
     let since = since_last_verdict(
         outside.changes,

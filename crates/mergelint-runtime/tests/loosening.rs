@@ -12,6 +12,7 @@ fn rule(name: &'static str, options: &'static [(&'static str, SettingKind)]) -> 
         name,
         summary: "A rule.",
         options,
+        reads: &[],
         judgment: Judgment::Facts(nothing),
     }
 }

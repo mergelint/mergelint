@@ -28,6 +28,13 @@ pub trait ChangeSource: fmt::Debug {
     ) -> Result<Option<Delta>, SourceError> {
         Ok(None)
     }
+
+    fn behind(&self, _reference: &str, _change: &Change) -> Result<u64, SourceError> {
+        Err(SourceError(
+            "the forge does not say how many commits of the default branch the head lacks"
+                .to_owned(),
+        ))
+    }
 }
 
 pub trait RulesSource: fmt::Debug {

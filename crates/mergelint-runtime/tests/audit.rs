@@ -1,5 +1,5 @@
 use mergelint_config::parse;
-use mergelint_engine::{Asked, Judgment, Plugin, Registry, RuleDefinition};
+use mergelint_engine::{Asked, Fact, Judgment, Plugin, Registry, RuleDefinition};
 use mergelint_model::{Actor, Change, Found, Likelihood, Options, Question, Sha, Wanted};
 use mergelint_ports::{Merged, MergedSource, Oracle, OracleError, SourceError};
 use mergelint_runtime::{Askers, JudgeError, audit};
@@ -53,6 +53,13 @@ fn described(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
     }
 }
 
+fn told_behind(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
+    vec![Found::author(
+        format!("behind {:?}", change.proposed.behind),
+        "catch up",
+    )]
+}
+
 fn body(change: &Change) -> String {
     change.body.clone()
 }
@@ -76,15 +83,24 @@ fn registry() -> Registry {
         name: "sample",
         rules: vec![
             RuleDefinition {
+                name: "behind",
+                summary: "Says how far behind the head is.",
+                options: &[],
+                reads: &[Fact::Behind],
+                judgment: Judgment::Facts(told_behind),
+            },
+            RuleDefinition {
                 name: "described",
                 summary: "The change is described.",
                 options: &[],
+                reads: &[],
                 judgment: Judgment::Facts(described),
             },
             RuleDefinition {
                 name: "explained",
                 summary: "The description explains.",
                 options: &[],
+                reads: &[],
                 judgment: Judgment::Answer(Asked {
                     ask: "Does it explain?",
                     otherwise: "it does not explain",
@@ -210,4 +226,22 @@ fn audit_runs_the_commands_rules_name_for_each_change_it_can_read() {
         })
         .collect();
     assert_eq!(judged, [true, true, false]);
+}
+
+#[test]
+fn a_merged_change_is_not_asked_how_far_behind_it_was() {
+    let history = History {
+        asked: Cell::new(0),
+    };
+    let config = parse("[rules]\n\"sample/behind\" = \"error\"\n").unwrap();
+    let audited = audit(&history, Askers::default(), 3, &registry(), &config).unwrap();
+    let said: Vec<&str> = audited[0]
+        .outcome
+        .as_ref()
+        .unwrap()
+        .findings
+        .iter()
+        .map(|finding| finding.message.as_str())
+        .collect();
+    assert_eq!(said, ["behind None"]);
 }

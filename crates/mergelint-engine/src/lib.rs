@@ -29,11 +29,17 @@ pub enum Judgment {
     Answer(Asked),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fact {
+    Behind,
+}
+
 #[derive(Debug, Clone)]
 pub struct RuleDefinition {
     pub name: &'static str,
     pub summary: &'static str,
     pub options: &'static [(&'static str, SettingKind)],
+    pub reads: &'static [Fact],
     pub judgment: Judgment,
 }
 
@@ -73,6 +79,7 @@ pub struct Rule {
     pub id: RuleId,
     pub summary: String,
     pub options: &'static [(&'static str, SettingKind)],
+    reads: &'static [Fact],
     when: Vec<String>,
     judge: Judge,
 }
@@ -200,6 +207,7 @@ impl Registry {
                 id,
                 summary: definition.summary.to_owned(),
                 options: definition.options,
+                reads: definition.reads,
                 when: Vec::new(),
                 judge,
             })?;
@@ -247,6 +255,7 @@ impl Registry {
             id: declared.id.clone(),
             summary: declared.summary.clone(),
             options: &[],
+            reads: &[],
             when: declared.when.clone(),
             judge,
         })
@@ -468,6 +477,12 @@ impl Ruleset {
         self.rules
             .iter()
             .map(|(rule, severity, _)| (rule, *severity))
+    }
+
+    pub fn reads(&self, fact: Fact, change: &Change) -> bool {
+        self.rules
+            .iter()
+            .any(|(rule, _, _)| rule.applies(change) && rule.reads.contains(&fact))
     }
 
     pub fn questions(&self, change: &Change) -> Vec<Question> {

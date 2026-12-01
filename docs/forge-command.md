@@ -66,6 +66,9 @@ the approval of one of its `people` at the head. `"from_outside"` is optional,
 false when left out: true when the change was proposed by an account that may
 not write to the repository, so that `mergelint check` runs its checks only
 with `--outside`. Leave it out only where nobody else can propose a change.
+`"behind"` is optional: how many commits of the default branch the head
+does not have, a whole number. `mergelint/up-to-date` reads it, and stops
+the change when it is left out, since nobody can say the head is current.
 
 `"commits"` is optional: how many commits the change is. With it, what
 mergelint writes says that a change is the last of several commits. `"base"`,

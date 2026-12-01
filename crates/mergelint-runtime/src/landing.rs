@@ -40,7 +40,7 @@ pub fn ready(dock: Dock<'_>, reference: &str) -> Result<Readying, CheckError> {
     if !change.proposed.draft {
         return Ok(Readying::NotDraft);
     }
-    let change = crate::guarded(dock.askers, &change);
+    let change = crate::collected(dock.askers, dock.changes, reference, dock.rules, &change);
     let answers = crate::asked(dock.askers, dock.rules, &change, crate::Stage::Judging);
     let report = evaluate(&change, dock.rules, &answers);
     let owed = report.findings.iter().any(|finding| {
@@ -116,7 +116,7 @@ pub fn land(
     let by = named(by)?;
     dock.lander.admits(reference).map_err(CheckError::Source)?;
     let change = dock.changes.change(reference).map_err(CheckError::Source)?;
-    let change = crate::guarded(dock.askers, &change);
+    let change = crate::collected(dock.askers, dock.changes, reference, dock.rules, &change);
     let answers = crate::asked(dock.askers, dock.rules, &change, crate::Stage::Landing);
     let report = evaluate(&change, dock.rules, &answers);
     if report.blocked() {

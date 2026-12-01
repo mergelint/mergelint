@@ -1937,3 +1937,40 @@ fn an_approval_of_a_commit_that_is_gone_is_left_out_and_the_rest_are_read() {
         }]
     );
 }
+
+#[test]
+fn how_many_commits_of_the_default_branch_a_head_lacks_is_read_from_a_comparison() {
+    let (url, heard) = http(vec![
+        ("200 OK", Pull::at(&head()).reply()),
+        (
+            "200 OK",
+            json!({ "status": "diverged", "ahead_by": 1, "behind_by": 3 }).to_string(),
+        ),
+        ("200 OK", json!({ "status": "diverged" }).to_string()),
+    ])
+    .unwrap();
+    let github = api(&url);
+    let mut change = github.change("7").unwrap();
+    assert_eq!(github.behind("7", &change), Ok(3));
+    change.proposed.default_branch = None;
+    assert_eq!(
+        github.behind("7", &change).unwrap_err().0,
+        format!(
+            "GitHub's comparison of HEAD with {} is not in a shape mergelint knows; the commit cannot be judged",
+            head()
+        )
+    );
+    let heard = heard.join().unwrap();
+    assert!(
+        heard[1].head.starts_with(&format!(
+            "get /repos/acme/widgets/compare/main...{}?per_page=1&page=1 http/1.1\r\n",
+            head()
+        )),
+        "{}",
+        heard[1].head
+    );
+    assert!(heard[2].head.starts_with(&format!(
+        "get /repos/acme/widgets/compare/head...{}?per_page=1&page=1 http/1.1\r\n",
+        head()
+    )));
+}

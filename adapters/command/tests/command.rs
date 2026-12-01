@@ -329,12 +329,14 @@ fn a_change_may_say_it_is_a_draft_its_labels_and_where_it_merges() {
     said["default_branch"] = json!("main");
     said["approvals"] = json!([{ "by": "alice", "at": "b".repeat(40) }]);
     said["from_outside"] = json!(true);
+    said["behind"] = json!(2);
     let proposed = forge(&printing("proposed", &said))
         .change("42")
         .unwrap()
         .proposed;
     assert!(proposed.draft);
     assert!(proposed.from_outside);
+    assert_eq!(proposed.behind, Some(Ok(2)));
     assert_eq!(proposed.labels, ["hold"]);
     assert_eq!(proposed.into.as_deref(), Some("feature/search"));
     assert_eq!(proposed.default_branch.as_deref(), Some("main"));
@@ -367,6 +369,15 @@ fn a_change_may_say_it_is_a_draft_its_labels_and_where_it_merges() {
             .unwrap_err()
             .0,
         "an approval's at is not a commit"
+    );
+    let mut ahead = pull(json!([]));
+    ahead["behind"] = json!(-1);
+    assert_eq!(
+        forge(&printing("proposed-ahead", &ahead))
+            .change("42")
+            .unwrap_err()
+            .0,
+        "behind is not a whole number of commits"
     );
 }
 
