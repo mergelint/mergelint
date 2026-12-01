@@ -280,3 +280,32 @@ fn update_reads_a_public_release_without_a_token_or_the_github_cli() {
     let now = Command::new(&binary).arg("--version").output().unwrap();
     assert_eq!(text(now.stdout), "mergelint 9.9.9\n");
 }
+
+#[test]
+fn update_says_why_it_could_not_read_without_a_token_when_there_is_no_github_cli() {
+    let binary = installed("update-anonymous-refused");
+    let nothing = binary.parent().unwrap().join("tools");
+    fs::create_dir_all(&nothing).unwrap();
+    let (url, heard) = http(vec![(
+        "404 Not Found",
+        "{\"message\":\"Not Found\"}".to_owned(),
+    )])
+    .unwrap();
+    let original = fs::read(&binary).unwrap();
+    let refused = Command::new(&binary)
+        .arg("update")
+        .env("PATH", &nothing)
+        .env_remove("GITHUB_TOKEN")
+        .env_remove("GH_TOKEN")
+        .env("GITHUB_API_URL", &url)
+        .env("MERGELINT_RELEASES", "acme/mergelint")
+        .output()
+        .unwrap();
+    assert_eq!(refused.status.code(), Some(3));
+    assert_eq!(
+        text(refused.stderr),
+        "mergelint: GitHub did not accept the request: Not Found (HTTP 404); so does a private repository this request may not see\n"
+    );
+    assert_eq!(heard.join().unwrap().len(), 1);
+    assert_eq!(fs::read(&binary).unwrap(), original);
+}
