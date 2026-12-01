@@ -71,6 +71,10 @@ a row in `xtask/src/layers.rs` in the same change.
 
 ## Changes
 
+- Every change reaches `main` through a pull request: push a branch, open the
+  pull request, record the checks and a verdict on it, and land it with
+  `mergelint land <pull request>`. Nothing is pushed to `main` directly; its
+  ruleset requires a pull request and refuses deletion and force pushes.
 - One change, one behaviour.
 - Commit titles are `type: summary` with `feat`, `fix`, `docs`, `chore`,
   `refactor` or `test`. The summary names the behaviour that changes.
