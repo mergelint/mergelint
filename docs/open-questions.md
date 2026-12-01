@@ -17,6 +17,19 @@ code ends depends on the blocks that hold it. Finding headings as Markdown
 shows them needs a Markdown parser, which would be the first outside
 dependency of a crate that judges. Not decided.
 
+## Telling a default branch without mergelint.toml from a stale one
+
+A checkout's own `[forge] command` runs only while git shows no
+`mergelint.toml` on the default branch, at `refs/remotes/origin/HEAD`. Git
+shows none, too, when that reference is stale and names an old branch, or
+names the change's own branch, and then a stranger's command runs as it would
+before the first `mergelint.toml` lands. `mergelint doctor` warns when the
+command is the checkout's own, except where the reference names the change's
+branch, and its advice to fetch does not move a stale reference; `check`,
+`can-merge` and `next` say nothing. Not decided whether to compare the
+reference with what the remote says, refuse when it names the checked-out
+branch, or warn from every command.
+
 ## A person's approval while agents use the person's account
 
 `mergelint/rules-not-loosened` takes a person's approval as a review on the
