@@ -233,6 +233,11 @@ summary = "A change to the code says so in the changelog."
 when    = { paths = ["src/**"] }
 require = { paths = ["CHANGELOG.md", "changes/**"] }
 
+[rule."team/workflows-by-a-person"]
+summary = "A person approves a change to the workflows."
+when    = { paths = [".github/workflows/**", "install.sh"] }
+require = { approval = ["alice", "bob"] }
+
 [rule."team/title-says-what-changes"]
 summary = "The title says what behaviour changes."
 level   = "warn"
@@ -258,6 +263,14 @@ about   = "title"
     these patterns matches, matched as `when.paths` is. With `when`, a change
     to some files comes with a change to others: the code with the
     changelog, a schema with its migration.
+  - `require = { approval = [...] }`: one of these people approves the
+    change on the forge at its head, read as the approvals of
+    `mergelint/rules-not-loosened` are; see
+    [commands.md](commands.md#a-change-that-loosens-the-rules). Until one
+    does, it is owed by nobody, `land` refuses, and a person can still merge
+    it on the forge. A commit without a pull request has no approvals.
+    `mergelint doctor` warns when the account GitHub is reached as is one of
+    them.
   - `ask = "..."`: a yes/no question, judged like any rule that asks. `about`
     is `title`, `body` or `description` (both; the default). `otherwise` is the
     message when the answer is no.

@@ -3,6 +3,7 @@ use crate::forge::Forge;
 use crate::oracle;
 use mergelint_adapter_local::Local;
 use mergelint_config::Config;
+use mergelint_model::Demand;
 use std::path::Path;
 
 const REMEMBERS_FROM: (u32, u32) = (2, 34);
@@ -105,7 +106,7 @@ fn configured(report: &mut Report, local: &Local, config: &Config) {
         }
     }
     for rule in &config.declared {
-        if let mergelint_model::Demand::Command { run, .. } = &rule.demand
+        if let Demand::Command { run, .. } = &rule.demand
             && let Some(program) = program(run).filter(|program| !local.finds(program))
         {
             report.say(
@@ -186,17 +187,21 @@ fn configured(report: &mut Report, local: &Local, config: &Config) {
                             );
                         }
                         let people = approvers(judging.as_ref().unwrap_or(config));
-                        if let Some(login) = access.login.filter(|login| {
-                            people
+                        if let Some(login) = access.login {
+                            let mut lands: Vec<&str> = people
                                 .iter()
-                                .any(|person| person.eq_ignore_ascii_case(login))
-                        }) {
-                            report.say(
-                                Found::Worth,
-                                &format!(
-                                    "{login}, the account GitHub is reached as here, is one of the people whose approval lands a change that loosens the rules; an agent that runs mergelint with it can approve as a person, so give agents an account of their own"
-                                ),
-                            );
+                                .filter(|(person, _)| person.eq_ignore_ascii_case(&login))
+                                .map(|(_, lands)| lands.as_str())
+                                .collect();
+                            lands.dedup();
+                            for lands in lands {
+                                report.say(
+                                    Found::Worth,
+                                    &format!(
+                                        "{login}, the account GitHub is reached as here, is one of the people whose approval lands {lands}; an agent that runs mergelint with it can approve as a person, so give agents an account of their own"
+                                    ),
+                                );
+                            }
                         }
                     }
                     Err(error) => report.say(
@@ -252,16 +257,33 @@ fn read_rules(report: &mut Report, forge: &Forge) -> Option<Config> {
     }
 }
 
-fn approvers(config: &Config) -> Vec<String> {
-    config
+fn approvers(config: &Config) -> Vec<(String, String)> {
+    let loosening = config
         .levels
         .iter()
         .filter(|level| {
             level.rule.plugin() == "mergelint" && level.rule.name() == "rules-not-loosened"
         })
         .flat_map(|level| mergelint_plugin_mergelint::approvers(&level.options))
-        .map(str::to_owned)
-        .collect()
+        .map(|person| {
+            (
+                person.to_owned(),
+                "a change that loosens the rules".to_owned(),
+            )
+        });
+    let declared = config.declared.iter().flat_map(|rule| match &rule.demand {
+        Demand::Approval(people) => people
+            .iter()
+            .map(|person| {
+                (
+                    person.clone(),
+                    format!("a change {} keeps for a person to decide", rule.id),
+                )
+            })
+            .collect(),
+        _ => Vec::new(),
+    });
+    loosening.chain(declared).collect()
 }
 
 #[derive(Default)]
