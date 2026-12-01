@@ -1,6 +1,11 @@
-# mergelint
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/mergelint-logo-dark.svg">
+    <img alt="mergelint" src="docs/assets/mergelint-logo-light.svg" width="360">
+  </picture>
+</h1>
 
-**A linter for changes: safely auto-merge your agents' work, only when it was checked and independently verified.**
+<p align="center"><strong>A linter for changes: safely auto-merge your agents' work, only when it was checked and independently verified.</strong></p>
 
 A code linter reads the code. mergelint reads how a change was verified before
 it reaches `main`: which checks ran on which commit, who gave the verdict, and
