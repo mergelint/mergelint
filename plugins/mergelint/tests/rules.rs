@@ -1122,17 +1122,21 @@ fn a_title_is_a_type_an_optional_scope_and_a_summary() {
     ] {
         assert!(titled(title, Options::new()).is_empty(), "{title}");
     }
-    assert_eq!(
-        titled("Stop the flicker", Options::new()),
-        [
-            "the title \"Stop the flicker\" does not begin with a type and \": \", as in \"fix: stop the flicker\""
-        ]
-    );
-    assert_eq!(
-        titled("fix:stop the flicker", Options::new()).len(),
-        1,
-        "a colon with no space after it"
-    );
+    for untyped in [
+        "Stop the flicker",
+        "fix:stop the flicker",
+        "fix!(list): stop the flicker",
+        "(list): stop the flicker",
+        "fix it: stop the flicker",
+    ] {
+        assert_eq!(
+            titled(untyped, Options::new()),
+            [format!(
+                "the title \"{untyped}\" does not begin with a type, as in \"fix: stop the flicker\" or \"fix(list)!: stop the flicker\""
+            )],
+            "{untyped}"
+        );
+    }
     assert_eq!(
         titled("feature: show the count", Options::new()),
         [
@@ -1143,7 +1147,7 @@ fn a_title_is_a_type_an_optional_scope_and_a_summary() {
         assert_eq!(
             titled(scoped, Options::new()),
             [format!(
-                "the scope in the title \"{scoped}\" is not a word in parentheses after the type, as in \"fix(list): stop the flicker\""
+                "the scope in the title \"{scoped}\" is not in one pair of parentheses after the type, as in \"fix(list): stop the flicker\""
             )],
             "{scoped}"
         );
@@ -1151,6 +1155,10 @@ fn a_title_is_a_type_an_optional_scope_and_a_summary() {
     assert_eq!(
         titled("fix:  ", Options::new()),
         ["the title \"fix:  \" has no summary after its type"]
+    );
+    assert!(
+        titled("chore: tidy", set(&[("types", text(" , "))])).is_empty(),
+        "no types named leaves the usual ones"
     );
     let ours = set(&[("types", text("feat, fix , docs"))]);
     assert!(titled("docs: say how to install", ours.clone()).is_empty());
