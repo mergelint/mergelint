@@ -24,6 +24,7 @@ fn rules_lists_every_plugins_rules_and_presets() {
          mergelint/rules-not-loosened  A change that loosens the rules in mergelint.toml is merged by a person, not landed, unless one of the people named approves it at its head.\n\
          mergelint/small-change  The change touches no more paths than the repository allows.\n\
          mergelint/targets-default-branch  A pull request merges into the default branch.\n\
+         mergelint/tests-not-removed  The change takes away no more tests than it adds.\n\
          mergelint/tests-not-skipped  No line the change adds keeps a test from running: skipped, ignored, or focused so that the rest are left out.\n\
          mergelint/up-to-date  The head has every commit of the default branch, or all but as many as the repository allows.\n\
          mergelint/verdict-covers-head  The newest verdict recorded at the change's head passes.\n\

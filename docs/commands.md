@@ -800,7 +800,7 @@ change already landed is not compared with what landed after it, and a
 A change whose files are listed only in part is not
 judged: a rule limited to some paths could be skipped without anyone knowing.
 
-### Rules that read the lines a change adds
+### Rules that read the lines a change adds and removes
 
 Whether code is right is for the checks. What a change does to them is not:
 a check passes as well once a test it ran is skipped. A rule that reads the
@@ -827,7 +827,30 @@ mergelint once one of them approves it at its head, read as the approvals of
 `mergelint/rules-not-loosened` are. A file in one of these languages whose
 lines the forge left out, such as one too large for GitHub to show, stops the
 change the same way, since nobody can say it skips nothing; so do lines that
-could not be read at all. `audit` does not judge it.
+could not be read at all. While one is left out, the lines read are not
+judged on their own, since a skip in them may have moved from it. `audit`
+does not judge it.
+
+`mergelint/tests-not-removed`, off unless the repository turns it on, stops a
+change that takes away more tests than it adds, counting the lines that
+begin a test: `#[test]` or `#[tokio::test` in `.rs`, `def test` or
+`async def test` in `.py`, `func Test` in `.go`, and `it(` or `test(` in the
+scripts above, with any chain of `.each`, `.concurrent`, `.sequential` and
+`.for` between the name and the call. In the scripts, what keeps a test or
+the others from running is in the call itself, so a chain with anything else,
+such as `.skip`, `.only`, `.todo`, `.skipIf` or `.runIf`, is not counted,
+nor are `xit(`, `xtest(` and `fit(`, a `describe` or a hook: turning a test
+into one of them takes a test away. `.fails` and `.failing` turn a test's
+failure into a pass, so they are not counted either: turning a test into
+one takes it away, and deleting one takes nothing away. Options given in the
+call are not read, so `test("x", { skip: true }, ...)` counts as a test; a
+type argument ends the chain, so `test.each<T>(` does not count. Tests are counted in every file of those languages, test
+files or not, so `func TestMain` counts, and Go's benchmarks, fuzz tests and
+examples do not. A test moved from one file to another, or renamed, takes
+nothing away. In Rust, Python and Go a test skipped is still there, for
+`mergelint/tests-not-skipped` to find. Its `people`, lines left out and
+`audit` are as for `mergelint/tests-not-skipped`: while a file's lines are
+left out, no count is made, since a test may have moved there.
 
 ## `mergelint check`
 

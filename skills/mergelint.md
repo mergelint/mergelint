@@ -334,9 +334,10 @@ the merge. It does not mean you may skip a step the user asked for.
 
 - Never write a record by hand in a comment. Records come from the commands.
 - Never pass `--outside` unless the user has said to run that pull request.
-- Never skip, ignore or focus a test to get a check to pass. When
-  `mergelint/tests-not-skipped` names a line, take it out, or tell the user
-  why the test cannot run and let them decide.
+- Never skip, ignore, focus or delete a test to get a check to pass. When
+  `mergelint/tests-not-skipped` names a line, or `mergelint/tests-not-removed`
+  says tests were taken away, put them back, or tell the user why they
+  cannot stay and let them decide.
 - Never approve a pull request on the forge, even when the account you work
   through may. An approval is a person's decision, and one of the `people`
   of `mergelint/rules-not-loosened`, or of a rule that requires `approval`,

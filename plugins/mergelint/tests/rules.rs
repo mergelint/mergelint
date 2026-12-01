@@ -1517,7 +1517,7 @@ fn skipping_a_test_is_a_persons_decision_and_lines_left_out_are_not_taken_as_cle
             change.lines = Some(Err("GitHub could not be reached".to_owned()));
         })[0]
             .0,
-        "the lines the change adds are not known, so neither is whether it keeps a test from running: GitHub could not be reached; a person reads them and merges the change on the forge"
+        "the lines the change adds and removes are not known, so neither is whether it keeps a test from running: GitHub could not be reached; a person reads them and merges the change on the forge"
     );
     assert!(
         shaped_found("mergelint/tests-not-skipped", Options::new(), |_| {}).is_empty(),
@@ -1533,4 +1533,274 @@ fn skipping_a_test_is_a_persons_decision_and_lines_left_out_are_not_taken_as_cle
         owed_for(vec![FileLines::left_out("src/huge.rs")]),
         [mergelint_model::Role::Nobody]
     );
+    assert_eq!(
+        judged(
+            vec![
+                added("src/list.rs", &["#[ignore]"]),
+                FileLines::left_out("tests/huge.rs")
+            ],
+            Options::new(),
+            None
+        ),
+        [(
+            "the forge left out the lines of tests/huge.rs, so whether they keep a test from running is not known; a person reads them and merges the change on the forge".to_owned(),
+            String::new()
+        )],
+        "the skip may have moved here from the file left out"
+    );
+}
+
+fn changed(path: &str, added: &[&str], removed: &[&str]) -> mergelint_model::FileLines {
+    mergelint_model::FileLines {
+        path: path.to_owned(),
+        added: added.iter().map(|line| (*line).to_owned()).collect(),
+        removed: removed.iter().map(|line| (*line).to_owned()).collect(),
+        left_out: false,
+    }
+}
+
+#[test]
+fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
+    let judged = |files: Vec<mergelint_model::FileLines>| {
+        shaped_found("mergelint/tests-not-removed", Options::new(), |change| {
+            change.lines = Some(Ok(files));
+        })
+    };
+    assert!(
+        judged(vec![
+            changed("src/list.rs", &[], &["    #[test]", "    fn shows() {}"]),
+            changed("tests/list.rs", &["#[test]", "fn shows() {}"], &[]),
+        ])
+        .is_empty(),
+        "a test moved to another file"
+    );
+    assert!(
+        judged(vec![changed(
+            "tests/test_list.py",
+            &["def test_shows_the_count():"],
+            &["def test_shows():"]
+        )])
+        .is_empty(),
+        "a test renamed"
+    );
+    assert_eq!(
+        judged(vec![changed(
+            "ui/list.test.ts",
+            &["it.skip(\"shows\", () => {"],
+            &["it(\"shows\", () => {"]
+        )])[0]
+            .0,
+        "the change takes away 1 test and adds 0: fewer in ui/list.test.ts",
+        "a script's test turned into a skip no longer runs as a test"
+    );
+    assert_eq!(
+        judged(vec![
+            changed(
+                "src/list.rs",
+                &["#[tokio::test]"],
+                &["    #[test]", "    #[test]  ", "    // #[test]"]
+            ),
+            changed("ui/list.test.ts", &[], &["  test(`shows`, () => {", "  xit(\"hides\")"]),
+            changed("list_test.go", &["func TestShows(t *testing.T) {"], &[]),
+            changed("docs/testing.md", &[], &["#[test]"]),
+            changed(
+                "tests/test_list.py",
+                &["async def test_shows():"],
+                &["def test_shows():"]
+            ),
+            changed("ui/list.spec.js", &["fit(\"shows\", () => {"], &["xtest(\"shows\")"]),
+        ]),
+        [(
+            "the change takes away 4 tests and adds 3: fewer in src/list.rs, ui/list.test.ts"
+                .to_owned(),
+            "put the tests back; taking a test away is a person's decision, so otherwise a person merges the change on the forge"
+                .to_owned()
+        )]
+    );
+    assert_eq!(
+        judged(vec![changed(
+            "list_test.go",
+            &[],
+            &["func TestShows(t *testing.T) {"]
+        )])[0]
+            .0,
+        "the change takes away 1 test and adds 0: fewer in list_test.go"
+    );
+    assert_eq!(
+        judged(vec![mergelint_model::FileLines::left_out(
+            "tests/test_huge.py"
+        )])[0]
+            .0,
+        "the forge left out the lines of tests/test_huge.py, so whether they take a test away is not known; a person reads them and merges the change on the forge"
+    );
+    assert_eq!(
+        owed("mergelint/tests-not-removed", Options::new(), |change| {
+            change.lines = Some(Ok(vec![changed(
+                "list_test.go",
+                &[],
+                &["func TestShows(t *testing.T) {"],
+            )]));
+        }),
+        [mergelint_model::Role::Author]
+    );
+    assert_eq!(
+        judged(vec![
+            changed("src/list.rs", &[], &["    #[test]"]),
+            mergelint_model::FileLines::left_out("tests/list.rs"),
+        ]),
+        [(
+            "the forge left out the lines of tests/list.rs, so whether they take a test away is not known; a person reads them and merges the change on the forge".to_owned(),
+            String::new()
+        )],
+        "a test may have moved to the file left out"
+    );
+    assert!(
+        shaped_found(
+            "mergelint/tests-not-removed",
+            set(&[("people", text("alice"))]),
+            |change| {
+                change.lines = Some(Ok(vec![changed(
+                    "list_test.go",
+                    &[],
+                    &["func TestShows(t *testing.T) {"],
+                )]));
+                change.proposed.approvals = vec![mergelint_model::Approval {
+                    by: "alice".to_owned(),
+                    at: sha("b"),
+                }];
+            }
+        )
+        .is_empty(),
+        "one of the people approves taking it away"
+    );
+    assert!(
+        judged(vec![changed(
+            "ui/list.test.ts",
+            &[
+                "test.each([1, 2])(\"%d\", (n) => {",
+                "test.each`a | b`(\"x\", () => {",
+                "it.concurrent(\"x\", async () => {",
+                "test.sequential(\"x\", () => {",
+                "test.for([1])(\"%d\", (n) => {",
+                "test.concurrent.each([1])(\"%d\", async (n) => {",
+                "test(\"x\", { skip: true }, () => {",
+            ],
+            &[
+                "it(\"0\", () => {",
+                "it(\"1\", () => {",
+                "it(\"2\", () => {",
+                "it(\"3\", () => {",
+                "it(\"4\", () => {",
+                "it(\"5\", () => {",
+                "it(\"6\", () => {",
+            ]
+        )])
+        .is_empty(),
+        "each form that runs as a test counts, so none taken away is left over"
+    );
+    for not_counted in [
+        "test.each<number>([1])(\"%d\", (n) => {",
+        "it.only(\"x\", () => {",
+        "test.failing(\"x\", () => {",
+        "test.fails(\"x\", () => {",
+        "test.skip.each([1])(\"%d\", (n) => {",
+        "test.skipIf(slow)(\"x\", () => {",
+        "test.runIf(fast)(\"x\", () => {",
+        "test.todo(\"x\")",
+        "test.concurrent.todo(\"x\")",
+        "test.concurrent.skip(\"x\", async () => {",
+        "xit(\"x\", () => {",
+        "xtest(\"x\", () => {",
+        "fit(\"x\", () => {",
+        "test.describe(\"x\", () => {",
+        "test.beforeEach(() => {",
+        "it.next();",
+    ] {
+        assert_eq!(
+            judged(vec![changed(
+                "ui/list.test.ts",
+                &[not_counted],
+                &["it(\"x\", () => {"]
+            )])[0]
+                .0,
+            "the change takes away 1 test and adds 0: fewer in ui/list.test.ts",
+            "{not_counted}"
+        );
+    }
+    assert!(
+        judged(vec![changed(
+            "src/list.rs",
+            &["#[test] fn shows() {}"],
+            &["    #[test]"]
+        )])
+        .is_empty(),
+        "an attribute on the line of its function"
+    );
+    assert!(
+        judged(vec![changed(
+            "src/list.rs",
+            &["#[test]#[should_panic]"],
+            &["#[test]"]
+        )])
+        .is_empty(),
+        "an attribute followed by another"
+    );
+    assert!(
+        judged(vec![changed(
+            "src/list.rs",
+            &["#[test]fn shows() {}"],
+            &["    #[test]"]
+        )])
+        .is_empty(),
+        "an attribute with its function right after it"
+    );
+}
+
+#[test]
+fn a_test_turned_into_one_that_does_not_run_or_passes_when_it_fails_is_found_with_both_line_rules_on()
+ {
+    let registry = Registry::with([mergelint_plugin_mergelint::plugin()]).unwrap();
+    let on = |rule: &str| Level {
+        rule: RuleId::parse(rule).unwrap(),
+        severity: Severity::Error,
+        options: Options::new(),
+    };
+    let ruleset = registry
+        .ruleset(
+            &[],
+            &[
+                on("mergelint/tests-not-skipped"),
+                on("mergelint/tests-not-removed"),
+            ],
+        )
+        .unwrap();
+    for turned in [
+        "test.skipIf(true)(\"x\", () => {",
+        "test.runIf(false)(\"x\", () => {",
+        "test.concurrent.skip(\"x\", async () => {",
+        "test.fails(\"x\", () => {",
+    ] {
+        let change = Change {
+            head: sha("b"),
+            author: Actor::Agent("worker".to_owned()),
+            title: String::new(),
+            body: String::new(),
+            paths: Vec::new(),
+            ci: Vec::new(),
+            span: None,
+            proposed: Default::default(),
+            loosens: Vec::new(),
+            records: Vec::new(),
+            rejected: Vec::new(),
+            lines: Some(Ok(vec![changed(
+                "ui/list.test.ts",
+                &[turned],
+                &["test(\"x\", () => {"],
+            )])),
+        };
+        assert!(
+            evaluate(&change, &ruleset, &Answers::new()).blocked(),
+            "{turned}"
+        );
+    }
 }
