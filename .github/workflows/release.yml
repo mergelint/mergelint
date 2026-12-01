@@ -1,7 +1,6 @@
 # Builds mergelint for each machine a release supports and publishes the
-# GitHub release, when a version tag such as v0.2.0 is pushed. Nothing else
-# runs here: changes are checked with mergelint, not in CI, so the only minutes
-# spent are those of a release.
+# GitHub release, when a version tag such as v0.2.0 is pushed. Changes are
+# checked by ci.yml; this runs for a version tag alone.
 name: release
 
 on:

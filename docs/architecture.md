@@ -262,7 +262,10 @@ an oracle is asked, and the engine judges what it printed.
 
 ## Repository checks
 
-`cargo xtask check` runs `cargo fmt --check`, clippy with warnings denied,
+`cargo xtask check` is the one check `mergelint.toml` declares, and
+`.github/workflows/ci.yml` runs it on every pull request and on `main`, on a
+Linux runner that holds no secret of the repository. It runs
+`cargo fmt --check`, clippy with warnings denied,
 clippy again on library and binary code with `unwrap`, `expect` and `panic`
 denied, the tests, then `cargo xtask rules`:
 
