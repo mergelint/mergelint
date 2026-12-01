@@ -203,7 +203,8 @@ struct RawWhen {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawRequire {
-    heading: String,
+    heading: Option<String>,
+    paths: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -565,10 +566,20 @@ fn declare(rule: &str, raw: RawRule) -> Result<DeclaredRule, String> {
             if raw.otherwise.is_some() || raw.about.is_some() {
                 return Err("uses otherwise or about, which belong to ask".to_owned());
             }
-            if require.heading.trim().is_empty() {
-                return Err("requires an empty heading".to_owned());
+            match (require.heading, require.paths) {
+                (Some(heading), None) if heading.trim().is_empty() => {
+                    return Err("requires an empty heading".to_owned());
+                }
+                (Some(heading), None) => Demand::Heading(heading),
+                (None, Some(paths)) if paths.is_empty() => {
+                    return Err("requires a change to one of no paths".to_owned());
+                }
+                (None, Some(paths)) if paths.iter().any(|pattern| pattern.trim().is_empty()) => {
+                    return Err("has an empty pattern in require.paths".to_owned());
+                }
+                (None, Some(paths)) => Demand::Paths(paths),
+                _ => return Err("requires exactly one of heading and paths".to_owned()),
             }
-            Demand::Heading(require.heading)
         }
         (None, Some(ask), None) => {
             if ask.trim().is_empty() {
@@ -677,6 +688,10 @@ mod tests {
             "summary = \"A migration comes with a plan.\"\n",
             "when = { paths = [\"db/migrations/**\"] }\n",
             "require = { heading = \"Migration plan\" }\n\n",
+            "[rule.\"team/changelog-with-code\"]\n",
+            "summary = \"A change to the code says so in the changelog.\"\n",
+            "when = { paths = [\"src/**\"] }\n",
+            "require = { paths = [\"CHANGELOG.md\", \"changes/**\"] }\n\n",
             "[rule.\"team/title-says-what-changes\"]\n",
             "summary = \"The title says what changes.\"\n",
             "level = \"warn\"\n",
@@ -690,6 +705,13 @@ mod tests {
         assert_eq!(
             config.declared,
             [
+                DeclaredRule {
+                    id: RuleId::parse("team/changelog-with-code").unwrap(),
+                    summary: "A change to the code says so in the changelog.".to_owned(),
+                    severity: Severity::Error,
+                    when: vec!["src/**".to_owned()],
+                    demand: Demand::Paths(vec!["CHANGELOG.md".to_owned(), "changes/**".to_owned()]),
+                },
                 DeclaredRule {
                     id: RuleId::parse("team/merged-compiles").unwrap(),
                     summary: "It compiles merged onto the default branch.".to_owned(),
@@ -751,6 +773,22 @@ mod tests {
             (
                 "summary = \"S\"\nrequire = { heading = \"\" }\n",
                 "requires an empty heading",
+            ),
+            (
+                "summary = \"S\"\nrequire = { paths = [] }\n",
+                "requires a change to one of no paths",
+            ),
+            (
+                "summary = \"S\"\nrequire = { paths = [\"docs/**\", \" \"] }\n",
+                "has an empty pattern in require.paths",
+            ),
+            (
+                "summary = \"S\"\nrequire = { heading = \"H\", paths = [\"docs/**\"] }\n",
+                "requires exactly one of heading and paths",
+            ),
+            (
+                "summary = \"S\"\nrequire = {}\n",
+                "requires exactly one of heading and paths",
             ),
             (
                 "summary = \"S\"\nrun = \"x\"\nask = \"Q?\"\n",

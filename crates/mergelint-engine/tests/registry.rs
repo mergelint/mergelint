@@ -345,6 +345,34 @@ fn a_declared_rule_applies_only_when_a_changed_path_matches() {
 }
 
 #[test]
+fn a_declared_rule_requires_a_change_to_one_of_its_paths_alongside() {
+    let rule = declared(
+        &["src/**"],
+        Demand::Paths(vec!["CHANGELOG.md".to_owned(), "changes/**".to_owned()]),
+    );
+    let mut docs_only = change();
+    docs_only.paths = vec!["docs/usage.md".to_owned()];
+    assert!(judged(&rule, &docs_only, &Answers::new()).is_empty());
+    let mut code_only = change();
+    code_only.paths = vec!["src/list.rs".to_owned(), "docs/usage.md".to_owned()];
+    assert_eq!(
+        judged(&rule, &code_only, &Answers::new()),
+        ["the change touches none of CHANGELOG.md, changes/**"]
+    );
+    for alongside in ["CHANGELOG.md", "changes/list/flicker.md"] {
+        let mut noted = change();
+        noted.paths = vec!["src/list.rs".to_owned(), alongside.to_owned()];
+        assert!(
+            judged(&rule, &noted, &Answers::new()).is_empty(),
+            "{alongside}"
+        );
+    }
+    let mut nested = change();
+    nested.paths = vec!["src/list.rs".to_owned(), "docs/CHANGELOG.md".to_owned()];
+    assert_eq!(judged(&rule, &nested, &Answers::new()).len(), 1);
+}
+
+#[test]
 fn a_declared_rule_asks_its_question_about_the_part_it_names() {
     let asking = |about| {
         declared(
