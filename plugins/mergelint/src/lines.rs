@@ -287,11 +287,13 @@ fn silences(extension: &str, line: &str) -> bool {
         "rs" => ["#[allow(", "#![allow(", "#[expect(", "#![expect("]
             .iter()
             .any(|marker| line.trim_start().starts_with(marker)),
-        "py" => commented(
-            "#",
-            &["noqa", "type: ignore", "pylint: disable", "pyright: ignore"],
-        ),
-        "go" => commented("//nolint", &["nolint"]),
+        "py" => line.find('#').is_some_and(|at| {
+            let comment = line[at..].to_lowercase().replace(": ", ":");
+            ["noqa", "type:ignore", "pylint:disable", "pyright:ignore"]
+                .iter()
+                .any(|marker| comment.contains(marker))
+        }),
+        "go" => line.contains("//nolint"),
         script if SCRIPTS.contains(&script) => {
             commented("//", &SCRIPT_SILENCERS) || commented("/*", &SCRIPT_SILENCERS)
         }

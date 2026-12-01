@@ -1827,6 +1827,12 @@ fn a_line_that_silences_a_linter_is_found_in_the_languages_it_knows() {
         ("tools/list.py", "import os  # noqa: F401"),
         ("tools/list.py", "shown = items  # type: ignore[assignment]"),
         ("tools/list.py", "x = 1  # NOQA"),
+        ("tools/list.py", "shown = items  # type:ignore"),
+        ("tools/list.py", "import os  # pylint:disable=unused-import"),
+        (
+            "ui/list.ts",
+            "const shown = \"// eslint-disable, taken for a comment\";",
+        ),
         ("list.go", "\tdefer f.Close() //nolint:errcheck"),
         ("src/main.rs", "#![expect(clippy::print_stdout)]"),
         ("ui/list.ts", "// @ts-nocheck"),
@@ -1853,6 +1859,8 @@ fn a_line_that_silences_a_linter_is_found_in_the_languages_it_knows() {
         ("src/list.rs", "    // #[allow(dead_code)] is not for us"),
         ("src/list.rs", "    let rule = \"#[allow(dead_code)]\";"),
         ("ui/list.ts", "  const disabled = eslintDisable;"),
+        ("ui/list.ts", "  const rule = \"eslint-disable\";"),
+        ("ui/list.ts", "  const ignore = \"@ts-ignore\";"),
         ("tools/list.py", "noqa = True"),
         ("list.go", "\t// nolint is not a directive with a space"),
         ("docs/lint.md", "// eslint-disable"),
@@ -1897,5 +1905,37 @@ fn a_line_that_silences_a_linter_is_found_in_the_languages_it_knows() {
         )
         .is_empty(),
         "one of the people approves silencing it"
+    );
+    let silencing = |files: Vec<mergelint_model::FileLines>| {
+        shaped_found("mergelint/lints-not-silenced", Options::new(), |change| {
+            change.lines = Some(Ok(files));
+        })
+        .into_iter()
+        .map(|(message, _)| message)
+        .collect::<Vec<_>>()
+    };
+    let left_out = "the forge left out the lines of src/huge.rs, so whether they silence a linter is not known; a person reads them and merges the change on the forge";
+    assert_eq!(
+        silencing(vec![mergelint_model::FileLines::left_out("src/huge.rs")]),
+        [left_out]
+    );
+    assert_eq!(
+        silencing(vec![
+            added("src/list.rs", &["#[allow(dead_code)]"]),
+            mergelint_model::FileLines::left_out("src/huge.rs"),
+        ]),
+        [left_out],
+        "the line may have moved from the file left out"
+    );
+    assert_eq!(
+        shaped_found("mergelint/lints-not-silenced", Options::new(), |change| {
+            change.lines = Some(Err("GitHub could not be reached".to_owned()));
+        })[0]
+            .0,
+        "the lines the change adds and removes are not known, so neither is whether it silences a linter: GitHub could not be reached; a person reads them and merges the change on the forge"
+    );
+    assert!(
+        shaped_found("mergelint/lints-not-silenced", Options::new(), |_| {}).is_empty(),
+        "a change already landed is not asked"
     );
 }

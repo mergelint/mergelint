@@ -856,7 +856,7 @@ left out, no count is made, since a test may have moved there.
 a change that adds a line silencing a linter or a type checker: one that
 begins with `#[allow(`, `#![allow(`, `#[expect(` or `#![expect(` in `.rs`; a
 comment, from `#` on, with `noqa`, `type: ignore`, `pylint: disable` or
-`pyright: ignore` in `.py`; `//nolint` in `.go`; a comment, from `//` or
+`pyright: ignore`, with or without the space, in `.py`; `//nolint` in `.go`; a comment, from `//` or
 `/*` on, with `eslint-disable`, `@ts-ignore`, `@ts-expect-error`,
 `@ts-nocheck`, `biome-ignore` or `oxlint-disable` in the scripts above. A
 comment is found from where its mark first appears on the line, so one
