@@ -58,6 +58,7 @@ enum Judge {
         state: State,
     },
     Heading(String),
+    Paths(Vec<String>),
     Command {
         run: String,
         runs: Runs,
@@ -84,10 +85,13 @@ impl Rule {
 }
 
 pub fn touches(when: &[String], paths: &[String]) -> bool {
-    when.is_empty()
-        || paths
-            .iter()
-            .any(|path| when.iter().any(|pattern| glob::matches(pattern, path)))
+    when.is_empty() || touches_one_of(when, paths)
+}
+
+fn touches_one_of(patterns: &[String], paths: &[String]) -> bool {
+    paths
+        .iter()
+        .any(|path| patterns.iter().any(|pattern| glob::matches(pattern, path)))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -198,6 +202,7 @@ impl Registry {
         }
         let judge = match &declared.demand {
             Demand::Heading(heading) => Judge::Heading(heading.clone()),
+            Demand::Paths(paths) => Judge::Paths(paths.clone()),
             Demand::Command { run, runs } => Judge::Command {
                 run: run.clone(),
                 runs: *runs,
@@ -453,7 +458,9 @@ impl Ruleset {
                     ask: ask.clone(),
                     state: state(change),
                 }),
-                Judge::Facts(_) | Judge::Heading(_) | Judge::Command { .. } => None,
+                Judge::Facts(_) | Judge::Heading(_) | Judge::Paths(_) | Judge::Command { .. } => {
+                    None
+                }
             })
             .collect()
     }
@@ -464,7 +471,9 @@ impl Ruleset {
             .filter(|(rule, _, _)| rule.applies(change))
             .filter_map(|(rule, _, _)| match &rule.judge {
                 Judge::Command { run, runs } => Some((rule.id.clone(), run.clone(), *runs)),
-                Judge::Facts(_) | Judge::Heading(_) | Judge::Answer { .. } => None,
+                Judge::Facts(_) | Judge::Heading(_) | Judge::Paths(_) | Judge::Answer { .. } => {
+                    None
+                }
             })
             .collect()
     }
@@ -543,6 +552,17 @@ pub fn evaluate_since(
                     format!("the description has no heading \"{heading}\""),
                     &format!(
                         "add the heading \"{heading}\" to the description and write what it asks for"
+                    ),
+                ),
+            )],
+            Judge::Paths(wanted) if touches_one_of(wanted, &change.paths) => Vec::new(),
+            Judge::Paths(wanted) => vec![(
+                *severity,
+                Found::author(
+                    format!("the change touches none of {}", wanted.join(", ")),
+                    &format!(
+                        "change one of {} as this rule asks, and push",
+                        wanted.join(", ")
                     ),
                 ),
             )],

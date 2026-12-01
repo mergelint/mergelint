@@ -228,6 +228,11 @@ summary = "A migration comes with a plan."
 when    = { paths = ["db/migrations/**"] }
 require = { heading = "Migration plan" }
 
+[rule."team/changelog-with-code"]
+summary = "A change to the code says so in the changelog."
+when    = { paths = ["src/**"] }
+require = { paths = ["CHANGELOG.md", "changes/**"] }
+
 [rule."team/title-says-what-changes"]
 summary = "The title says what behaviour changes."
 level   = "warn"
@@ -249,6 +254,10 @@ about   = "title"
     name, at any level. Every line that begins with `#` counts, one inside a
     block of code or a comment too; see
     [open-questions.md](open-questions.md).
+  - `require = { paths = [...] }`: the change also touches a path one of
+    these patterns matches, matched as `when.paths` is. With `when`, a change
+    to some files comes with a change to others: the code with the
+    changelog, a schema with its migration.
   - `ask = "..."`: a yes/no question, judged like any rule that asks. `about`
     is `title`, `body` or `description` (both; the default). `otherwise` is the
     message when the answer is no.

@@ -127,6 +127,7 @@ pub enum Part {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Demand {
     Heading(String),
+    Paths(Vec<String>),
     Answer {
         ask: String,
         otherwise: String,
