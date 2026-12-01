@@ -56,6 +56,12 @@ pub fn plugin() -> Plugin {
                 options: &[],
                 judgment: Judgment::Facts(targets_default_branch),
             },
+            RuleDefinition {
+                name: "conventional-title",
+                summary: "The title is a type, an optional scope and a summary, as in Conventional Commits: `fix(list): stop the flicker`.",
+                options: &[("types", SettingKind::Text)],
+                judgment: Judgment::Facts(conventional_title),
+            },
         ],
         presets: vec![PresetDefinition {
             name: "recommended",
@@ -380,6 +386,87 @@ fn targets_default_branch(change: &Change, _: &Options, _: &Wanted) -> Vec<Found
         )],
         _ => Vec::new(),
     }
+}
+
+const TYPES: &str = "feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert";
+
+fn conventional_title(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
+    let named = match options.get("types") {
+        Some(Setting::Text(types)) => listed(types),
+        _ => Vec::new(),
+    };
+    let types = if named.is_empty() {
+        listed(TYPES)
+    } else {
+        named
+    };
+    let known = |kind: &str| types.iter().any(|known| known.eq_ignore_ascii_case(kind));
+    let title = change.title.as_str();
+    let problem = match title.split_once(": ") {
+        None => match title.split_once(':') {
+            Some((kind, _)) if known(kind) => Some(format!(
+                "the title \"{title}\" has no space after the colon that ends its type"
+            )),
+            _ => Some(untyped(title)),
+        },
+        Some((header, summary)) => {
+            let header = header.strip_suffix('!').unwrap_or(header);
+            let (kind, scoped) = match header.split_once('(') {
+                None => (header, true),
+                Some((kind, scope)) => (
+                    kind,
+                    scope
+                        .strip_suffix(')')
+                        .is_some_and(|scope| !scope.is_empty() && !scope.contains(['(', ')'])),
+                ),
+            };
+            let word = !kind.is_empty()
+                && !kind.contains(|letter: char| letter.is_whitespace() || letter == '!');
+            if !known(kind) && !word {
+                Some(untyped(title))
+            } else if !known(kind) {
+                Some(format!(
+                    "the title's type \"{kind}\" is not one of {}",
+                    types.join(", ")
+                ))
+            } else if !scoped {
+                Some(format!(
+                    "the scope in the title \"{title}\" is not in one pair of parentheses after the type, as in \"fix(list): stop the flicker\""
+                ))
+            } else if summary.trim().is_empty() {
+                Some(format!(
+                    "the title \"{title}\" has no summary after its type"
+                ))
+            } else {
+                None
+            }
+        }
+    };
+    problem
+        .map(|message| {
+            Found::author(
+                message,
+                &format!(
+                    "retitle the change as `type: summary`, with one of {} as the type",
+                    types.join(", ")
+                ),
+            )
+        })
+        .into_iter()
+        .collect()
+}
+
+fn listed(text: &str) -> Vec<&str> {
+    text.split(',')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .collect()
+}
+
+fn untyped(title: &str) -> String {
+    format!(
+        "the title \"{title}\" does not begin with a type, as in \"fix: stop the flicker\" or \"fix(list)!: stop the flicker\""
+    )
 }
 
 fn records_hold_together(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
