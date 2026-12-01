@@ -103,3 +103,23 @@ jobs:
             --title "$GITHUB_REF_NAME" \
             --generate-notes \
             --verify-tag
+
+  installs:
+    needs: release
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    steps:
+      - name: The published install script installs this release
+        env:
+          MERGELINT_VERSION: ${{ github.ref_name }}
+          MERGELINT_INSTALL_DIR: ${{ runner.temp }}/bin
+        run: |
+          curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/install.sh" | sh
+          said="$("$MERGELINT_INSTALL_DIR/mergelint" --version)"
+          if [ "$said" != "mergelint ${GITHUB_REF_NAME#v}" ]; then
+            echo "installed $said, not $GITHUB_REF_NAME" >&2
+            exit 1
+          fi

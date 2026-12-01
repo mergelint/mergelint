@@ -32,6 +32,10 @@ The workflow refuses a tag that is not the version in `Cargo.toml`.
   `install.sh`, and `SHA256SUMS` over all of them, with notes GitHub writes
   from the merged pull requests and commits.
 
+- Once published, installs it with the release's own `install.sh` through
+  `curl` on Linux x86-64, Linux ARM and macOS, and fails unless the installed
+  binary says the tag's version.
+
 Every job has a time limit, and two pushes of one tag never run at once.
 macOS minutes cost the most, so both Apple targets share one job.
 
