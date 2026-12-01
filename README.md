@@ -98,16 +98,19 @@ mergelint reads each change, and writes its records as comments, on GitHub.
 It calls GitHub's API with the token in `GITHUB_TOKEN` or `GH_TOKEN` when one
 is set, and otherwise goes through the GitHub CLI, signed in with
 `gh auth login`. The repository is the one the `origin` remote points at, or
-the one `GITHUB_REPOSITORY` names as `owner/name`; `GITHUB_API_URL`,
-`GITHUB_GRAPHQL_URL` and `GITHUB_SERVER_URL` point it at GitHub Enterprise
-Server.
+the one `GITHUB_REPOSITORY` names as `owner/name`. For a repository on GitHub
+Enterprise Server, the token is used once `GITHUB_API_URL` and
+`GITHUB_GRAPHQL_URL` name the server's API; until then mergelint goes through
+the GitHub CLI signed in to that host. `GITHUB_SERVER_URL` names the host a
+`GITHUB_REPOSITORY` is on.
 
-In GitHub Actions, mergelint needs nothing installed besides itself and uses
-the job's token. Judging only reads: this repository's
-[mergelint.yml](.github/workflows/mergelint.yml) judges each pull request with
-`can-merge` and `next`, with `contents`, `pull-requests`, `issues`, `checks`
-and `statuses` at `read`. Recording checks and verdicts, and landing, write
-comments and merge, so they need a token that may write to the repository.
+In GitHub Actions, mergelint needs nothing installed besides itself; give it
+the job's token as `GITHUB_TOKEN` in the step's `env`. Judging only reads:
+this repository's [mergelint.yml](.github/workflows/mergelint.yml) judges
+each pull request with `can-merge` and `next`, with `contents`,
+`pull-requests`, `issues`, `checks` and `statuses` at `read`. Recording checks
+and verdicts, and landing, write comments and merge, so they need a token that
+may write to the repository.
 
 Another forge is reached through a command a repository names; see
 [docs/forge-command.md](docs/forge-command.md).
@@ -115,10 +118,11 @@ Another forge is reached through a command a repository names; see
 ### Jev, for rules that ask
 
 Most rules are decided from facts. A rule that asks a question, such as
-`pstack/description-says-why` ("does the description say why the change is
-needed?"), is answered by [TypeSafe's Jev](https://docs.typesafe.ai), a small
-model that returns the probability of yes, which the rule judges by fixed
-thresholds. Name it in `mergelint.toml`:
+`pstack/description-says-why`, which asks whether the description gives a
+reason the change is needed beyond what was changed, is answered by
+[TypeSafe's Jev](https://docs.typesafe.ai), a small model that returns the
+probability of yes, which the rule judges by fixed thresholds. Name it in
+`mergelint.toml`:
 
 ```toml
 [oracle]
