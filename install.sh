@@ -34,26 +34,34 @@ else
 fi
 
 fetched() {
-  command -v curl >/dev/null 2>&1 || return 1
   for file in "$binary" SHA256SUMS; do
     curl -fsSL --retry 3 -o "$scratch/$file" "$base/$file" || return 1
   done
 }
 
-if fetched; then
-  :
-elif command -v gh >/dev/null 2>&1; then
-  if [ -n "$version" ]; then
-    gh release download "$version" --repo "$repository" --pattern "$binary" --pattern SHA256SUMS --dir "$scratch" --clobber ||
-      fail "neither curl nor the GitHub CLI could download $binary of $version from $repository"
-  else
-    gh release download --repo "$repository" --pattern "$binary" --pattern SHA256SUMS --dir "$scratch" --clobber ||
-      fail "neither curl nor the GitHub CLI could download $binary from $repository; for a private repository, log the GitHub CLI in or set GH_TOKEN"
-  fi
-elif command -v curl >/dev/null 2>&1; then
-  fail "curl could not download $binary from $base, and the GitHub CLI (gh) is not installed"
+if ! command -v curl >/dev/null 2>&1; then
+  curled="curl is not installed"
+elif fetched; then
+  curled=""
 else
-  fail "neither curl nor the GitHub CLI (gh) is installed"
+  curled="curl could not download $binary from $base"
+fi
+
+if [ -n "$version" ]; then
+  set -- "$version"
+  wanted="$binary of $version"
+else
+  set --
+  wanted="$binary"
+fi
+
+if [ -z "$curled" ]; then
+  :
+elif ! command -v gh >/dev/null 2>&1; then
+  fail "$curled, and the GitHub CLI (gh) is not installed"
+else
+  gh release download "$@" --repo "$repository" --pattern "$binary" --pattern SHA256SUMS --dir "$scratch" --clobber ||
+    fail "$curled, and the GitHub CLI could not download $wanted from $repository; for a private repository, log the GitHub CLI in or set GH_TOKEN"
 fi
 
 expected="$(awk -v name="$binary" '$2 == name || $2 == "*" name { print $1 }' "$scratch/SHA256SUMS")"
