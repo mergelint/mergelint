@@ -1,4 +1,6 @@
-use mergelint_model::{Change, Delta, Found, Likelihood, Moment, Outcome, Question, RuleId, Sha};
+use mergelint_model::{
+    Change, Delta, FileLines, Found, Likelihood, Moment, Outcome, Question, RuleId, Sha,
+};
 use std::error::Error;
 use std::fmt;
 
@@ -33,6 +35,12 @@ pub trait ChangeSource: fmt::Debug {
         Err(SourceError(
             "the forge does not say how many commits of the default branch the head lacks"
                 .to_owned(),
+        ))
+    }
+
+    fn lines(&self, _reference: &str, _change: &Change) -> Result<Vec<FileLines>, SourceError> {
+        Err(SourceError(
+            "the forge does not give the lines a change adds and removes".to_owned(),
         ))
     }
 }

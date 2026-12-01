@@ -32,6 +32,7 @@ pub enum Judgment {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fact {
     Behind,
+    Lines,
 }
 
 #[derive(Debug, Clone)]

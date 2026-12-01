@@ -22,6 +22,7 @@ impl ChangeSource for OneChange {
                 loosens: Vec::new(),
                 records: Vec::new(),
                 rejected: Vec::new(),
+                lines: None,
             })
         } else {
             Err(SourceError(format!("no change {reference}")))

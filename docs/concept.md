@@ -52,7 +52,9 @@ Agents do the work; mergelint holds the process.
     is what the change does to its own verification, which no check of the
     code at one commit can see, since a check passes as well once a change
     has weakened it. It reads `mergelint.toml` this way, at the head and on
-    the default branch, for the rules and checks a change loosens.
+    the default branch, for the rules and checks a change loosens, and,
+    while a rule that reads them is on, the lines a change adds and removes,
+    for a test it skips, for instance.
 
 ## Questions, and what may answer them
 

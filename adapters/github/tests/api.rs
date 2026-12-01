@@ -1974,3 +1974,85 @@ fn how_many_commits_of_the_default_branch_a_head_lacks_is_read_from_a_comparison
         head()
     )));
 }
+
+#[test]
+fn the_lines_a_pull_request_adds_and_removes_are_read_from_its_files_and_one_left_out_says_so() {
+    let page = |files: Value| ("200 OK", files.to_string());
+    let (url, heard) = http(vec![
+        ("200 OK", Pull::at(&head()).reply()),
+        page(json!([
+            { "filename": "src/list.rs", "status": "modified", "changes": 2, "patch": "@@ -1 +1 @@\n-    #[test]\n+    #[ignore]" },
+            { "filename": "logo.png", "status": "added", "changes": 0 },
+            { "filename": "src/huge.rs", "status": "modified", "changes": 40000 }
+        ])),
+        page(json!({ "message": "Not a list" })),
+    ])
+    .unwrap();
+    let github = api(&url);
+    let change = github.change("7").unwrap();
+    let lines = github.lines("7", &change).unwrap();
+    assert_eq!(
+        lines,
+        [
+            mergelint_model::FileLines {
+                path: "src/list.rs".to_owned(),
+                added: vec!["    #[ignore]".to_owned()],
+                removed: vec!["    #[test]".to_owned()],
+                left_out: false,
+            },
+            mergelint_model::FileLines {
+                path: "logo.png".to_owned(),
+                added: Vec::new(),
+                removed: Vec::new(),
+                left_out: false,
+            },
+            mergelint_model::FileLines::left_out("src/huge.rs"),
+        ]
+    );
+    assert_eq!(
+        github.lines("7", &change).unwrap_err().0,
+        "GitHub's list of the files of the pull request 7 is not in a shape mergelint knows"
+    );
+    let heard = heard.join().unwrap();
+    assert!(
+        heard[1]
+            .head
+            .starts_with("get /repos/acme/widgets/pulls/7/files?per_page=100&page=1 http/1.1\r\n")
+    );
+}
+
+#[test]
+fn the_lines_a_commit_adds_are_read_from_its_comparison_with_its_base() {
+    let mut commit = Commit::at(&head());
+    commit.changed_files = Some(1);
+    let base = "9".repeat(40);
+    let (url, heard) = http(vec![
+        ("200 OK", commit.reply()),
+        ("200 OK", alone()),
+        ("200 OK", commit_files(&["list_test.go"])),
+        (
+            "200 OK",
+            json!({ "status": "ahead", "files": [
+                { "filename": "list_test.go", "changes": 1, "patch": "@@ -3,0 +4 @@\n+\tt.Skip(\"later\")" }
+            ] })
+            .to_string(),
+        ),
+    ])
+    .unwrap();
+    let github = api(&url);
+    let change = github.change(&head()).unwrap();
+    assert_eq!(
+        github.lines(&head(), &change).unwrap(),
+        [mergelint_model::FileLines {
+            path: "list_test.go".to_owned(),
+            added: vec!["\tt.Skip(\"later\")".to_owned()],
+            removed: Vec::new(),
+            left_out: false,
+        }]
+    );
+    let heard = heard.join().unwrap();
+    assert!(heard[3].head.starts_with(&format!(
+        "get /repos/acme/widgets/compare/{base}...{}?per_page=1&page=1 http/1.1\r\n",
+        head()
+    )));
+}

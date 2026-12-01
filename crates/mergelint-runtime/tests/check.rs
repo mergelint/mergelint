@@ -177,6 +177,7 @@ impl ChangeSource for Forge {
             loosens: Vec::new(),
             records,
             rejected,
+            lines: None,
         })
     }
 

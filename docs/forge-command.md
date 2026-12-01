@@ -69,7 +69,12 @@ with `--outside`. Leave it out only where nobody else can propose a change.
 `"behind"` is optional: how many commits of the default branch the head
 does not have, a whole number. `mergelint/up-to-date` reads it, and stops
 the change when it is left out, since nobody can say the head is current.
-It is not read for a merged change.
+`"lines"` is optional too: for each file the change touches, `"path"`, the
+lines it adds as `"added"` and the lines it removes as `"removed"`, each
+without its leading `+` or `-`, or `"left_out": true` where they cannot be
+given. Rules that read the lines a change adds, such as
+`mergelint/tests-not-skipped`, stop the change when it is left out. Neither
+`"behind"` nor `"lines"` is read for a merged change.
 
 `"commits"` is optional: how many commits the change is. With it, what
 mergelint writes says that a change is the last of several commits. `"base"`,

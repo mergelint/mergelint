@@ -1,5 +1,6 @@
 use mergelint_model::{
-    Actor, Approval, Change, CiCheck, Comment, Moment, Outcome, Proposed, Pull, Sha, Span,
+    Actor, Approval, Change, CiCheck, Comment, FileLines, Moment, Outcome, Proposed, Pull, Sha,
+    Span,
 };
 use mergelint_ports::{
     ChangeSource, Lander, Merged, MergedSource, Merging, RecordWriter, RulesSource, SourceError,
@@ -191,6 +192,7 @@ impl CommandForge {
                 })?)),
             },
         };
+        let lines = given_lines(&pull["lines"])?;
         let pull = Pull {
             head,
             opened_by,
@@ -202,7 +204,10 @@ impl CommandForge {
             comments,
             proposed,
         };
-        Ok(Change::assemble(pull, &self.prefix))
+        Ok(Change {
+            lines,
+            ..Change::assemble(pull, &self.prefix)
+        })
     }
 }
 
@@ -322,4 +327,47 @@ impl RecordWriter for CommandForge {
     fn retire(&self, _: &[String]) -> Result<(), SourceError> {
         Ok(())
     }
+}
+
+fn given_lines(lines: &Value) -> Result<Option<Result<Vec<FileLines>, String>>, SourceError> {
+    let listed = match lines {
+        Value::Null => return Ok(None),
+        Value::Array(listed) => listed,
+        _ => return Err(SourceError("lines is not a list".to_owned())),
+    };
+    let strings = |file: &Value, field: &str| -> Result<Vec<String>, SourceError> {
+        match &file[field] {
+            Value::Null => Ok(Vec::new()),
+            Value::Array(lines) => lines
+                .iter()
+                .map(|line| {
+                    line.as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| SourceError(format!("a line {field} is not text")))
+                })
+                .collect(),
+            _ => Err(SourceError(format!("a file's {field} is not a list"))),
+        }
+    };
+    listed
+        .iter()
+        .map(|file| {
+            let path = file["path"]
+                .as_str()
+                .ok_or_else(|| SourceError("a file in lines has no path".to_owned()))?;
+            match &file["left_out"] {
+                Value::Bool(true) => Ok(FileLines::left_out(path)),
+                Value::Null | Value::Bool(false) => Ok(FileLines {
+                    path: path.to_owned(),
+                    added: strings(file, "added")?,
+                    removed: strings(file, "removed")?,
+                    left_out: false,
+                }),
+                _ => Err(SourceError(
+                    "a file's left_out is not true or false".to_owned(),
+                )),
+            }
+        })
+        .collect::<Result<Vec<FileLines>, SourceError>>()
+        .map(|files| Some(Ok(files)))
 }

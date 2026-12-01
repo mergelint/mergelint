@@ -1,6 +1,7 @@
 mod actor;
 mod change;
 mod judgment;
+mod lines;
 mod moment;
 mod record;
 mod rule;
@@ -9,6 +10,7 @@ mod sha;
 pub use actor::*;
 pub use change::*;
 pub use judgment::*;
+pub use lines::*;
 pub use moment::*;
 pub use record::*;
 pub use rule::*;
@@ -17,6 +19,22 @@ pub use sha::*;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_hunks_of_a_diff_give_the_lines_added_and_removed_as_they_read() {
+        let lines = FileLines::from_hunks(
+            "src/list.rs",
+            "@@ -1,4 +1,4 @@\n fn list() {\n-    #[ignore]\n+    // kept\n+++ not a header here\n--- nor here\n }\n\\ No newline at end of file\n@@ -9 +9 @@\n-old\n+new",
+        );
+        assert_eq!(lines.added, ["    // kept", "++ not a header here", "new"]);
+        assert_eq!(lines.removed, ["    #[ignore]", "-- nor here", "old"]);
+        assert!(!lines.left_out);
+        assert_eq!(lines.extension(), "rs");
+        assert!(FileLines::left_out("ui/list.test.tsx").left_out);
+        assert_eq!(FileLines::left_out("ui/list.test.tsx").extension(), "tsx");
+        assert_eq!(FileLines::left_out("Makefile").extension(), "");
+        assert_eq!(FileLines::left_out("a.d/Makefile").extension(), "");
+    }
 
     #[test]
     fn a_sha_is_a_full_lowercase_hash() {
@@ -813,6 +831,7 @@ mod tests {
                 loosens: Vec::new(),
                 records: records.clone(),
                 rejected: Vec::new(),
+                lines: None,
             };
             assert_eq!(
                 change.verifying().map(Actor::to_string).as_deref(),
@@ -910,6 +929,7 @@ mod tests {
                 loosens: Vec::new(),
                 records: records.clone(),
                 rejected: Vec::new(),
+                lines: None,
             }
             .carrying();
             assert_eq!(change.records[0].sha == head, carried, "{records:?}");
@@ -933,6 +953,7 @@ mod tests {
             loosens: Vec::new(),
             records: long,
             rejected: Vec::new(),
+            lines: None,
         }
         .carrying();
         assert_ne!(too_far.records[0].sha, head);
@@ -1014,6 +1035,7 @@ mod tests {
                 loosens: Vec::new(),
                 records: records.clone(),
                 rejected: Vec::new(),
+                lines: None,
             };
             assert_eq!(
                 change.last_verified().map(Sha::as_str),

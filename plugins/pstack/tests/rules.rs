@@ -53,6 +53,7 @@ fn change(body: &str, records: Vec<Record>) -> Change {
         loosens: Vec::new(),
         records,
         rejected: Vec::new(),
+        lines: None,
     }
 }
 

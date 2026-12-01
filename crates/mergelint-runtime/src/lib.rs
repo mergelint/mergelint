@@ -118,6 +118,13 @@ pub(crate) fn collected(
                 .map_err(|error| error.to_string()),
         );
     }
+    if collected.lines.is_none() && ruleset.reads(Fact::Lines, change) {
+        collected.lines = Some(
+            changes
+                .lines(reference, change)
+                .map_err(|error| error.to_string()),
+        );
+    }
     collected
 }
 
@@ -213,6 +220,7 @@ pub fn audit(
 
 fn landed(mut change: Change) -> Change {
     change.proposed.behind = None;
+    change.lines = None;
     change
 }
 

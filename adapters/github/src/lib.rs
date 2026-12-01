@@ -11,7 +11,7 @@ use read::{between, commit_sheet, encoded, in_order, linked, partial, shaped, sh
 pub use transport::Endpoints;
 
 use landed::{LOOKED_AT_ONCE, each};
-use mergelint_model::{Change, Delta, REPLACED_AT_MOST, Sha};
+use mergelint_model::{Change, Delta, FileLines, REPLACED_AT_MOST, Sha};
 use mergelint_ports::{
     ChangeSource, Lander, Merged, MergedSource, Merging, RecordWriter, RulesSource, SourceError,
 };
@@ -210,6 +210,20 @@ impl ChangeSource for Github {
         self.compared(&at, base, &change.head, 1)?["behind_by"]
             .as_u64()
             .ok_or_else(|| shapeless(base, &change.head))
+    }
+
+    fn lines(&self, reference: &str, change: &Change) -> Result<Vec<FileLines>, SourceError> {
+        match self.place(reference)? {
+            Place::Pull(at, number) => self.lines_of_pull(&at, number),
+            Place::Commit(at, sha) => {
+                let base = self.base(reference, change).ok_or_else(|| {
+                    SourceError(format!(
+                        "what the commit {sha} is based on is not known, so the lines it adds are not either"
+                    ))
+                })?;
+                self.lines_since(&at, &base, &sha)
+            }
+        }
     }
 
     fn change(&self, reference: &str) -> Result<Change, SourceError> {

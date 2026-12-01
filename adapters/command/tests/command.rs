@@ -448,3 +448,48 @@ fn the_command_is_asked_for_the_rules_at_a_commit() {
         format!("rules\n{}\n", "b".repeat(40))
     );
 }
+
+#[test]
+fn a_change_may_give_the_lines_it_adds_and_removes_and_say_which_it_left_out() {
+    let mut said = pull(json!([]));
+    said["lines"] = json!([
+        { "path": "src/list.rs", "added": ["    #[ignore]"], "removed": ["    #[test]"] },
+        { "path": "src/huge.rs", "left_out": true },
+        { "path": "logo.png" }
+    ]);
+    let lines = forge(&printing("lines", &said)).change("42").unwrap().lines;
+    assert_eq!(
+        lines,
+        Some(Ok(vec![
+            mergelint_model::FileLines {
+                path: "src/list.rs".to_owned(),
+                added: vec!["    #[ignore]".to_owned()],
+                removed: vec!["    #[test]".to_owned()],
+                left_out: false,
+            },
+            mergelint_model::FileLines::left_out("src/huge.rs"),
+            mergelint_model::FileLines {
+                path: "logo.png".to_owned(),
+                added: Vec::new(),
+                removed: Vec::new(),
+                left_out: false,
+            },
+        ]))
+    );
+    assert_eq!(
+        forge(&printing("lines-plain", &pull(json!([]))))
+            .change("42")
+            .unwrap()
+            .lines,
+        None
+    );
+    let mut wrong = pull(json!([]));
+    wrong["lines"] = json!([{ "path": "src/list.rs", "added": "#[ignore]" }]);
+    assert_eq!(
+        forge(&printing("lines-wrong", &wrong))
+            .change("42")
+            .unwrap_err()
+            .0,
+        "a file's added is not a list"
+    );
+}

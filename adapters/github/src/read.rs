@@ -465,6 +465,55 @@ impl Github {
         Ok(pull)
     }
 
+    pub(crate) fn lines_of_pull(
+        &self,
+        at: &Repository,
+        number: u64,
+    ) -> Result<Vec<FileLines>, SourceError> {
+        let mut lines = Vec::new();
+        for page in 1..=FILE_PAGES {
+            let listed = self.transport.get(&format!(
+                "repos/{}/{}/pulls/{number}/files?per_page={FILES_AT_ONCE}&page={page}",
+                at.owner, at.name
+            ))?;
+            let files = listed.as_array().ok_or_else(|| {
+                SourceError(format!(
+                    "GitHub's list of the files of the pull request {number} is not in a shape mergelint knows"
+                ))
+            })?;
+            lines.extend(
+                files
+                    .iter()
+                    .map(file_lines)
+                    .collect::<Result<Vec<_>, _>>()?,
+            );
+            if files.len() < FILES_AT_ONCE {
+                return Ok(lines);
+            }
+        }
+        Err(SourceError(format!(
+            "the pull request {number} has more files than GitHub lists, so the lines it adds are not known"
+        )))
+    }
+
+    pub(crate) fn lines_since(
+        &self,
+        at: &Repository,
+        base: &Sha,
+        sha: &Sha,
+    ) -> Result<Vec<FileLines>, SourceError> {
+        let compared = self.compared(at, base.as_str(), sha, 1)?;
+        let files = compared["files"]
+            .as_array()
+            .ok_or_else(|| shapeless(base.as_str(), sha))?;
+        if files.len() >= COMPARED_AT_MOST {
+            return Err(SourceError(format!(
+                "GitHub lists at most {COMPARED_AT_MOST} files of {base}...{sha}, so the lines it adds are not known"
+            )));
+        }
+        files.iter().map(file_lines).collect()
+    }
+
     pub(crate) fn head_of_pull(&self, at: &Repository, node: &Value) -> Result<Head, SourceError> {
         self.head(
             at,
@@ -535,6 +584,17 @@ impl Github {
             encoded(base)
         ))
     }
+}
+
+fn file_lines(file: &Value) -> Result<FileLines, SourceError> {
+    let path = file["filename"]
+        .as_str()
+        .ok_or_else(|| SourceError("GitHub listed a file without its name".to_owned()))?;
+    Ok(match file["patch"].as_str() {
+        Some(hunks) => FileLines::from_hunks(path, hunks),
+        None if file["changes"].as_u64() == Some(0) => FileLines::from_hunks(path, ""),
+        None => FileLines::left_out(path),
+    })
 }
 
 pub(crate) fn shapeless(base: &str, sha: &Sha) -> SourceError {

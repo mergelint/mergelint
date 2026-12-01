@@ -800,6 +800,7 @@ fn a_rule_command_gets_the_change_as_json_and_its_findings_are_read() {
         loosens: Vec::new(),
         records: Vec::new(),
         rejected: Vec::new(),
+        lines: None,
     };
     let rule = RuleId::parse("team/no-local-images").unwrap();
     let local = Local::new(&folder);
