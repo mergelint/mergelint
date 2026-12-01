@@ -1,5 +1,5 @@
 use mergelint_config::parse;
-use mergelint_engine::{Asked, Judgment, Plugin, Registry, RuleDefinition};
+use mergelint_engine::{Asked, Fact, Judgment, Plugin, Registry, RuleDefinition};
 use mergelint_model::{Actor, Change, Found, Likelihood, Options, Question, Severity, Sha, Wanted};
 use mergelint_ports::{ChangeSource, Oracle, OracleError, SourceError};
 use mergelint_runtime::{Askers, JudgeError, Outside, judge};
@@ -57,6 +57,33 @@ fn body(change: &Change) -> String {
     change.body.clone()
 }
 
+fn lagging(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
+    vec![Found::author(
+        format!("{:?}", change.proposed.behind),
+        "catch up",
+    )]
+}
+
+#[derive(Debug, Default)]
+struct Lagging {
+    asked: std::cell::Cell<usize>,
+}
+
+impl ChangeSource for Lagging {
+    fn change(&self, reference: &str) -> Result<Change, SourceError> {
+        OneChange.change(reference)
+    }
+
+    fn behind(&self, reference: &str, change: &Change) -> Result<u64, SourceError> {
+        assert_eq!(
+            (reference, change.head.as_str()),
+            ("7", "b".repeat(40).as_str())
+        );
+        self.asked.set(self.asked.get() + 1);
+        Ok(2)
+    }
+}
+
 fn registry() -> Registry {
     Registry::with([Plugin {
         name: "sample",
@@ -65,12 +92,21 @@ fn registry() -> Registry {
                 name: "recorded",
                 summary: "Something was recorded.",
                 options: &[],
+                reads: &[],
                 judgment: Judgment::Facts(unrecorded),
+            },
+            RuleDefinition {
+                name: "lagging",
+                summary: "Says how far behind the head is.",
+                options: &[],
+                reads: &[Fact::Behind],
+                judgment: Judgment::Facts(lagging),
             },
             RuleDefinition {
                 name: "kind",
                 summary: "The description is kind.",
                 options: &[],
+                reads: &[],
                 judgment: Judgment::Answer(Asked {
                     ask: "Is this text kind?",
                     otherwise: "the description is not kind",
@@ -164,4 +200,34 @@ fn the_oracles_answer_decides_a_rule_that_asks() {
     assert_eq!(silent.findings[0].severity, Severity::Warn);
     assert_eq!(silent.findings[0].message, "not judged: unreachable");
     assert!(!silent.blocked());
+}
+
+#[test]
+fn how_far_behind_a_change_is_is_asked_only_when_a_rule_in_force_reads_it() {
+    let lagging = Lagging::default();
+    let outside = Outside {
+        changes: &lagging,
+        askers: alone().askers,
+    };
+    let quiet = parse("[rules]\n\"sample/recorded\" = \"error\"\n").unwrap();
+    judge(outside, "7", &registry(), &quiet).unwrap();
+    assert_eq!(lagging.asked.get(), 0);
+    let reading = parse("[rules]\n\"sample/lagging\" = \"error\"\n").unwrap();
+    let said = |outside| {
+        judge(outside, "7", &registry(), &reading)
+            .unwrap()
+            .report
+            .findings
+            .into_iter()
+            .map(|finding| finding.message)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(said(outside), ["Some(Ok(2))"]);
+    assert_eq!(lagging.asked.get(), 1);
+    assert_eq!(
+        said(alone()),
+        [
+            "Some(Err(\"the forge does not say how many commits of the default branch the head lacks\"))"
+        ]
+    );
 }

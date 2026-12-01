@@ -22,18 +22,21 @@ pub fn plugin() -> Plugin {
                 name: "author-not-verifier",
                 summary: "No verdict at the change's head, and none it builds on, comes from the change's author.",
                 options: &[],
+                reads: &[],
                 judgment: Judgment::Facts(author_not_verifier),
             },
             RuleDefinition {
                 name: "pr-body-format",
                 summary: "The description is short and its headings are pstack's, in pstack's order.",
                 options: &[("max_lines", SettingKind::Number)],
+                reads: &[],
                 judgment: Judgment::Facts(pr_body_format),
             },
             RuleDefinition {
                 name: "description-says-why",
                 summary: "The description says why the change is needed.",
                 options: &[],
+                reads: &[],
                 judgment: Judgment::Answer(Asked {
                     ask: "Does this pull request description give a reason the change is needed, beyond describing what was changed?",
                     otherwise: "the description does not say why the change is needed",

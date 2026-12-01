@@ -1,5 +1,5 @@
 use mergelint_engine::{
-    Asked, Judgment, Plugin, PresetDefinition, RuleDefinition, approved, either,
+    Asked, Fact, Judgment, Plugin, PresetDefinition, RuleDefinition, approved, either,
 };
 use mergelint_model::{
     BUILT_ON_AT_MOST, Change, Found, NO_VERDICT, Options, Outcome, Record, RecordKind, Setting,
@@ -14,66 +14,84 @@ pub fn plugin() -> Plugin {
                 name: "checks-pass-at-head",
                 summary: "Every check the change needs passed at its head, recorded all at once or one by one.",
                 options: &[],
+                reads: &[],
                 judgment: Judgment::Facts(checks_pass_at_head),
             },
             RuleDefinition {
                 name: "ci-passes",
                 summary: "Every CI check the forge reports for the change's head passed.",
                 options: &[],
+                reads: &[],
                 judgment: Judgment::Facts(ci_passes),
             },
             RuleDefinition {
                 name: "verdict-covers-head",
                 summary: "The newest verdict recorded at the change's head passes.",
                 options: &[],
+                reads: &[],
                 judgment: Judgment::Facts(verdict_covers_head),
             },
             RuleDefinition {
                 name: "records-hold-together",
                 summary: "Every record on the change can be read.",
                 options: &[],
+                reads: &[],
                 judgment: Judgment::Facts(records_hold_together),
             },
             RuleDefinition {
                 name: "rules-not-loosened",
                 summary: "A change that loosens the rules in mergelint.toml is merged by a person, not landed, unless one of the people named approves it at its head.",
                 options: &[("people", SettingKind::Text)],
+                reads: &[],
                 judgment: Judgment::Facts(rules_not_loosened),
             },
             RuleDefinition {
                 name: "not-draft",
                 summary: "A pull request still marked as a draft does not merge.",
                 options: &[],
+                reads: &[],
                 judgment: Judgment::Facts(not_draft),
             },
             RuleDefinition {
                 name: "not-held",
                 summary: "A change carrying a label that holds it does not merge.",
                 options: &[("labels", SettingKind::Text)],
+                reads: &[],
                 judgment: Judgment::Facts(not_held),
             },
             RuleDefinition {
                 name: "targets-default-branch",
                 summary: "A pull request merges into the default branch.",
                 options: &[],
+                reads: &[],
                 judgment: Judgment::Facts(targets_default_branch),
             },
             RuleDefinition {
                 name: "conventional-title",
                 summary: "The title is a type, an optional scope and a summary, as in Conventional Commits: `fix(list): stop the flicker`.",
                 options: &[("types", SettingKind::Text)],
+                reads: &[],
                 judgment: Judgment::Facts(conventional_title),
             },
             RuleDefinition {
                 name: "small-change",
                 summary: "The change touches no more paths than the repository allows.",
                 options: &[("max_paths", SettingKind::Number)],
+                reads: &[],
                 judgment: Judgment::Facts(small_change),
+            },
+            RuleDefinition {
+                name: "up-to-date",
+                summary: "The head has every commit of the default branch, or all but as many as the repository allows.",
+                options: &[("behind_at_most", SettingKind::Number)],
+                reads: &[Fact::Behind],
+                judgment: Judgment::Facts(up_to_date),
             },
             RuleDefinition {
                 name: "one-behaviour",
                 summary: "The description describes one change in behaviour, not several.",
                 options: &[],
+                reads: &[],
                 judgment: Judgment::Answer(Asked {
                     ask: "Does this pull request description describe a single change in behaviour, counting the tests and documentation that go with it as part of that change, rather than several changes that could each stand alone?",
                     otherwise: "the description describes several changes that could each stand alone",
@@ -505,6 +523,42 @@ fn small_change(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
         format!("the change touches {paths} paths; the limit is {limit}"),
         "split it into changes that each do one thing, and land them one by one",
     )]
+}
+
+fn up_to_date(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
+    let allowed = match options.get("behind_at_most") {
+        Some(Setting::Number(commits)) => u64::try_from(*commits).unwrap_or_default(),
+        _ => 0,
+    };
+    let branch = change
+        .proposed
+        .default_branch
+        .as_deref()
+        .unwrap_or("the default branch");
+    match &change.proposed.behind {
+        None => Vec::new(),
+        Some(Err(reason)) => vec![Found::nobody(format!(
+            "how many commits of {branch} the head lacks is not known: {reason}"
+        ))],
+        Some(Ok(behind)) if *behind <= allowed => Vec::new(),
+        Some(Ok(behind)) => vec![Found::author(
+            format!(
+                "the head lacks {} of {branch}; this repository allows {}",
+                commits(*behind),
+                commits(allowed)
+            ),
+            &format!(
+                "bring {branch} into the change, by a rebase or a merge, push, then run `mergelint check <change>`"
+            ),
+        )],
+    }
+}
+
+fn commits(count: u64) -> String {
+    match count {
+        1 => "1 commit".to_owned(),
+        more => format!("{more} commits"),
+    }
 }
 
 fn description(change: &Change) -> String {

@@ -184,6 +184,12 @@ impl CommandForge {
                 Value::Bool(outside) => *outside,
                 _ => return Err(SourceError("from_outside is not true or false".to_owned())),
             },
+            behind: match &pull["behind"] {
+                Value::Null => None,
+                behind => Some(Ok(behind.as_u64().ok_or_else(|| {
+                    SourceError("behind is not a whole number of commits".to_owned())
+                })?)),
+            },
         };
         let pull = Pull {
             head,

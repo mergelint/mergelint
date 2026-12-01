@@ -52,6 +52,7 @@ pub fn plugin() -> Plugin {
             name: "author-not-verifier",
             summary: "No verdict at the change's head, and none it builds on, comes from the change's author.",
             options: &[],
+            reads: &[],
             judgment: Judgment::Facts(author_not_verifier),
         }],
         presets: vec![PresetDefinition { name: "recommended", levels: &[/* ... */] }],
@@ -71,6 +72,11 @@ pub fn plugin() -> Plugin {
   in between, or when no oracle is configured or it gave no answer).
 - A rule declares its options and their kinds. An option a rule does not
   declare, or of the wrong kind, is refused when the rules are resolved.
+- A rule names in `reads` the facts beyond the change it reads, such as
+  `Fact::Behind`, how many commits of the default branch its head lacks.
+  They are asked of the forge only while a rule in force reads them, so a
+  repository that turns none on asks for nothing more; `audit` asks for none
+  and drops what a forge gives with a merged change.
 - A preset is a list of rule ids and levels. It may name rules of other plugins.
 - Every rule is off until a preset the repository extends, or the repository's
   own `[rules]`, gives it a level. The repository's level wins over a preset's.
@@ -124,11 +130,13 @@ An adapter implements, for one outside system, the ports that system answers.
 | Path | Port | Reaches |
 | --- | --- | --- |
 | `adapters/command` | `ChangeSource`, `RulesSource`, `MergedSource`, `RecordWriter`, `Lander` | whatever forge an executable named in `mergelint.toml` speaks for, over JSON; see [forge-command.md](forge-command.md) |
-| `adapters/github` | `ChangeSource`, `RulesSource`, `MergedSource`, `RecordWriter`, `Lander`, `Releases` | a pull request or a commit with its comments, files, CI results and approvals; the default branch's `mergelint.toml`; the changes that landed last; writing a comment, completing the one just written, and folding outdated ones; merging a pull request or moving the default branch to a commit; marking a draft pull request ready for review. One set of queries, sent either with a token over HTTP or through `gh api` |
+| `adapters/github` | `ChangeSource`, `RulesSource`, `MergedSource`, `RecordWriter`, `Lander`, `Releases` | a pull request or a commit with its comments, files, CI results and approvals, and how far its head is behind the default branch; the default branch's `mergelint.toml`; the changes that landed last; writing a comment, completing the one just written, and folding outdated ones; merging a pull request or moving the default branch to a commit; marking a draft pull request ready for review. One set of queries, sent either with a token over HTTP or through `gh api` |
 | `adapters/local` | `Checkout`, `Runner`, `PassCache`, `RuleCommand`, `Installer` | this machine: the commit checked out, whether it is clean, the tree of its files and the files the work touches, through git; a command, through `sh`; passes remembered under `.git/mergelint/`; a rule's own command, given the change on standard input |
 | `adapters/jev` | `Oracle` | TypeSafe's Jev over HTTP: one question as one Noul, the probability of yes back |
 
-Ports that exist: `ChangeSource` (a change and its records, by reference),
+Ports that exist: `ChangeSource` (a change and its records, by reference,
+and, asked only when a rule in force reads it, how many commits of the
+default branch its head lacks),
 `RulesSource` (the `mergelint.toml` on the default branch, or at a commit),
 `MergedSource` (the changes merged last),
 `RecordWriter` (a comment onto a change, completing the comment just written,

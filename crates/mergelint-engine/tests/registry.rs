@@ -46,18 +46,21 @@ fn sample() -> Plugin {
                 name: "always",
                 summary: "Always finds something.",
                 options: &[("word", SettingKind::Text)],
+                reads: &[],
                 judgment: Judgment::Facts(always),
             },
             RuleDefinition {
                 name: "never",
                 summary: "Never finds anything.",
                 options: &[],
+                reads: &[],
                 judgment: Judgment::Facts(never),
             },
             RuleDefinition {
                 name: "kind",
                 summary: "The description is kind.",
                 options: &[],
+                reads: &[],
                 judgment: Judgment::Answer(Asked {
                     ask: "Is this text kind?",
                     otherwise: "the description is not kind",

@@ -165,7 +165,7 @@ pub fn verify_start(
         standing,
     };
     let nothing_owed = bench.rules.is_some_and(|rules| {
-        let before = crate::guarded(bench.askers, &before);
+        let before = crate::collected(bench.askers, bench.changes, reference, rules, &before);
         let answers = crate::asked(bench.askers, rules, &before, crate::Stage::Judging);
         next(&evaluate(&before, rules, &answers)) == Next::Done
     });
