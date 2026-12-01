@@ -283,8 +283,9 @@ denied, the tests, then `cargo xtask rules`:
 - no comments in Rust other than doc comments and `// SAFETY:`
 - no lint levels set in code
 - every workflow under `.github/workflows`, `.yml` or `.yaml`, runs its steps
-  in bash with `pipefail`: it sets `defaults: run: shell: bash`, and no job or
-  step names another shell, so a failed command in a pipe fails its step
+  in bash with `pipefail`: read as YAML, however it is spelled, it sets
+  `defaults: run: shell: bash`, and no job's `defaults` and no step's `shell`
+  names anything but `bash`, so a failed command in a pipe fails its step
 - in the pages under `docs/` and `skills/` and at the root, every block of
   code is closed by a fence on a line of its own
 - the release targets are named alike by the release workflow, `install.sh`
