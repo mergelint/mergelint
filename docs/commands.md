@@ -852,6 +852,18 @@ nothing away. In Rust, Python and Go a test skipped is still there, for
 `audit` are as for `mergelint/tests-not-skipped`: while a file's lines are
 left out, no count is made, since a test may have moved there.
 
+`mergelint/lints-not-silenced`, off unless the repository turns it on, stops
+a change that adds a line silencing a linter or a type checker: one that
+begins with `#[allow(`, `#![allow(`, `#[expect(` or `#![expect(` in `.rs`; a
+comment, from `#` on, with `noqa`, `type: ignore`, `pylint: disable` or
+`pyright: ignore` in `.py`; `//nolint` in `.go`; a comment, from `//` or
+`/*` on, with `eslint-disable`, `@ts-ignore`, `@ts-expect-error`,
+`@ts-nocheck`, `biome-ignore` or `oxlint-disable` in the scripts above. A
+comment is found from where its mark first appears on the line, so one
+inside a string can be taken for a comment. As for
+`mergelint/tests-not-skipped`, a line the change also removes is not counted,
+and `people`, lines left out and `audit` work the same way.
+
 ## `mergelint check`
 
 Run at the root of a checkout, where `mergelint.toml` is. Runs every

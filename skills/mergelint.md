@@ -337,7 +337,8 @@ the merge. It does not mean you may skip a step the user asked for.
 - Never skip, ignore, focus or delete a test to get a check to pass. When
   `mergelint/tests-not-skipped` names a line, or `mergelint/tests-not-removed`
   says tests were taken away, put them back, or tell the user why they
-  cannot stay and let them decide.
+  cannot stay and let them decide. The same goes for a linter silenced, which
+  `mergelint/lints-not-silenced` finds: fix what it found instead.
 - Never approve a pull request on the forge, even when the account you work
   through may. An approval is a person's decision, and one of the `people`
   of `mergelint/rules-not-loosened`, or of a rule that requires `approval`,
