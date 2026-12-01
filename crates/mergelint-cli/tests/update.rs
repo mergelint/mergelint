@@ -186,6 +186,12 @@ fn update_reaches_the_release_through_the_github_cli_and_refuses_a_download_that
     .unwrap();
     fs::write(root.join("asset-11"), older).unwrap();
     let original = fs::read(&binary).unwrap();
+    let unseen = "{\"message\":\"Not Found\"}".to_owned();
+    let (url, heard) = http(vec![
+        ("404 Not Found", unseen.clone()),
+        ("404 Not Found", unseen),
+    ])
+    .unwrap();
     let through_gh = |arguments: &[&str]| {
         Command::new(&binary)
             .args(arguments)
@@ -195,6 +201,7 @@ fn update_reaches_the_release_through_the_github_cli_and_refuses_a_download_that
             )
             .env_remove("GITHUB_TOKEN")
             .env_remove("GH_TOKEN")
+            .env("GITHUB_API_URL", &url)
             .env("MERGELINT_RELEASES", "acme/mergelint")
             .output()
             .unwrap()
@@ -219,6 +226,14 @@ fn update_reaches_the_release_through_the_github_cli_and_refuses_a_download_that
     .unwrap();
     let updated = through_gh(&["update"]);
     assert_eq!(text(updated.stderr), "");
+    let heard = heard.join().unwrap();
+    assert_eq!(heard.len(), 2);
+    assert!(heard.iter().all(|request| {
+        request
+            .head
+            .starts_with("get /repos/acme/mergelint/releases/latest http/1.1\r\n")
+            && !request.head.contains("authorization:")
+    }));
     let now = Command::new(&binary).arg("--version").output().unwrap();
     assert_eq!(text(now.stdout), "mergelint 9.9.9\n");
     let leftovers = fs::read_dir(&root)
@@ -232,4 +247,36 @@ fn update_reaches_the_release_through_the_github_cli_and_refuses_a_download_that
         })
         .count();
     assert_eq!(leftovers, 0);
+}
+
+#[test]
+fn update_reads_a_public_release_without_a_token_or_the_github_cli() {
+    let binary = installed("update-anonymous");
+    let sums = format!("{}  mergelint-{}\n", sum(NEWER), target());
+    let (url, heard) = http(vec![
+        ("200 OK", release("v9.9.9")),
+        ("200 OK", sums),
+        ("200 OK", NEWER.to_owned()),
+    ])
+    .unwrap();
+    let updated = Command::new(&binary)
+        .arg("update")
+        .env("PATH", "/usr/bin:/bin")
+        .env_remove("GITHUB_TOKEN")
+        .env_remove("GH_TOKEN")
+        .env("GITHUB_API_URL", &url)
+        .env("MERGELINT_RELEASES", "acme/mergelint")
+        .output()
+        .unwrap();
+    assert_eq!(text(updated.stderr), "");
+    assert!(text(updated.stdout).starts_with("updated mergelint "));
+    let heard = heard.join().unwrap();
+    assert_eq!(heard.len(), 3);
+    assert!(
+        heard
+            .iter()
+            .all(|request| !request.head.contains("authorization:"))
+    );
+    let now = Command::new(&binary).arg("--version").output().unwrap();
+    assert_eq!(text(now.stdout), "mergelint 9.9.9\n");
 }

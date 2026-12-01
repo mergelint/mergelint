@@ -1065,8 +1065,9 @@ the skill for agents changes with it: `mergelint skill` prints the one for 0.2.0
 ```
 
 It reads the newest release of `mergelint/mergelint`, or of the repository
-`MERGELINT_RELEASES` names, through the token in `GITHUB_TOKEN` or `GH_TOKEN`,
-or else the GitHub CLI, as the other commands reach GitHub. A release holds
+`MERGELINT_RELEASES` names, with the token in `GITHUB_TOKEN` or `GH_TOKEN`.
+Without one it reads the release as anyone may read a public repository's,
+and when that fails, as for a private one, through the GitHub CLI. A release holds
 one binary for each machine it is built for, named `mergelint-<target>`
 (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-musl`,
 `x86_64-unknown-linux-musl`), and `SHA256SUMS`. It downloads the one for this

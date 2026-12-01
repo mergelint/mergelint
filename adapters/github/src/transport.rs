@@ -43,7 +43,7 @@ impl Endpoints {
 #[derive(Clone)]
 pub struct Http {
     endpoints: Endpoints,
-    token: String,
+    token: Option<String>,
     agent: ureq::Agent,
 }
 
@@ -58,6 +58,14 @@ impl fmt::Debug for Http {
 
 impl Http {
     pub fn new(endpoints: Endpoints, token: &str) -> Self {
+        Self::reaching(endpoints, Some(token.to_owned()))
+    }
+
+    pub fn anonymous(endpoints: Endpoints) -> Self {
+        Self::reaching(endpoints, None)
+    }
+
+    fn reaching(endpoints: Endpoints, token: Option<String>) -> Self {
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(60)))
             .http_status_as_error(false)
@@ -65,8 +73,15 @@ impl Http {
             .new_agent();
         Self {
             endpoints,
-            token: token.to_owned(),
+            token,
             agent,
+        }
+    }
+
+    fn authorized<B>(&self, request: ureq::RequestBuilder<B>) -> ureq::RequestBuilder<B> {
+        match &self.token {
+            Some(token) => request.header("Authorization", format!("Bearer {token}")),
+            None => request,
         }
     }
 
@@ -101,9 +116,7 @@ impl Http {
     }
 
     fn send(&self, url: &str, body: &Value) -> Result<Value, SourceError> {
-        self.agent
-            .post(url)
-            .header("Authorization", format!("Bearer {}", self.token))
+        self.authorized(self.agent.post(url))
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", "mergelint")
             .send_json(body)
@@ -118,9 +131,7 @@ impl Transport for Http {
     }
 
     fn get(&self, path: &str) -> Result<Value, SourceError> {
-        self.agent
-            .get(format!("{}/{path}", self.endpoints.rest))
-            .header("Authorization", format!("Bearer {}", self.token))
+        self.authorized(self.agent.get(format!("{}/{path}", self.endpoints.rest)))
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", "mergelint")
             .call()
@@ -134,9 +145,7 @@ impl Transport for Http {
 
     fn download(&self, path: &str) -> Result<Vec<u8>, SourceError> {
         let mut response = self
-            .agent
-            .get(format!("{}/{path}", self.endpoints.rest))
-            .header("Authorization", format!("Bearer {}", self.token))
+            .authorized(self.agent.get(format!("{}/{path}", self.endpoints.rest)))
             .header("Accept", "application/octet-stream")
             .header("User-Agent", "mergelint")
             .call()
@@ -153,9 +162,7 @@ impl Transport for Http {
     }
 
     fn patch(&self, path: &str, body: &Value) -> Result<Value, SourceError> {
-        self.agent
-            .patch(format!("{}/{path}", self.endpoints.rest))
-            .header("Authorization", format!("Bearer {}", self.token))
+        self.authorized(self.agent.patch(format!("{}/{path}", self.endpoints.rest)))
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", "mergelint")
             .send_json(body)
@@ -164,9 +171,7 @@ impl Transport for Http {
     }
 
     fn put(&self, path: &str, body: &Value) -> Result<Value, SourceError> {
-        self.agent
-            .put(format!("{}/{path}", self.endpoints.rest))
-            .header("Authorization", format!("Bearer {}", self.token))
+        self.authorized(self.agent.put(format!("{}/{path}", self.endpoints.rest)))
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", "mergelint")
             .send_json(body)

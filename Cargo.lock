@@ -365,7 +365,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "mergelint-adapter-command"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "mergelint-fakes",
  "mergelint-model",
@@ -375,7 +375,7 @@ dependencies = [
 
 [[package]]
 name = "mergelint-adapter-github"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "mergelint-fakes",
  "mergelint-model",
@@ -386,7 +386,7 @@ dependencies = [
 
 [[package]]
 name = "mergelint-adapter-jev"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "mergelint-fakes",
  "mergelint-model",
@@ -397,7 +397,7 @@ dependencies = [
 
 [[package]]
 name = "mergelint-adapter-local"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "mergelint-model",
  "mergelint-ports",
@@ -407,7 +407,7 @@ dependencies = [
 
 [[package]]
 name = "mergelint-cli"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "mergelint-adapter-command",
  "mergelint-adapter-github",
@@ -427,7 +427,7 @@ dependencies = [
 
 [[package]]
 name = "mergelint-config"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "mergelint-model",
  "serde",
@@ -436,25 +436,25 @@ dependencies = [
 
 [[package]]
 name = "mergelint-engine"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "mergelint-model",
 ]
 
 [[package]]
 name = "mergelint-fakes"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "mergelint-model"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "mergelint-plugin-mergelint"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "mergelint-engine",
  "mergelint-model",
@@ -462,7 +462,7 @@ dependencies = [
 
 [[package]]
 name = "mergelint-plugin-pstack"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "mergelint-engine",
  "mergelint-model",
@@ -471,14 +471,14 @@ dependencies = [
 
 [[package]]
 name = "mergelint-ports"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "mergelint-model",
 ]
 
 [[package]]
 name = "mergelint-runtime"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "mergelint-config",
  "mergelint-engine",
@@ -986,7 +986,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde_json",
 ]

@@ -3,7 +3,7 @@ name: mergelint
 description: Use mergelint to check, record and judge a change on its way to main, in a repository that has a mergelint.toml at its root, or when the user asks to set mergelint up. There, use it before saying a change is done or ready, when opening or updating a pull request, when asked to verify or review someone else's pull request, and before merging anything.
 license: MIT OR Apache-2.0
 metadata:
-  version: "0.2.0"
+  version: "0.2.1"
 ---
 
 # mergelint
@@ -35,12 +35,10 @@ repository has a `mergelint.toml`. Ask mergelint and repeat what it says.
    user when you may not install software:
 
    ```sh
-   gh release download --repo mergelint/mergelint --pattern install.sh --output - | sh
+   curl -fsSL https://github.com/mergelint/mergelint/releases/latest/download/install.sh | sh
    ```
 
-   It puts `mergelint` in `~/.local/bin`; once the repository is public,
-   `curl -fsSL https://github.com/mergelint/mergelint/releases/latest/download/install.sh | sh`
-   does the same.
+   It puts `mergelint` in `~/.local/bin`.
 
 3. This skill is for the version in its `metadata` above. When
    `mergelint --version` says another, the commands may differ from what is
