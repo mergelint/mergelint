@@ -1,8 +1,8 @@
 #!/bin/sh
 # Installs mergelint from its GitHub releases. Run it as
-#   gh release download --repo mergelint/mergelint --pattern install.sh --output - | sh
-# or, once the repository is public,
 #   curl -fsSL https://github.com/mergelint/mergelint/releases/latest/download/install.sh | sh
+# It downloads with curl, and through the GitHub CLI when curl cannot, as for
+# a private repository named in MERGELINT_RELEASES.
 # MERGELINT_VERSION picks a release, such as v0.2.0, instead of the newest;
 # MERGELINT_INSTALL_DIR the folder, $HOME/.local/bin when unset;
 # MERGELINT_RELEASES the repository, mergelint/mergelint when unset.
@@ -27,26 +27,31 @@ binary="mergelint-$target"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT INT TERM
 
-if command -v gh >/dev/null 2>&1; then
-  if [ -n "$version" ]; then
-    gh release download "$version" --repo "$repository" --pattern "$binary" --pattern SHA256SUMS --dir "$scratch" ||
-      fail "the GitHub CLI could not download $binary of $version from $repository"
-  else
-    gh release download --repo "$repository" --pattern "$binary" --pattern SHA256SUMS --dir "$scratch" ||
-      fail "the GitHub CLI could not download $binary from $repository; is it logged in, or GH_TOKEN set?"
-  fi
-elif command -v curl >/dev/null 2>&1; then
-  if [ -n "$version" ]; then
-    base="https://github.com/$repository/releases/download/$version"
-  else
-    base="https://github.com/$repository/releases/latest/download"
-  fi
-  for file in "$binary" SHA256SUMS; do
-    curl -fsSL --retry 3 -o "$scratch/$file" "$base/$file" ||
-      fail "could not download $base/$file; a private repository needs the GitHub CLI, logged in or with GH_TOKEN set"
-  done
+if [ -n "$version" ]; then
+  base="https://github.com/$repository/releases/download/$version"
 else
-  fail "neither the GitHub CLI (gh) nor curl is installed"
+  base="https://github.com/$repository/releases/latest/download"
+fi
+
+fetched() {
+  command -v curl >/dev/null 2>&1 || return 1
+  for file in "$binary" SHA256SUMS; do
+    curl -fsSL --retry 3 -o "$scratch/$file" "$base/$file" || return 1
+  done
+}
+
+if fetched; then
+  :
+elif command -v gh >/dev/null 2>&1; then
+  if [ -n "$version" ]; then
+    gh release download "$version" --repo "$repository" --pattern "$binary" --pattern SHA256SUMS --dir "$scratch" --clobber ||
+      fail "neither curl nor the GitHub CLI could download $binary of $version from $repository"
+  else
+    gh release download --repo "$repository" --pattern "$binary" --pattern SHA256SUMS --dir "$scratch" --clobber ||
+      fail "neither curl nor the GitHub CLI could download $binary from $repository; for a private repository, log the GitHub CLI in or set GH_TOKEN"
+  fi
+else
+  fail "could not download $binary from $base with curl, and the GitHub CLI (gh) is not installed"
 fi
 
 expected="$(awk -v name="$binary" '$2 == name || $2 == "*" name { print $1 }' "$scratch/SHA256SUMS")"

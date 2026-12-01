@@ -35,12 +35,10 @@ repository has a `mergelint.toml`. Ask mergelint and repeat what it says.
    user when you may not install software:
 
    ```sh
-   gh release download --repo mergelint/mergelint --pattern install.sh --output - | sh
+   curl -fsSL https://github.com/mergelint/mergelint/releases/latest/download/install.sh | sh
    ```
 
-   It puts `mergelint` in `~/.local/bin`; once the repository is public,
-   `curl -fsSL https://github.com/mergelint/mergelint/releases/latest/download/install.sh | sh`
-   does the same.
+   It puts `mergelint` in `~/.local/bin`.
 
 3. This skill is for the version in its `metadata` above. When
    `mergelint --version` says another, the commands may differ from what is

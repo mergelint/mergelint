@@ -33,6 +33,16 @@ fn released(root: &Path, sums: impl Fn(&[u8]) -> String) {
     .unwrap();
     script(
         &root.join("tools"),
+        "curl",
+        &format!(
+            "printf '%s\\n' \"$@\" >> '{}/fetched'\nwhile [ \"$#\" -gt 0 ]; do case \"$1\" in -o) out=\"$2\"; shift ;; *) url=\"$1\" ;; esac; shift; done\n/bin/cp '{}'/\"${{url##*/}}\" \"$out\"",
+            root.display(),
+            shelf.display()
+        ),
+    )
+    .unwrap();
+    script(
+        &root.join("tools"),
         "gh",
         &format!(
             "printf '%s\\n' \"$@\" > '{}/asked'\nwhile [ \"$#\" -gt 0 ]; do case \"$1\" in --dir) dir=\"$2\"; shift ;; esac; shift; done\n/bin/cp '{}'/* \"$dir\"/",
@@ -79,14 +89,16 @@ fn install_puts_the_binary_for_this_machine_in_place_once_its_checksum_holds() {
         )),
         "{said}"
     );
-    let asked = fs::read_to_string(root.join("asked")).unwrap();
-    assert!(
-        asked.starts_with(&format!(
-            "release\ndownload\n--repo\nmergelint/mergelint\n--pattern\nmergelint-{}\n--pattern\nSHA256SUMS\n",
-            target()
-        )),
-        "{asked}"
-    );
+    let fetched = fs::read_to_string(root.join("fetched")).unwrap();
+    for file in [format!("mergelint-{}", target()), "SHA256SUMS".to_owned()] {
+        assert!(
+            fetched.contains(&format!(
+                "https://github.com/mergelint/mergelint/releases/latest/download/{file}\n"
+            )),
+            "{fetched}"
+        );
+    }
+    assert!(!root.join("asked").exists());
     let version = Command::new(root.join("bin/mergelint"))
         .arg("--version")
         .output()
@@ -112,4 +124,23 @@ fn install_refuses_a_download_whose_checksum_differs_and_installs_nothing() {
         "{said}"
     );
     assert!(!root.join("bin/mergelint").exists());
+}
+
+#[test]
+fn install_downloads_through_the_github_cli_when_curl_cannot() {
+    let root = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "install-through-gh").unwrap();
+    released(&root, sum);
+    script(&root.join("tools"), "curl", "exit 22").unwrap();
+    let installed = install(&root);
+    let said = String::from_utf8(installed.stderr).unwrap();
+    assert_eq!(installed.status.code(), Some(0), "{said}");
+    let asked = fs::read_to_string(root.join("asked")).unwrap();
+    assert!(
+        asked.starts_with(&format!(
+            "release\ndownload\n--repo\nmergelint/mergelint\n--pattern\nmergelint-{}\n--pattern\nSHA256SUMS\n",
+            target()
+        )),
+        "{asked}"
+    );
+    assert!(root.join("bin/mergelint").exists());
 }

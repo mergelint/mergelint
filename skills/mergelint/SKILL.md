@@ -21,12 +21,10 @@ installed, so it always matches the commands that are there.
    install software:
 
    ```sh
-   gh release download --repo mergelint/mergelint --pattern install.sh --output - | sh
+   curl -fsSL https://github.com/mergelint/mergelint/releases/latest/download/install.sh | sh
    ```
 
-   It puts `mergelint` in `~/.local/bin`; once the repository is public,
-   `curl -fsSL https://github.com/mergelint/mergelint/releases/latest/download/install.sh | sh`
-   does the same.
+   It puts `mergelint` in `~/.local/bin`.
 
 In a repository that has a `mergelint.toml`, never say a change is done,
 ready or mergeable on your own judgement. Ask mergelint and repeat what it

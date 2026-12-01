@@ -78,19 +78,14 @@ other forge through a command a repository names.
 ## Install
 
 ```sh
-gh release download --repo mergelint/mergelint --pattern install.sh --output - | sh
+curl -fsSL https://github.com/mergelint/mergelint/releases/latest/download/install.sh | sh
 ```
 
 The script downloads the binary built for this machine (macOS or Linux, Apple
 silicon, ARM or x86-64), checks its SHA-256 against the release's
 `SHA256SUMS`, and puts it in `~/.local/bin`, or in `MERGELINT_INSTALL_DIR`.
-`MERGELINT_VERSION=v0.2.0` installs that release instead of the newest. The
-GitHub CLI reaches the repository while it is private, logged in or with
-`GH_TOKEN` set; once it is public, `curl` does too:
-
-```sh
-curl -fsSL https://github.com/mergelint/mergelint/releases/latest/download/install.sh | sh
-```
+`MERGELINT_VERSION=v0.2.0` installs that release instead of the newest. Where
+`curl` cannot download, it tries the GitHub CLI.
 
 After that, `mergelint update` installs each newer release in place, and
 `mergelint doctor` says what is set up and what to fix.
@@ -137,8 +132,7 @@ In Claude Code, as a plugin:
 ```
 
 `plugin.json` at the root makes the repository a Codex plugin with the same
-skill. Each of these reads the repository, so while it is private they need
-to be able to read it, through `gh` or git's own credentials.
+skill.
 
 What these install is short: when mergelint applies, how to install it, and
 to run `mergelint skill`, which prints the rest for the version installed. So
