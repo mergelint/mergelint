@@ -97,12 +97,12 @@ After that, `mergelint update` installs each newer release in place, and
 mergelint reads each change, and writes its records as comments, on GitHub.
 It calls GitHub's API with the token in `GITHUB_TOKEN` or `GH_TOKEN` when one
 is set, and otherwise goes through the GitHub CLI, signed in with
-`gh auth login`. The repository is the one the `origin` remote points at, or
-the one `GITHUB_REPOSITORY` names as `owner/name`. For a repository on GitHub
-Enterprise Server, the token is used once `GITHUB_API_URL` and
-`GITHUB_GRAPHQL_URL` name the server's API; until then mergelint goes through
-the GitHub CLI signed in to that host. `GITHUB_SERVER_URL` names the host a
-`GITHUB_REPOSITORY` is on.
+`gh auth login`. The repository is the one `GITHUB_REPOSITORY` names as
+`owner/name`, or else the one the `origin` remote points at. For a repository
+on GitHub Enterprise Server, the token is used once `GITHUB_API_URL` names
+the server's API, and `GITHUB_GRAPHQL_URL` its GraphQL address where that is
+not the usual one; until then mergelint goes through the GitHub CLI signed in
+to that host. `GITHUB_SERVER_URL` names the host a `GITHUB_REPOSITORY` is on.
 
 In GitHub Actions, mergelint needs nothing installed besides itself; give it
 the job's token as `GITHUB_TOKEN` in the step's `env`. Judging only reads:

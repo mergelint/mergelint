@@ -378,15 +378,19 @@ applies:
 1. The command under `[forge] command` in `mergelint.toml`, when there is one.
    See [forge-command.md](forge-command.md).
 2. GitHub's API, directly, when `GITHUB_TOKEN` or `GH_TOKEN` is set and the
-   repository is known: from `GITHUB_REPOSITORY`, or from the `origin` remote
-   when it is on github.com. `GITHUB_API_URL` and `GITHUB_GRAPHQL_URL` name
-   another host, and with `GITHUB_REPOSITORY` the host the repository is on
-   is the one `GITHUB_SERVER_URL` names, github.com without it; a value that
-   is not the address of a host, as `https://github.example.com` is, is
-   refused. This is what runs in GitHub Actions with nothing installed.
-3. The GitHub CLI, `gh`, installed and signed in.
+   repository is on github.com, or on another host whose API
+   `GITHUB_API_URL` names. The repository is the one `GITHUB_REPOSITORY`
+   names, or else the `origin` remote's. `GITHUB_GRAPHQL_URL` names the
+   GraphQL address where it does not follow from `GITHUB_API_URL`
+   (`https://<host>/api/graphql` for `https://<host>/api/v3`). With
+   `GITHUB_REPOSITORY`, the host the repository is on is the one
+   `GITHUB_SERVER_URL` names, github.com without it; a value that is not the
+   address of a host, as `https://github.example.com` is, is refused. This is
+   what runs in GitHub Actions with nothing installed.
+3. The GitHub CLI, `gh`, installed and signed in to the repository's host.
 
-So `gh` is needed only when there is no token. Naming the repository from the
+So `gh` is needed only when there is no token, or when the repository is on
+another host and `GITHUB_API_URL` is not set. Naming the repository from the
 `origin` remote needs `git`; on a machine without `git`, set
 `GITHUB_REPOSITORY`. `mergelint check` without a pull request, and
 `mergelint rules`, reach nothing.
