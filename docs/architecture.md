@@ -267,10 +267,13 @@ an oracle is asked, and the engine judges what it printed.
 Linux runner that holds no secret of the repository. `main`'s ruleset requires
 it to pass. `.github/workflows/mergelint.yml` judges each pull request with the
 newest release, by the rules on the default branch, and writes what
-`can-merge` and `next` say to the run's summary; it fails only when mergelint
-cannot judge, so it never holds `mergelint/ci-passes` against itself. CodeQL's
+`can-merge` and `next` say to the run's summary, as of the last time it ran,
+when the pull request was opened, reopened, marked ready or pushed to; it fails
+when mergelint is not installed or answers neither 0 nor 1, and never because
+a change cannot merge yet, so it never holds `mergelint/ci-passes` against
+itself. CodeQL's
 default setup scans the code, and Dependabot proposes newer dependencies and
-actions each week. It runs
+actions each week. `cargo xtask check` runs
 `cargo fmt --check`, clippy with warnings denied,
 clippy again on library and binary code with `unwrap`, `expect` and `panic`
 denied, the tests, then `cargo xtask rules`:
@@ -279,6 +282,9 @@ denied, the tests, then `cargo xtask rules`:
 - purity of the pure crates
 - no comments in Rust other than doc comments and `// SAFETY:`
 - no lint levels set in code
+- every workflow under `.github/workflows`, `.yml` or `.yaml`, runs its steps
+  in bash with `pipefail`: it sets `defaults: run: shell: bash`, and no job or
+  step names another shell, so a failed command in a pipe fails its step
 - in the pages under `docs/` and `skills/` and at the root, every block of
   code is closed by a fence on a line of its own
 - the release targets are named alike by the release workflow, `install.sh`

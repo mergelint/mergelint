@@ -1,13 +1,19 @@
 # Judges each pull request with the newest release of mergelint, by the rules
 # on the default branch, and writes what `can-merge` and `next` say to the
-# run's summary. It fails only when mergelint cannot judge (exit 3): a change
-# that cannot merge yet is waiting for its checks or its verdict, and failing
-# here would only hold mergelint/ci-passes against itself.
+# run's summary, as of the last time it ran: when the pull request was
+# opened, reopened, marked ready or pushed to. It fails when mergelint is not
+# installed or does not answer with 0 or 1: a change that cannot merge yet (1)
+# is waiting for its checks or its verdict, and failing then would only hold
+# mergelint/ci-passes against itself.
 name: mergelint
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+
+defaults:
+  run:
+    shell: bash
 
 permissions:
   contents: read
@@ -55,6 +61,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           echo "$judged"
-          if [ "$code" -eq 3 ]; then
+          if [ "$code" -ne 0 ] && [ "$code" -ne 1 ]; then
+            echo "mergelint could not judge pull request $NUMBER (exit $code)" >&2
             exit 1
           fi
