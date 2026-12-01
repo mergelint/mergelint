@@ -1330,4 +1330,10 @@ fn a_head_lacks_no_more_commits_of_the_default_branch_than_the_repository_allows
         owed_when(Err("not compared".to_owned())),
         [mergelint_model::Role::Nobody]
     );
+    let negative = set(&[("behind_at_most", mergelint_model::Setting::Number(-1))]);
+    assert!(lacking(Some(Ok(0)), negative.clone()).is_empty());
+    assert_eq!(
+        lacking(Some(Ok(1)), negative)[0].0,
+        "the head lacks 1 commit of main; this repository allows 0 commits"
+    );
 }

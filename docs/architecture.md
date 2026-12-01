@@ -52,6 +52,7 @@ pub fn plugin() -> Plugin {
             name: "author-not-verifier",
             summary: "No verdict at the change's head, and none it builds on, comes from the change's author.",
             options: &[],
+            reads: &[],
             judgment: Judgment::Facts(author_not_verifier),
         }],
         presets: vec![PresetDefinition { name: "recommended", levels: &[/* ... */] }],
@@ -71,6 +72,11 @@ pub fn plugin() -> Plugin {
   in between, or when no oracle is configured or it gave no answer).
 - A rule declares its options and their kinds. An option a rule does not
   declare, or of the wrong kind, is refused when the rules are resolved.
+- A rule names in `reads` the facts beyond the change it reads, such as
+  `Fact::Behind`, how many commits of the default branch its head lacks.
+  They are asked of the forge only while a rule in force reads them, so a
+  repository that turns none on asks for nothing more; `audit` asks for none
+  and drops what a forge gives with a merged change.
 - A preset is a list of rule ids and levels. It may name rules of other plugins.
 - Every rule is off until a preset the repository extends, or the repository's
   own `[rules]`, gives it a level. The repository's level wins over a preset's.

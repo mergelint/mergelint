@@ -785,14 +785,17 @@ finding asks the author to split the change.
 
 `mergelint/up-to-date`, off unless the repository turns it on, stops a change
 whose head lacks commits of the default branch, or more of them than
-`behind_at_most = 3` allows. Its checks then ran without what landed since,
-and two changes that each pass alone can fail together. The finding asks the
+`behind_at_most = 3` allows; a negative one allows none. Its checks then ran
+without what landed since, and two changes that each pass alone can fail
+together. It counts commits, not what they bring: a head that lacks only
+the merges of changes it is stacked on lacks them too. The finding asks the
 author to bring the default branch in and check again; where verdicts carry
 across a rebase, the verdict comes along. How far behind the head is is asked
 of the forge only while this rule is on: GitHub compares the default branch
 with the head, and a `[forge] command` gives it as `"behind"`. When it cannot
 be told, the rule says so and stops the change. `audit` does not judge it: a
-change already landed is not compared with what landed after it.
+change already landed is not compared with what landed after it, and a
+`"behind"` a forge command gives with one is not read.
 
 A change whose files are listed only in part is not
 judged: a rule limited to some paths could be skipped without anyone knowing.

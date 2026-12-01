@@ -527,7 +527,7 @@ fn small_change(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
 
 fn up_to_date(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
     let allowed = match options.get("behind_at_most") {
-        Some(Setting::Number(commits)) => *commits,
+        Some(Setting::Number(commits)) => u64::try_from(*commits).unwrap_or_default(),
         _ => 0,
     };
     let branch = change
@@ -540,12 +540,12 @@ fn up_to_date(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
         Some(Err(reason)) => vec![Found::nobody(format!(
             "how many commits of {branch} the head lacks is not known: {reason}"
         ))],
-        Some(Ok(behind)) if i64::try_from(*behind).unwrap_or(i64::MAX) <= allowed => Vec::new(),
+        Some(Ok(behind)) if *behind <= allowed => Vec::new(),
         Some(Ok(behind)) => vec![Found::author(
             format!(
                 "the head lacks {} of {branch}; this repository allows {}",
                 commits(*behind),
-                commits(u64::try_from(allowed).unwrap_or_default())
+                commits(allowed)
             ),
             &format!(
                 "bring {branch} into the change, by a rebase or a merge, push, then run `mergelint check <change>`"

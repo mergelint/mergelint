@@ -69,6 +69,7 @@ with `--outside`. Leave it out only where nobody else can propose a change.
 `"behind"` is optional: how many commits of the default branch the head
 does not have, a whole number. `mergelint/up-to-date` reads it, and stops
 the change when it is left out, since nobody can say the head is current.
+It is not read for a merged change.
 
 `"commits"` is optional: how many commits the change is. With it, what
 mergelint writes says that a change is the last of several commits. `"base"`,

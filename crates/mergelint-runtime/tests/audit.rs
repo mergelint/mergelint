@@ -21,6 +21,11 @@ fn change(body: &str) -> Change {
     }
 }
 
+fn behind_by_five(mut change: Change) -> Change {
+    change.proposed.behind = Some(Ok(5));
+    change
+}
+
 #[derive(Debug)]
 struct History {
     asked: Cell<usize>,
@@ -38,7 +43,7 @@ impl MergedSource for History {
             landed_ci: None,
         };
         Ok(vec![
-            merged("#3", Ok(change("explained"))),
+            merged("#3", Ok(behind_by_five(change("explained")))),
             merged("#2", Ok(change(""))),
             merged("#1", Err(SourceError("too large".to_owned()))),
         ])

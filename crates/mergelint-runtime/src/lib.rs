@@ -200,14 +200,20 @@ pub fn audit(
                 .and_then(|change| change.span.as_ref())
                 .map(|span| span.commits),
             outcome: merged.change.map(|change| {
+                let landed = landed(change);
                 evaluate(
-                    &change,
+                    &landed,
                     &ruleset,
-                    &asked(askers, &ruleset, &change, Stage::Judging),
+                    &asked(askers, &ruleset, &landed, Stage::Judging),
                 )
             }),
         })
         .collect())
+}
+
+fn landed(mut change: Change) -> Change {
+    change.proposed.behind = None;
+    change
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
