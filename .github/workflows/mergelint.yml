@@ -1,0 +1,60 @@
+# Judges each pull request with the newest release of mergelint, by the rules
+# on the default branch, and writes what `can-merge` and `next` say to the
+# run's summary. It fails only when mergelint cannot judge (exit 3): a change
+# that cannot merge yet is waiting for its checks or its verdict, and failing
+# here would only hold mergelint/ci-passes against itself.
+name: mergelint
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  checks: read
+  statuses: read
+
+concurrency:
+  group: mergelint-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  judge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Install mergelint
+        env:
+          MERGELINT_INSTALL_DIR: ${{ runner.temp }}/bin
+        run: curl -fsSL https://github.com/mergelint/mergelint/releases/latest/download/install.sh | sh
+      - name: Judge the pull request
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          mergelint="$RUNNER_TEMP/bin/mergelint"
+          set +e
+          judged="$("$mergelint" can-merge "$NUMBER" 2>&1)"
+          code=$?
+          next="$("$mergelint" next "$NUMBER" 2>&1)"
+          set -e
+          {
+            echo "### mergelint can-merge $NUMBER"
+            echo '```text'
+            echo "$judged"
+            echo '```'
+            echo "### mergelint next $NUMBER"
+            echo '```text'
+            echo "$next"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$judged"
+          if [ "$code" -eq 3 ]; then
+            exit 1
+          fi
