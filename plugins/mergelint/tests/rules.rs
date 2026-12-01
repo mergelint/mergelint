@@ -56,6 +56,7 @@ fn found(rule: &str, records: Vec<Record>) -> Vec<String> {
         loosens: Vec::new(),
         records,
         rejected: Vec::new(),
+        lines: None,
     };
     let report = evaluate(&change, &ruleset, &Answers::new());
     report
@@ -146,6 +147,7 @@ fn a_record_that_could_not_be_read_is_reported_as_a_warning() {
         rejected: vec![
             "sha is missing in the record \"mergelint-verdict verdict=PASS\"".to_owned(),
         ],
+        lines: None,
     };
     let report = evaluate(&change, &ruleset, &Answers::new());
     assert_eq!(report.findings.len(), 1);
@@ -212,6 +214,7 @@ fn the_recommended_preset_needs_both_checks_and_a_verdict_at_head() {
             loosens: Vec::new(),
             records,
             rejected: Vec::new(),
+            lines: None,
         };
         evaluate(&change, &ruleset, &Answers::new()).blocked()
     };
@@ -253,6 +256,7 @@ fn ci(checks: &[(&str, Outcome)]) -> Vec<String> {
         loosens: Vec::new(),
         records: Vec::new(),
         rejected: Vec::new(),
+        lines: None,
     };
     evaluate(&change, &ruleset, &Answers::new())
         .findings
@@ -365,6 +369,7 @@ fn asked_over(
         loosens: Vec::new(),
         records,
         rejected: Vec::new(),
+        lines: None,
     };
     evaluate(&change, &ruleset, &Answers::new())
         .findings
@@ -538,6 +543,7 @@ fn a_verdict_that_is_owed_says_who_has_started_verifying() {
             loosens: Vec::new(),
             records,
             rejected: Vec::new(),
+            lines: None,
         };
         let findings = evaluate(&change, &ruleset, &Answers::new()).findings;
         assert_eq!(findings.len(), 1);
@@ -592,6 +598,7 @@ fn judged(
         loosens: Vec::new(),
         records,
         rejected: Vec::new(),
+        lines: None,
     };
     evaluate_since(&change, delta, &ruleset, &Answers::new())
         .findings
@@ -797,6 +804,7 @@ fn checked(records: Vec<Record>, paths: &[&str]) -> Vec<(String, String)> {
         loosens: Vec::new(),
         records,
         rejected: Vec::new(),
+        lines: None,
     };
     evaluate(&change, &ruleset, &Answers::new())
         .findings
@@ -881,6 +889,7 @@ fn proposed_found(
         loosens: Vec::new(),
         records: Vec::new(),
         rejected: Vec::new(),
+        lines: None,
     };
     evaluate(&change, &ruleset, &Answers::new())
         .findings
@@ -1029,6 +1038,7 @@ fn a_loosening_lands_only_once_one_of_the_people_named_approves_it_at_its_head()
             loosens: vec!["it turns mergelint/ci-passes from error to warn".to_owned()],
             records: Vec::new(),
             rejected: Vec::new(),
+            lines: None,
         };
         evaluate(&change, &ruleset, &Answers::new())
             .findings
@@ -1116,6 +1126,7 @@ fn shaped_findings(
         loosens: Vec::new(),
         records: Vec::new(),
         rejected: Vec::new(),
+        lines: None,
     };
     shape(&mut change);
     evaluate(&change, &ruleset, &Answers::new()).findings
@@ -1251,6 +1262,7 @@ fn a_description_of_several_changes_is_asked_to_be_split() {
         loosens: Vec::new(),
         records: Vec::new(),
         rejected: Vec::new(),
+        lines: None,
     };
     let questions = ruleset.questions(&described);
     assert_eq!(
@@ -1335,5 +1347,190 @@ fn a_head_lacks_no_more_commits_of_the_default_branch_than_the_repository_allows
     assert_eq!(
         lacking(Some(Ok(1)), negative)[0].0,
         "the head lacks 1 commit of main; this repository allows 0 commits"
+    );
+}
+
+fn added(path: &str, lines: &[&str]) -> mergelint_model::FileLines {
+    mergelint_model::FileLines {
+        path: path.to_owned(),
+        added: lines.iter().map(|line| (*line).to_owned()).collect(),
+        removed: Vec::new(),
+        left_out: false,
+    }
+}
+
+#[test]
+fn a_line_that_keeps_a_test_from_running_is_found_in_the_languages_it_knows() {
+    let adding = |files: Vec<mergelint_model::FileLines>, options: Options| {
+        shaped_found("mergelint/tests-not-skipped", options, |change| {
+            change.lines = Some(Ok(files));
+        })
+    };
+    for (path, line) in [
+        ("src/list.rs", "    #[ignore]"),
+        ("src/list.rs", "#[ignore = \"flaky\"]"),
+        ("ui/list.test.ts", "  it.skip(\"shows the count\", () => {"),
+        ("ui/list.test.ts", "describe.only(\"list\", () => {"),
+        (
+            "ui/list.test.tsx",
+            "test.skip.each([1, 2])(\"%d\", (n) => {",
+        ),
+        ("ui/list.spec.js", "xit(\"shows\", () => {"),
+        ("ui/list.spec.mjs", "fdescribe(\"list\", () => {"),
+        (
+            "tests/test_list.py",
+            "@pytest.mark.skipif(sys.platform == \"win32\", reason=\"\")",
+        ),
+        ("tests/test_list.py", "    @unittest.skip(\"later\")"),
+        (
+            "tests/test_list.py",
+            "        self.skipTest(\"no network\")",
+        ),
+        ("list_test.go", "\tt.Skip(\"later\")"),
+        ("list_test.go", "\tb.Skip(\"later\")"),
+        ("list_test.go", "\tf.Skip(\"later\")"),
+        ("tests/test_list.py", "    pytest.skip(\"no network\")"),
+        ("ui/list.test.js", "context.skip(\"when empty\", () => {"),
+        ("ui/list.test.js", "suite.only(\"list\", () => {"),
+        ("ui/list.test.jsx", "xtest(\"shows\", () => {"),
+        ("ui/list.test.cjs", "xcontext(\"when empty\", () => {"),
+        ("ui/list.test.mts", "fit(\"shows\", () => {"),
+        ("ui/list.test.cts", "fcontext(\"when empty\", () => {"),
+        ("ui/list.test.ts", "xdescribe(\"list\", () => {"),
+        ("ui/list.test.ts", "it.only`shows ${1}`"),
+    ] {
+        assert_eq!(
+            adding(vec![added(path, &[line])], Options::new())
+                .into_iter()
+                .map(|(message, _)| message)
+                .collect::<Vec<_>>(),
+            [format!(
+                "the change keeps tests from running: {path} adds `{}`",
+                line.trim()
+            )],
+            "{path}: {line}"
+        );
+    }
+    for (path, line) in [
+        ("src/list.rs", "    // #[ignore] stays out"),
+        ("src/list.rs", "    let shown = \"#[ignore]\";"),
+        ("ui/list.test.ts", "  it(\"shows the count\", () => {"),
+        ("ui/list.test.ts", "  const skipped = items.skip(2);"),
+        ("ui/list.test.ts", "  itemize(\"list\")"),
+        ("docs/testing.md", "it.only(\"never in a change\")"),
+        ("tests/test_list.py", "    # @pytest.mark.skip"),
+        ("list_test.go", "\tt.Run(\"shows\", func(t *testing.T) {"),
+    ] {
+        assert!(
+            adding(vec![added(path, &[line])], Options::new()).is_empty(),
+            "{path}: {line}"
+        );
+    }
+    let mut removed = added("src/list.rs", &[]);
+    removed.removed = vec!["    #[ignore]".to_owned()];
+    assert!(adding(vec![removed], Options::new()).is_empty());
+    let long = format!("it.only(\"{}\", () => {{", "x".repeat(100));
+    assert_eq!(
+        adding(vec![added("a.test.ts", &[&long])], Options::new())[0].0,
+        format!(
+            "the change keeps tests from running: a.test.ts adds `it.only(\"{}…`",
+            "x".repeat(71)
+        )
+    );
+    let moved = |path: &str, line: &str| mergelint_model::FileLines {
+        path: path.to_owned(),
+        added: Vec::new(),
+        removed: vec![line.to_owned()],
+        left_out: false,
+    };
+    assert!(
+        adding(
+            vec![
+                moved("src/list.rs", "    #[ignore]"),
+                added("tests/list.rs", &["#[ignore]"]),
+            ],
+            Options::new()
+        )
+        .is_empty(),
+        "a skip moved to another file, or indented anew, is not a new one"
+    );
+    assert_eq!(
+        adding(
+            vec![
+                moved("src/list.rs", "#[ignore]"),
+                added("src/list.rs", &["#[ignore]", "    #[ignore]"]),
+            ],
+            Options::new()
+        )[0]
+        .0,
+        "the change keeps tests from running: src/list.rs adds `#[ignore]`"
+    );
+}
+
+#[test]
+fn skipping_a_test_is_a_persons_decision_and_lines_left_out_are_not_taken_as_clean() {
+    use mergelint_model::{Approval, FileLines};
+    let head = sha("b");
+    let judged = |files: Vec<FileLines>, options: Options, approver: Option<&str>| {
+        shaped_found("mergelint/tests-not-skipped", options, |change| {
+            change.lines = Some(Ok(files));
+            change.proposed.approvals = approver
+                .map(|by| Approval {
+                    by: by.to_owned(),
+                    at: sha("b"),
+                })
+                .into_iter()
+                .collect();
+        })
+    };
+    let ignoring = || vec![added("src/list.rs", &["#[ignore]"])];
+    assert_eq!(
+        judged(ignoring(), Options::new(), Some("alice"))[0].1,
+        "take out what keeps them from running; skipping a test is a person's decision, so otherwise a person merges the change on the forge"
+    );
+    let people = set(&[("people", text("alice, bob"))]);
+    assert_eq!(
+        judged(ignoring(), people.clone(), None)[0].1,
+        format!(
+            "take out what keeps them from running, or have alice or bob approve the change on the forge at {head}"
+        )
+    );
+    assert!(judged(ignoring(), people.clone(), Some("Bob")).is_empty());
+    assert_eq!(
+        judged(
+            vec![
+                FileLines::left_out("src/huge.rs"),
+                FileLines::left_out("logo.png")
+            ],
+            people.clone(),
+            None
+        ),
+        [(
+            format!(
+                "the forge left out the lines of src/huge.rs, so whether they keep a test from running is not known; mergelint lands the change once alice or bob approves it on the forge at {head}"
+            ),
+            String::new()
+        )]
+    );
+    assert_eq!(
+        shaped_found("mergelint/tests-not-skipped", Options::new(), |change| {
+            change.lines = Some(Err("GitHub could not be reached".to_owned()));
+        })[0]
+            .0,
+        "the lines the change adds are not known, so neither is whether it keeps a test from running: GitHub could not be reached; a person reads them and merges the change on the forge"
+    );
+    assert!(
+        shaped_found("mergelint/tests-not-skipped", Options::new(), |_| {}).is_empty(),
+        "a change already landed is not asked"
+    );
+    let owed_for = |files: Vec<FileLines>| {
+        owed("mergelint/tests-not-skipped", Options::new(), |change| {
+            change.lines = Some(Ok(files));
+        })
+    };
+    assert_eq!(owed_for(ignoring()), [mergelint_model::Role::Author]);
+    assert_eq!(
+        owed_for(vec![FileLines::left_out("src/huge.rs")]),
+        [mergelint_model::Role::Nobody]
     );
 }

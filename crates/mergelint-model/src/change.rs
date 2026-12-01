@@ -90,6 +90,7 @@ pub struct Change {
     pub loosens: Vec<String>,
     pub records: Vec<Record>,
     pub rejected: Vec<String>,
+    pub lines: Option<Result<Vec<FileLines>, String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -324,6 +325,7 @@ impl Change {
             loosens: Vec::new(),
             records,
             rejected,
+            lines: None,
         }
     }
 }

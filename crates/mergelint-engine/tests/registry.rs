@@ -20,6 +20,7 @@ fn change() -> Change {
         loosens: Vec::new(),
         records: Vec::new(),
         rejected: Vec::new(),
+        lines: None,
     }
 }
 

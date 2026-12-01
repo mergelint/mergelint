@@ -800,6 +800,35 @@ change already landed is not compared with what landed after it, and a
 A change whose files are listed only in part is not
 judged: a rule limited to some paths could be skipped without anyone knowing.
 
+### Rules that read the lines a change adds
+
+Whether code is right is for the checks. What a change does to them is not:
+a check passes as well once a test it ran is skipped. A rule that reads the
+lines a change adds and removes has them asked of the forge only while it is
+on: GitHub gives them file by file, and a `[forge] command` as `"lines"`.
+
+`mergelint/tests-not-skipped`, off unless the repository turns it on, stops a
+change that adds a line keeping a test from running, in the languages it
+knows, by what the line begins with:
+
+| Files | Lines |
+| --- | --- |
+| `.rs` | `#[ignore` |
+| `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs`, `.cjs`, `.mts`, `.cts` | `it`, `test`, `describe`, `context` or `suite` with `.skip` or `.only`; `xit`, `xtest`, `xdescribe`, `xcontext`, `fit`, `fdescribe`, `fcontext` |
+| `.py` | `@pytest.mark.skip`, `@unittest.skip`, `pytest.skip(`, `self.skipTest(` |
+| `.go` | `t.Skip`, `b.Skip`, `f.Skip` |
+
+A line counts whatever spaces come before it, and nowhere else: one that
+quotes such a line, or comments it out, does not. One the change also
+removes, as when a skipped test moves or is indented anew, is not counted. A focused test counts, since
+it leaves the rest out. Skipping a test is a person's decision, so the change
+is landed by a person on the forge, or, with `people = "alice, bob"`, by
+mergelint once one of them approves it at its head, read as the approvals of
+`mergelint/rules-not-loosened` are. A file in one of these languages whose
+lines the forge left out, such as one too large for GitHub to show, stops the
+change the same way, since nobody can say it skips nothing; so do lines that
+could not be read at all. `audit` does not judge it.
+
 ## `mergelint check`
 
 Run at the root of a checkout, where `mergelint.toml` is. Runs every

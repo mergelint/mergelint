@@ -18,11 +18,13 @@ fn change(body: &str) -> Change {
         loosens: Vec::new(),
         records: Vec::new(),
         rejected: Vec::new(),
+        lines: None,
     }
 }
 
 fn behind_by_five(mut change: Change) -> Change {
     change.proposed.behind = Some(Ok(5));
+    change.lines = Some(Ok(Vec::new()));
     change
 }
 
@@ -65,6 +67,13 @@ fn told_behind(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
     )]
 }
 
+fn told_lines(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
+    vec![Found::author(
+        format!("lines {:?}", change.lines),
+        "read them",
+    )]
+}
+
 fn body(change: &Change) -> String {
     change.body.clone()
 }
@@ -93,6 +102,13 @@ fn registry() -> Registry {
                 options: &[],
                 reads: &[Fact::Behind],
                 judgment: Judgment::Facts(told_behind),
+            },
+            RuleDefinition {
+                name: "lines",
+                summary: "Says what lines the change adds.",
+                options: &[],
+                reads: &[Fact::Lines],
+                judgment: Judgment::Facts(told_lines),
             },
             RuleDefinition {
                 name: "described",
@@ -234,11 +250,12 @@ fn audit_runs_the_commands_rules_name_for_each_change_it_can_read() {
 }
 
 #[test]
-fn a_merged_change_is_not_asked_how_far_behind_it_was() {
+fn a_merged_change_is_not_asked_how_far_behind_it_was_nor_for_its_lines() {
     let history = History {
         asked: Cell::new(0),
     };
-    let config = parse("[rules]\n\"sample/behind\" = \"error\"\n").unwrap();
+    let config =
+        parse("[rules]\n\"sample/behind\" = \"error\"\n\"sample/lines\" = \"error\"\n").unwrap();
     let audited = audit(&history, Askers::default(), 3, &registry(), &config).unwrap();
     let said: Vec<&str> = audited[0]
         .outcome
@@ -248,5 +265,5 @@ fn a_merged_change_is_not_asked_how_far_behind_it_was() {
         .iter()
         .map(|finding| finding.message.as_str())
         .collect();
-    assert_eq!(said, ["behind None"]);
+    assert_eq!(said, ["behind None", "lines None"]);
 }

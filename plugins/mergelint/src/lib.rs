@@ -1,3 +1,5 @@
+mod lines;
+
 use mergelint_engine::{
     Asked, Fact, Judgment, Plugin, PresetDefinition, RuleDefinition, approved, either,
 };
@@ -86,6 +88,13 @@ pub fn plugin() -> Plugin {
                 options: &[("behind_at_most", SettingKind::Number)],
                 reads: &[Fact::Behind],
                 judgment: Judgment::Facts(up_to_date),
+            },
+            RuleDefinition {
+                name: "tests-not-skipped",
+                summary: "No line the change adds keeps a test from running: skipped, ignored, or focused so that the rest are left out.",
+                options: &[("people", SettingKind::Text)],
+                reads: &[Fact::Lines],
+                judgment: Judgment::Facts(lines::tests_not_skipped),
             },
             RuleDefinition {
                 name: "one-behaviour",

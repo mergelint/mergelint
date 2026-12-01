@@ -203,35 +203,32 @@ impl Github {
         )))
     }
 
-    pub(crate) fn commit(&self, at: &Repository, sha: &Sha) -> Result<Value, SourceError> {
+    fn commit_data(&self, at: &Repository, sha: &Sha) -> Result<Value, SourceError> {
         let data = self.query(
             &format!("{COMMIT} {OWN} {HEAD}"),
             json!({ "owner": at.owner, "name": at.name, "sha": sha.as_str() }),
         )?;
-        let object = &data["repository"]["object"];
-        if object["oid"].as_str() != Some(sha.as_str()) {
+        if data["repository"]["object"]["oid"].as_str() != Some(sha.as_str()) {
             return Err(SourceError(format!(
                 "there is no commit {sha} in {}/{}; push it first",
                 at.owner, at.name
             )));
         }
-        let here = format!("{}/{}", at.owner, at.name);
-        let default = data["repository"]["defaultBranchRef"]["name"].as_str();
-        let heading = object["associatedPullRequests"]["nodes"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|pull| {
-                pull["headRefOid"].as_str() == Some(sha.as_str())
-                    && pull["isCrossRepository"].as_bool() == Some(false)
-                    && default.is_some()
-                    && pull["baseRefName"].as_str() == default
-                    && pull["repository"]["nameWithOwner"]
-                        .as_str()
-                        .is_some_and(|name| name.eq_ignore_ascii_case(&here))
-            })
-            .and_then(|pull| pull["number"].as_u64());
-        if let Some(number) = heading {
+        Ok(data)
+    }
+
+    pub(crate) fn heading_pull(
+        &self,
+        at: &Repository,
+        sha: &Sha,
+    ) -> Result<Option<u64>, SourceError> {
+        Ok(heading(&self.commit_data(at, sha)?, at, sha))
+    }
+
+    pub(crate) fn commit(&self, at: &Repository, sha: &Sha) -> Result<Value, SourceError> {
+        let data = self.commit_data(at, sha)?;
+        let object = &data["repository"]["object"];
+        if let Some(number) = heading(&data, at, sha) {
             return self.pull(at, number);
         }
         let since = match self.since_default(at, sha, &data)? {
@@ -465,6 +462,55 @@ impl Github {
         Ok(pull)
     }
 
+    pub(crate) fn lines_of_pull(
+        &self,
+        at: &Repository,
+        number: u64,
+    ) -> Result<Vec<FileLines>, SourceError> {
+        let mut lines = Vec::new();
+        for page in 1..=FILE_PAGES {
+            let listed = self.transport.get(&format!(
+                "repos/{}/{}/pulls/{number}/files?per_page={FILES_AT_ONCE}&page={page}",
+                at.owner, at.name
+            ))?;
+            let files = listed.as_array().ok_or_else(|| {
+                SourceError(format!(
+                    "GitHub's list of the files of the pull request {number} is not in a shape mergelint knows"
+                ))
+            })?;
+            lines.extend(
+                files
+                    .iter()
+                    .map(file_lines)
+                    .collect::<Result<Vec<_>, _>>()?,
+            );
+            if files.len() < FILES_AT_ONCE {
+                return Ok(lines);
+            }
+        }
+        Err(SourceError(format!(
+            "the pull request {number} has more files than GitHub lists, so the lines it adds are not known"
+        )))
+    }
+
+    pub(crate) fn lines_since(
+        &self,
+        at: &Repository,
+        base: &Sha,
+        sha: &Sha,
+    ) -> Result<Vec<FileLines>, SourceError> {
+        let compared = self.compared(at, base.as_str(), sha, 1)?;
+        let files = compared["files"]
+            .as_array()
+            .ok_or_else(|| shapeless(base.as_str(), sha))?;
+        if files.len() >= COMPARED_AT_MOST {
+            return Err(SourceError(format!(
+                "GitHub lists at most {COMPARED_AT_MOST} files of {base}...{sha}, so the lines it adds are not known"
+            )));
+        }
+        files.iter().map(file_lines).collect()
+    }
+
     pub(crate) fn head_of_pull(&self, at: &Repository, node: &Value) -> Result<Head, SourceError> {
         self.head(
             at,
@@ -535,6 +581,36 @@ impl Github {
             encoded(base)
         ))
     }
+}
+
+fn heading(data: &Value, at: &Repository, sha: &Sha) -> Option<u64> {
+    let here = format!("{}/{}", at.owner, at.name);
+    let default = data["repository"]["defaultBranchRef"]["name"].as_str();
+    data["repository"]["object"]["associatedPullRequests"]["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|pull| {
+            pull["headRefOid"].as_str() == Some(sha.as_str())
+                && pull["isCrossRepository"].as_bool() == Some(false)
+                && default.is_some()
+                && pull["baseRefName"].as_str() == default
+                && pull["repository"]["nameWithOwner"]
+                    .as_str()
+                    .is_some_and(|name| name.eq_ignore_ascii_case(&here))
+        })
+        .and_then(|pull| pull["number"].as_u64())
+}
+
+fn file_lines(file: &Value) -> Result<FileLines, SourceError> {
+    let path = file["filename"]
+        .as_str()
+        .ok_or_else(|| SourceError("GitHub listed a file without its name".to_owned()))?;
+    Ok(match file["patch"].as_str() {
+        Some(hunks) => FileLines::from_hunks(path, hunks),
+        None if file["changes"].as_u64() == Some(0) => FileLines::from_hunks(path, ""),
+        None => FileLines::left_out(path),
+    })
 }
 
 pub(crate) fn shapeless(base: &str, sha: &Sha) -> SourceError {
