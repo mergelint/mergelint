@@ -1,6 +1,6 @@
 #![cfg(unix)]
 
-use mergelint_fakes::{fresh_folder, github_cli, http};
+use mergelint_fakes::{copied_executable, fresh_folder, github_cli, http};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -26,7 +26,7 @@ fn sum(text: &str) -> String {
 fn installed(name: &str) -> PathBuf {
     let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), name).unwrap();
     let binary = folder.join("mergelint");
-    fs::copy(env!("CARGO_BIN_EXE_mergelint"), &binary).unwrap();
+    copied_executable(Path::new(env!("CARGO_BIN_EXE_mergelint")), &binary).unwrap();
     binary
 }
 
