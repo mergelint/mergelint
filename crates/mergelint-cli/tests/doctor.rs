@@ -234,3 +234,32 @@ fn doctor_names_an_oracle_this_build_lacks_a_missing_github_cli_and_says_when_a_
     }
     assert_eq!(heard.join().unwrap().len(), 2);
 }
+
+#[test]
+fn doctor_warns_when_the_account_it_reaches_github_as_may_approve_a_loosening() {
+    let root = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "doctor-people").unwrap();
+    let tools = root.join("tools");
+    github_cli(&tools, &root).unwrap();
+    let folder = root.join("repository");
+    fs::create_dir_all(&folder).unwrap();
+    git(&folder, &["init", "--quiet", "--initial-branch", "main"]);
+    fs::write(
+        folder.join("mergelint.toml"),
+        "extends = [\"mergelint/recommended\"]\n\n[rules]\n\"mergelint/rules-not-loosened\" = [\"error\", { people = \"alice, Octo\" }]\n",
+    )
+    .unwrap();
+    let said = |login: &str| {
+        fs::write(
+            root.join("permission.json"),
+            format!("{{\"data\":{{\"viewer\":{{\"login\":\"{login}\"}},\"repository\":{{\"viewerPermission\":\"ADMIN\"}}}}}}"),
+        )
+        .unwrap();
+        text(doctor(&folder, &tools).stdout)
+    };
+    let warned = said("octo");
+    assert!(
+        warned.contains("warn     octo, the account GitHub is reached as here, is one of the people whose approval lands a change that loosens the rules; an agent that runs mergelint with it can approve as a person, so give agents an account of their own\n"),
+        "{warned}"
+    );
+    assert!(!said("worker-bot").contains("is one of the people"));
+}

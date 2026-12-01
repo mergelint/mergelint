@@ -992,3 +992,69 @@ fn a_failing_run_of_every_check_fails_when_no_check_is_wanted_whatever_order_its
         );
     }
 }
+
+#[test]
+fn a_loosening_lands_only_once_one_of_the_people_named_approves_it_at_its_head() {
+    use mergelint_model::{Approval, Proposed, Setting};
+    let judged = |people: Option<&str>, approvals: &[(&str, &str)]| {
+        let registry = Registry::with([mergelint_plugin_mergelint::plugin()]).unwrap();
+        let mut options = Options::new();
+        if let Some(people) = people {
+            options.insert("people".to_owned(), Setting::Text(people.to_owned()));
+        }
+        let only = Level {
+            rule: RuleId::parse("mergelint/rules-not-loosened").unwrap(),
+            severity: Severity::Error,
+            options,
+        };
+        let ruleset = registry.ruleset(&[], &[only]).unwrap();
+        let change = Change {
+            head: sha("b"),
+            author: Actor::Agent("worker".to_owned()),
+            title: String::new(),
+            body: String::new(),
+            paths: vec!["mergelint.toml".to_owned()],
+            ci: Vec::new(),
+            span: None,
+            proposed: Proposed {
+                approvals: approvals
+                    .iter()
+                    .map(|(by, at)| Approval {
+                        by: (*by).to_owned(),
+                        at: sha(at),
+                    })
+                    .collect(),
+                ..Proposed::default()
+            },
+            loosens: vec!["it turns mergelint/ci-passes from error to warn".to_owned()],
+            records: Vec::new(),
+            rejected: Vec::new(),
+        };
+        evaluate(&change, &ruleset, &Answers::new())
+            .findings
+            .into_iter()
+            .map(|finding| finding.message)
+            .collect::<Vec<String>>()
+    };
+    let head = "b".repeat(40);
+    assert_eq!(
+        judged(None, &[("alice", "b")]),
+        [
+            "it loosens the rules every change is judged by: it turns mergelint/ci-passes from error to warn; that is a person's decision, so mergelint does not land it, and a person merges it on the forge"
+        ]
+    );
+    let still = format!(
+        "it loosens the rules every change is judged by: it turns mergelint/ci-passes from error to warn; that is a person's decision, so mergelint lands it only once alice, bob or carol approves it on the forge at {head}, and otherwise a person merges it there"
+    );
+    let people = Some("alice, bob ,carol");
+    assert!(judged(people, &[("Bob", "b")]).is_empty());
+    assert!(judged(people, &[("mallory", "b"), ("carol", "b")]).is_empty());
+    assert_eq!(judged(people, &[]), std::slice::from_ref(&still));
+    assert_eq!(
+        judged(people, &[("alice", "a")]),
+        std::slice::from_ref(&still)
+    );
+    assert_eq!(judged(people, &[("mallory", "b")]), [still]);
+    assert!(judged(Some("alice"), &[("alice", "b")]).is_empty());
+    assert_eq!(judged(Some(" , "), &[("alice", "b")]).len(), 1);
+}

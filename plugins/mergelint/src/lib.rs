@@ -34,8 +34,8 @@ pub fn plugin() -> Plugin {
             },
             RuleDefinition {
                 name: "rules-not-loosened",
-                summary: "A change that loosens the rules in mergelint.toml is merged by a person, not landed.",
-                options: &[],
+                summary: "A change that loosens the rules in mergelint.toml is merged by a person, not landed, unless one of the people named approves it at its head.",
+                options: &[("people", SettingKind::Text)],
                 judgment: Judgment::Facts(rules_not_loosened),
             },
             RuleDefinition {
@@ -305,14 +305,50 @@ fn verdict_covers_head(change: &Change, _: &Options, wanted: &Wanted) -> Vec<Fou
     }
 }
 
-fn rules_not_loosened(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
+pub fn approvers(options: &Options) -> Vec<&str> {
+    match options.get("people") {
+        Some(Setting::Text(people)) => people
+            .split(',')
+            .map(str::trim)
+            .filter(|person| !person.is_empty())
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn rules_not_loosened(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
     if change.loosens.is_empty() {
         return Vec::new();
     }
-    vec![Found::nobody(format!(
-        "it loosens the rules every change is judged by: {}; that is a person's decision, so mergelint does not land it, and a person merges it on the forge",
-        change.loosens.join("; ")
-    ))]
+    let people = approvers(options);
+    let approved = change.proposed.approvals.iter().any(|approval| {
+        approval.at == change.head
+            && people
+                .iter()
+                .any(|person| person.eq_ignore_ascii_case(&approval.by))
+    });
+    if approved {
+        return Vec::new();
+    }
+    let loosens = change.loosens.join("; ");
+    let message = match people.as_slice() {
+        [] => format!(
+            "it loosens the rules every change is judged by: {loosens}; that is a person's decision, so mergelint does not land it, and a person merges it on the forge"
+        ),
+        people => format!(
+            "it loosens the rules every change is judged by: {loosens}; that is a person's decision, so mergelint lands it only once {} approves it on the forge at {}, and otherwise a person merges it there",
+            either(people),
+            change.head
+        ),
+    };
+    vec![Found::nobody(message)]
+}
+
+fn either(people: &[&str]) -> String {
+    match people {
+        [rest @ .., last] if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+        _ => people.join(""),
+    }
 }
 
 fn not_draft(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {

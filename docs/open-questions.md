@@ -17,6 +17,16 @@ code ends depends on the blocks that hold it. Finding headings as Markdown
 shows them needs a Markdown parser, which would be the first outside
 dependency of a crate that judges. Not decided.
 
+## A person's approval while agents use the person's account
+
+`mergelint/rules-not-loosened` takes a person's approval as a review on the
+forge from one of its `people`, which tells a person from an agent only when
+agents work through accounts of their own. A team whose agents use a person's
+account has no way to approve, and the change waits for that person to merge
+it on the forge. A proof only a person can give, such as a signature from a
+key that needs a touch, would work with one account and for a commit without
+a pull request. Not decided whether to build it, or what it signs.
+
 ## What `pstack/pr-body-format` requires
 
 It checks length and the order and names of headings. Whether every heading is

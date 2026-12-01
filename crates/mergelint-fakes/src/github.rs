@@ -21,6 +21,11 @@ pub struct Pull {
     pub draft: bool,
     pub labels: Vec<String>,
     pub into: String,
+    pub reviews: Vec<Value>,
+}
+
+pub fn review(by: &str, state: &str, at: &str) -> Value {
+    json!({ "state": state, "author": { "login": by }, "commit": { "oid": at } })
 }
 
 impl Pull {
@@ -45,6 +50,7 @@ impl Pull {
             draft: false,
             labels: Vec::new(),
             into: "main".to_owned(),
+            reviews: Vec::new(),
         }
     }
 
@@ -70,6 +76,7 @@ impl Pull {
                 "totalCount": self.labels.len(),
                 "nodes": self.labels.iter().map(|name| json!({ "name": name })).collect::<Vec<Value>>()
             },
+            "latestOpinionatedReviews": { "nodes": self.reviews },
             "changedFiles": self.changed_files.unwrap_or(files.len() as u64),
             "author": {
                 "login": self.opened_by,

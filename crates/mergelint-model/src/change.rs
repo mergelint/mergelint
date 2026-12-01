@@ -130,6 +130,13 @@ pub struct Proposed {
     pub labels: Vec<String>,
     pub into: Option<String>,
     pub default_branch: Option<String>,
+    pub approvals: Vec<Approval>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Approval {
+    pub by: String,
+    pub at: Sha,
 }
 
 fn record_lines(text: &str) -> Vec<&str> {

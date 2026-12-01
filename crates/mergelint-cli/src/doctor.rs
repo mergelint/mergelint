@@ -160,20 +160,38 @@ fn configured(report: &mut Report, local: &Local, config: &Config) {
                 &format!("GitHub is reached {how}, for {repository}"),
             );
             let forge = Forge::Github(github);
-            read_rules(report, &forge);
+            let judging = read_rules(report, &forge);
             if let Forge::Github(github) = &forge {
-                match github.permission() {
-                    Ok(permission) if WRITES.contains(&permission.as_str()) => report.say(
-                        Found::Fine,
-                        &format!("you may write to {repository}, so records and landings are yours to make"),
-                    ),
-                    Ok(permission) => report.say(
-                        Found::Problem,
-                        &format!(
-                            "you may only {} {repository}; records written from here do not count, and nothing lands",
-                            permission.to_lowercase()
-                        ),
-                    ),
+                match github.access() {
+                    Ok(access) => {
+                        if WRITES.contains(&access.permission.as_str()) {
+                            report.say(
+                                Found::Fine,
+                                &format!("you may write to {repository}, so records and landings are yours to make"),
+                            );
+                        } else {
+                            report.say(
+                                Found::Problem,
+                                &format!(
+                                    "you may only {} {repository}; records written from here do not count, and nothing lands",
+                                    access.permission.to_lowercase()
+                                ),
+                            );
+                        }
+                        let people = approvers(judging.as_ref().unwrap_or(config));
+                        if let Some(login) = access.login.filter(|login| {
+                            people
+                                .iter()
+                                .any(|person| person.eq_ignore_ascii_case(login))
+                        }) {
+                            report.say(
+                                Found::Worth,
+                                &format!(
+                                    "{login}, the account GitHub is reached as here, is one of the people whose approval lands a change that loosens the rules; an agent that runs mergelint with it can approve as a person, so give agents an account of their own"
+                                ),
+                            );
+                        }
+                    }
                     Err(error) => report.say(
                         Found::Problem,
                         &format!("what you may do in {repository} could not be read: {error}"),
@@ -189,24 +207,48 @@ fn configured(report: &mut Report, local: &Local, config: &Config) {
     }
 }
 
-fn read_rules(report: &mut Report, forge: &Forge) {
+fn read_rules(report: &mut Report, forge: &Forge) -> Option<Config> {
     match forge.rules().rules() {
         Ok(Some(text)) => match mergelint_config::parse(&text) {
-            Ok(_) => report.say(
-                Found::Fine,
-                "the default branch's mergelint.toml is read, and judges every change",
-            ),
-            Err(error) => report.say(
-                Found::Problem,
-                &format!("mergelint.toml on the default branch: {error}"),
-            ),
+            Ok(rules) => {
+                report.say(
+                    Found::Fine,
+                    "the default branch's mergelint.toml is read, and judges every change",
+                );
+                Some(rules)
+            }
+            Err(error) => {
+                report.say(
+                    Found::Problem,
+                    &format!("mergelint.toml on the default branch: {error}"),
+                );
+                None
+            }
         },
-        Ok(None) => report.say(
-            Found::Worth,
-            "the default branch has no mergelint.toml yet, so the one here judges changes until it lands",
-        ),
-        Err(error) => report.say(Found::Problem, &error.to_string()),
+        Ok(None) => {
+            report.say(
+                Found::Worth,
+                "the default branch has no mergelint.toml yet, so the one here judges changes until it lands",
+            );
+            None
+        }
+        Err(error) => {
+            report.say(Found::Problem, &error.to_string());
+            None
+        }
     }
+}
+
+fn approvers(config: &Config) -> Vec<String> {
+    config
+        .levels
+        .iter()
+        .filter(|level| {
+            level.rule.plugin() == "mergelint" && level.rule.name() == "rules-not-loosened"
+        })
+        .flat_map(|level| mergelint_plugin_mergelint::approvers(&level.options))
+        .map(str::to_owned)
+        .collect()
 }
 
 #[derive(Default)]

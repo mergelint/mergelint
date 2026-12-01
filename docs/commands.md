@@ -165,8 +165,36 @@ cannot merge
 
 It is owed by nobody: `next` says to wait, and `land` refuses. A person reads
 what it loosens and merges it on the forge, which is the path an account
-acting for an agent is not meant to take. What counts as loosening, each
-named as above:
+acting for an agent is not meant to take.
+
+A repository can name the people whose approval lets such a change land:
+
+```toml
+[rules]
+"mergelint/rules-not-loosened" = ["error", { people = "alice, bob" }]
+```
+
+A pull request that loosens the rules then lands once one of them approves
+it on the forge at its head: their latest review of it approves, and it is of
+the head commit. An approval of an earlier commit counts for nothing, nor one
+from an account not named or that may not write to the repository; a commit
+without a pull request has no approvals. The finding names the people while
+none has. They are read from the default branch's `mergelint.toml`, and
+naming another one changes the rule's options, which loosens the rules, so a
+name is added with the approval of someone already named.
+
+An approval tells a person from an agent only when the agent cannot give it.
+On GitHub the account that opened a pull request cannot approve it, and an
+agent that holds a named person's account can approve anything else. So the
+people are accounts no agent holds, and agents work through accounts of their
+own; `mergelint doctor` warns when the account it reaches GitHub as is one of
+the people. While agents use a person's own account, leave `people` out: the
+person then merges such a change on the forge. An agent holding that account
+could merge it there too, and only the forge's own protection, such as
+requiring a person's review of changes to `mergelint.toml` from accounts that
+may not bypass it, keeps one from doing so.
+
+What counts as loosening, each named as above:
 
 - a rule's level lowered, or the rule turned off, a preset left out of
   `extends` among them; a rule's options changed; what a declared rule judges
@@ -1011,7 +1039,10 @@ It looks at:
 - the forge: how GitHub is reached, with a token or through the GitHub CLI,
   which repository this is, whether the default branch's `mergelint.toml`
   reads, and whether you may write to the repository, which recording and
-  landing need. Through a `[forge] command`, only the rules are read.
+  landing need; a warning when the account GitHub is reached as is one of
+  the `people` of `mergelint/rules-not-loosened`, since an agent running
+  mergelint with it can approve as a person. Through a `[forge] command`,
+  only the rules are read.
 
 A line that begins `warn` is worth knowing and fixes nothing that stops
 mergelint working. The last line is `nothing to fix` or how many problems

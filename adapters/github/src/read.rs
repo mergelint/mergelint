@@ -732,7 +732,13 @@ pub(crate) fn shaped(node: &Value, head: Head) -> Value {
             .iter()
             .map(|label| label["name"].clone())
             .collect::<Vec<Value>>(),
-        "labelsTotal": node["labels"]["totalCount"]
+        "labelsTotal": node["labels"]["totalCount"],
+        "approvals": nodes(&node["latestOpinionatedReviews"])
+            .iter()
+            .filter(|review| review["state"] == "APPROVED")
+            .filter(|review| review["author"]["login"].is_string())
+            .map(|review| json!({ "by": review["author"]["login"], "at": review["commit"]["oid"] }))
+            .collect::<Vec<Value>>()
     })
 }
 

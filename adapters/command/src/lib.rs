@@ -1,5 +1,5 @@
 use mergelint_model::{
-    Actor, Change, CiCheck, Comment, Moment, Outcome, Proposed, Pull, Sha, Span,
+    Actor, Approval, Change, CiCheck, Comment, Moment, Outcome, Proposed, Pull, Sha, Span,
 };
 use mergelint_ports::{
     ChangeSource, Lander, Merged, MergedSource, Merging, RecordWriter, RulesSource, SourceError,
@@ -151,6 +151,24 @@ impl CommandForge {
             Value::String(name) => Ok(Some(name.clone())),
             _ => Err(SourceError(format!("{field} is not text"))),
         };
+        let approvals = match &pull["approvals"] {
+            Value::Null => Vec::new(),
+            Value::Array(approvals) => approvals
+                .iter()
+                .map(|approval| {
+                    Ok(Approval {
+                        by: text(approval, "by")?,
+                        at: approval["at"]
+                            .as_str()
+                            .and_then(|at| Sha::parse(at).ok())
+                            .ok_or_else(|| {
+                                SourceError("an approval's at is not a commit".to_owned())
+                            })?,
+                    })
+                })
+                .collect::<Result<Vec<Approval>, SourceError>>()?,
+            _ => return Err(SourceError("approvals is not a list".to_owned())),
+        };
         let proposed = Proposed {
             draft: match &pull["draft"] {
                 Value::Null => false,
@@ -160,6 +178,7 @@ impl CommandForge {
             labels,
             into: branch("into")?,
             default_branch: branch("default_branch")?,
+            approvals,
         };
         let pull = Pull {
             head,

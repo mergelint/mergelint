@@ -327,6 +327,7 @@ fn a_change_may_say_it_is_a_draft_its_labels_and_where_it_merges() {
     said["labels"] = json!(["hold"]);
     said["into"] = json!("feature/search");
     said["default_branch"] = json!("main");
+    said["approvals"] = json!([{ "by": "alice", "at": "b".repeat(40) }]);
     let proposed = forge(&printing("proposed", &said))
         .change("42")
         .unwrap()
@@ -335,6 +336,13 @@ fn a_change_may_say_it_is_a_draft_its_labels_and_where_it_merges() {
     assert_eq!(proposed.labels, ["hold"]);
     assert_eq!(proposed.into.as_deref(), Some("feature/search"));
     assert_eq!(proposed.default_branch.as_deref(), Some("main"));
+    assert_eq!(
+        proposed.approvals,
+        [mergelint_model::Approval {
+            by: "alice".to_owned(),
+            at: Sha::parse(&"b".repeat(40)).unwrap()
+        }]
+    );
     let plain = forge(&printing("proposed-plain", &pull(json!([]))))
         .change("42")
         .unwrap()
@@ -348,6 +356,15 @@ fn a_change_may_say_it_is_a_draft_its_labels_and_where_it_merges() {
             .unwrap_err()
             .0,
         "draft is not true or false"
+    );
+    let mut unapproved = pull(json!([]));
+    unapproved["approvals"] = json!([{ "by": "alice", "at": "HEAD" }]);
+    assert_eq!(
+        forge(&printing("proposed-unapproved", &unapproved))
+            .change("42")
+            .unwrap_err()
+            .0,
+        "an approval's at is not a commit"
     );
 }
 

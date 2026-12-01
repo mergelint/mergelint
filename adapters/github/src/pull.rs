@@ -1,5 +1,5 @@
 use mergelint_model::{
-    Actor, Change, CiCheck, Comment, Moment, Outcome, Proposed, Pull, Sha, Span,
+    Actor, Approval, Change, CiCheck, Comment, Moment, Outcome, Proposed, Pull, Sha, Span,
 };
 use mergelint_ports::SourceError;
 use serde_json::Value;
@@ -132,6 +132,25 @@ pub fn read(
             "{reference} has more labels than GitHub listed; it cannot be judged from part of them"
         )));
     }
+    let approvals = match &pull["approvals"] {
+        Value::Null => Vec::new(),
+        Value::Array(approvals) => approvals
+            .iter()
+            .map(|approval| {
+                Ok(Approval {
+                    by: approval["by"]
+                        .as_str()
+                        .ok_or_else(|| missing("approver"))?
+                        .to_owned(),
+                    at: approval["at"]
+                        .as_str()
+                        .and_then(|at| Sha::parse(at).ok())
+                        .ok_or_else(|| missing("commit an approval is for"))?,
+                })
+            })
+            .collect::<Result<Vec<Approval>, SourceError>>()?,
+        _ => return Err(missing("approvals")),
+    };
     let proposed = Proposed {
         draft: pull["isDraft"]
             .as_bool()
@@ -139,6 +158,7 @@ pub fn read(
         labels,
         into: pull["baseRefName"].as_str().map(str::to_owned),
         default_branch: pull["defaultBranch"].as_str().map(str::to_owned),
+        approvals,
     };
     let pull = Pull {
         head,

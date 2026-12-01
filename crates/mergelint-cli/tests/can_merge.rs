@@ -1,7 +1,7 @@
 #![cfg(unix)]
 
 use mergelint_fakes::github::{
-    Commit, Pull, check_run, comment, compared_through, own, pull_files,
+    Commit, Pull, check_run, comment, compared_through, own, pull_files, review,
 };
 use mergelint_fakes::{fresh_folder, github_cli};
 use std::fs;
@@ -1618,4 +1618,65 @@ fn a_pull_request_that_loosens_mergelint_toml_is_left_to_a_person_and_one_that_t
         said.starts_with("error  mergelint/rules-not-loosened  it loosens the rules every change is judged by: its mergelint.toml could not be read, so whether it loosens the rules is not known: "),
         "{said}"
     );
+}
+
+#[test]
+fn a_pull_request_that_loosens_mergelint_toml_lands_once_one_of_the_people_approves_its_head() {
+    let head = "b".repeat(40);
+    let people = "\"mergelint/rules-not-loosened\" = [\"error\", { people = \"alice, bob\" }]\n";
+    let strict = format!(
+        "extends = [\"mergelint/recommended\"]\n\n[rules]\n\"mergelint/not-draft\" = \"error\"\n{people}"
+    );
+    let loose = format!("extends = [\"mergelint/recommended\"]\n\n[rules]\n{people}");
+    let blob = |text: &str| {
+        serde_json::json!({ "data": { "repository": { "object": {
+            "text": text, "isTruncated": false, "isBinary": false
+        } } } })
+        .to_string()
+    };
+    let judged = |name: &str, reviews: Vec<serde_json::Value>, arguments: &[&str]| {
+        let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), name).unwrap();
+        github_cli(&folder.join("tools"), &folder).unwrap();
+        fs::write(folder.join("mergelint.toml"), &strict).unwrap();
+        fs::write(folder.join("rules.json"), blob(&strict)).unwrap();
+        fs::write(folder.join("rules-at.json"), blob(&loose)).unwrap();
+        fs::write(
+            folder.join("merge.json"),
+            format!("{{\"sha\":\"{}\",\"merged\":true}}", "c".repeat(40)),
+        )
+        .unwrap();
+        let mut pull = Pull::at(&head);
+        pull.files = vec!["mergelint.toml".to_owned()];
+        pull.comments = vec![
+            comment("hubot", "MEMBER", &checks().1, "00"),
+            comment("hubot", "MEMBER", &verdict("PASS"), "01"),
+        ];
+        pull.reviews = reviews;
+        fs::write(folder.join("graphql.json"), pull.reply()).unwrap();
+        let output = at(&folder, &[], arguments);
+        (folder, output)
+    };
+    let (folder, wanting) = judged(
+        "approval-wanting",
+        vec![
+            review("alice", "CHANGES_REQUESTED", &head),
+            review("bob", "APPROVED", &"a".repeat(40)),
+            review("mallory", "APPROVED", &head),
+        ],
+        &["land", "7"],
+    );
+    assert_eq!(
+        text(wanting.stdout),
+        format!(
+            "error  mergelint/rules-not-loosened  it loosens the rules every change is judged by: it turns mergelint/not-draft off, from error; that is a person's decision, so mergelint lands it only once alice or bob approves it on the forge at {head}, and otherwise a person merges it there\ncannot merge\nnothing was landed\n"
+        )
+    );
+    assert!(!folder.join("merged").exists());
+    let (folder, landed) = judged(
+        "approval-given",
+        vec![review("Bob", "APPROVED", &head)],
+        &["land", "7"],
+    );
+    assert_eq!(landed.status.code(), Some(0), "{}", text(landed.stdout));
+    assert!(folder.join("merged").exists());
 }

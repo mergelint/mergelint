@@ -57,6 +57,12 @@ the times.
 the change is to merge into) and `"default_branch"` are optional, false, empty
 or unknown when left out; the rules `mergelint/not-draft`,
 `mergelint/not-held` and `mergelint/targets-default-branch` read them.
+`"approvals"` is optional too, empty when left out: the accounts whose latest
+review approves the change, each `{"by": "<account>", "at": "<commit>"}` with
+the commit it approves. Give only accounts that may write to the repository
+and never the account that proposed the change, as GitHub does;
+`mergelint/rules-not-loosened` lets a change that loosens the rules land on
+the approval of one of its `people` at the head.
 
 `"commits"` is optional: how many commits the change is. With it, what
 mergelint writes says that a change is the last of several commits. `"base"`,

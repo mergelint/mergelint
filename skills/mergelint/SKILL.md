@@ -263,9 +263,10 @@ When its last line begins `landed`, the change is in. Lines above it that
 begin `warn` are what it was landed with; say so when you report the landing.
 A change to `mergelint.toml`, or to a file `protect` names, is always asked
 for the deepest depth; `next` says which. When `next` says `wait: it loosens
-the rules`, stop: a person decides on that and merges it themselves. Tell the
-user what it loosens; do not land it another way, and do not split the
-change to get past it.
+the rules`, stop: a person decides on that, and merges it themselves or, when
+the finding names people, approves the pull request at its head, after which
+`land` lands it. Tell the user what it loosens and who may approve it; do not
+land it another way, and do not split the change to get past it.
 A warning `not judged here: ... runs only in mergelint land` names a rule that
 only `land` judges: `can merge` before it does not promise that one, and
 `land` refuses with its findings when it finds something.
@@ -319,6 +320,9 @@ the merge. It does not mean you may skip a step the user asked for.
 ## Do not work around it
 
 - Never write a record by hand in a comment. Records come from the commands.
+- Never approve a pull request on the forge, even when the account you work
+  through may. An approval is a person's decision, and one of the `people`
+  of `mergelint/rules-not-loosened` lands a change that loosens the rules.
 - Never edit `mergelint.toml` to loosen, turn off or remove a rule so that a
   change passes. If a rule looks wrong for this repository, say so to the user
   and let them decide. A change is judged by the `mergelint.toml` on the
