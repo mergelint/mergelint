@@ -1,9 +1,9 @@
 # Concept
 
 mergelint is a linter for changes. It does not judge the code in a change; the
-linters and tests a repository runs as its checks do that. It reads how the
-change was verified on its way to `main`, and what the change does to that
-verification, and says whether that is enough.
+checks a repository runs and the verifier who reads the change do that. It
+reads how the change was verified on its way to `main`, and what the change
+does to that verification, and says whether that is enough.
 
 It exists because agents now write most of a change and say "done" in prose. A
 team that lets agents work in parallel needs the process to be held by something
@@ -46,15 +46,18 @@ Agents do the work; mergelint holds the process.
     review on the forge counts only from the accounts a repository names, and
     tells a person from an agent only while agents work through accounts of
     their own.
-12. **The code is the checks' to judge.** Whether code is right, a
-    repository's linters and tests say, run as its checks; mergelint records
-    that they passed, and at which commit. What it reads of a change's files
-    is what the change does to its own verification, which no check of the
-    code at one commit can see, since a check passes as well once a change
-    has weakened it. It reads `mergelint.toml` this way, at the head and on
-    the default branch, for the rules and checks a change loosens, and,
-    while a rule that reads them is on, the lines a change adds and removes,
-    for a test it skips, for instance.
+12. **The code is for the checks and the verifier to judge.** Whether code
+    is right, the checks a repository runs and the verifier who reads the
+    change say; mergelint records that the checks passed and what the
+    verifier found, and at which commit. What it reads of a change's files is
+    what the change does to its own verification, which no check of the code
+    at one commit can see, since a check passes as well once a change has
+    weakened it. It reads the change's `mergelint.toml` this way, when the
+    change touches it, against the default branch's, for whatever it loosens
+    of the process: rules, checks, depths, who may record and the rest, as
+    [commands.md](commands.md#a-change-that-loosens-the-rules) lists. While a
+    rule that reads them is on, it reads the lines a change adds and removes
+    too, for a test it skips, for instance.
 
 ## Questions, and what may answer them
 
@@ -87,7 +90,8 @@ answer yet.
 ## What it leaves alone
 
 - Writing or fixing code, and judging whether it is right: style, bugs,
-  secrets and coverage are for the checks a repository declares.
+  secrets and coverage are for the checks a repository declares and for the
+  verifier.
 - Running or scheduling agents.
 - Being the issue tracker. Items and ownership stay where a team keeps them and
   are reached through adapters.

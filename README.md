@@ -10,8 +10,8 @@
 A code linter judges the code at one commit. mergelint judges the change: how
 it was verified before it reaches `main` (which checks ran on which commit, who
 gave the verdict, whether that verdict still covers the head) and whether it
-loosens the rules it is judged by. The code itself is left to the linters and
-tests a repository runs as its checks.
+loosens the rules it is judged by. The code itself is left to the checks a
+repository runs and to whoever verifies the change.
 
 Agents do the work. mergelint holds the process: the rules are in one file, they
 are judged by a program, and the same facts always give the same answer.
