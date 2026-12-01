@@ -769,6 +769,11 @@ commit without a pull request is titled by the first line of its message as
 GitHub gives it, cut at about seventy characters, which leaves a type and
 scope of the usual length whole.
 
+`mergelint/small-change`, off unless the repository turns it on, stops a
+change that touches more than 30 paths, or than `max_paths = 12` says. A
+file moved counts under both its names, as everywhere paths are matched. Its
+finding asks the author to split the change.
+
 A change whose files are listed only in part is not
 judged: a rule limited to some paths could be skipped without anyone knowing.
 

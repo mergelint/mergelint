@@ -62,6 +62,12 @@ pub fn plugin() -> Plugin {
                 options: &[("types", SettingKind::Text)],
                 judgment: Judgment::Facts(conventional_title),
             },
+            RuleDefinition {
+                name: "small-change",
+                summary: "The change touches no more paths than the repository allows.",
+                options: &[("max_paths", SettingKind::Number)],
+                judgment: Judgment::Facts(small_change),
+            },
         ],
         presets: vec![PresetDefinition {
             name: "recommended",
@@ -467,6 +473,23 @@ fn untyped(title: &str) -> String {
     format!(
         "the title \"{title}\" does not begin with a type, as in \"fix: stop the flicker\" or \"fix(list)!: stop the flicker\""
     )
+}
+
+const PATHS: i64 = 30;
+
+fn small_change(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
+    let limit = match options.get("max_paths") {
+        Some(Setting::Number(paths)) => *paths,
+        _ => PATHS,
+    };
+    let paths = change.paths.len();
+    if i64::try_from(paths).unwrap_or(i64::MAX) <= limit {
+        return Vec::new();
+    }
+    vec![Found::author(
+        format!("the change touches {paths} paths; the limit is {limit}"),
+        "split it into changes that each do one thing, and land them one by one",
+    )]
 }
 
 fn records_hold_together(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
