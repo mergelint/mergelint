@@ -843,8 +843,8 @@ nor are `xit(`, `xtest(` and `fit(`, a `describe` or a hook: turning a test
 into one of them takes a test away. `.fails` and `.failing` turn a test's
 failure into a pass, so they are not counted either: turning a test into
 one takes it away, and deleting one takes nothing away. Options given in the
-call, such as `{ skip: true }`, and type arguments, as in `test.each<T>(`,
-are not read. Tests are counted in every file of those languages, test
+call are not read, so `test("x", { skip: true }, ...)` counts as a test; a
+type argument ends the chain, so `test.each<T>(` does not count. Tests are counted in every file of those languages, test
 files or not, so `func TestMain` counts, and Go's benchmarks, fuzz tests and
 examples do not. A test moved from one file to another, or renamed, takes
 nothing away. In Rust, Python and Go a test skipped is still there, for

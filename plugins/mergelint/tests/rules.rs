@@ -1673,7 +1673,6 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
         .is_empty(),
         "one of the people approves taking it away"
     );
-
     assert!(
         judged(vec![changed(
             "ui/list.test.ts",
@@ -1684,6 +1683,7 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
                 "test.sequential(\"x\", () => {",
                 "test.for([1])(\"%d\", (n) => {",
                 "test.concurrent.each([1])(\"%d\", async (n) => {",
+                "test(\"x\", { skip: true }, () => {",
             ],
             &[
                 "it(\"0\", () => {",
@@ -1692,12 +1692,14 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
                 "it(\"3\", () => {",
                 "it(\"4\", () => {",
                 "it(\"5\", () => {",
+                "it(\"6\", () => {",
             ]
         )])
         .is_empty(),
         "each form that runs as a test counts, so none taken away is left over"
     );
-    for kept_from_running in [
+    for not_counted in [
+        "test.each<number>([1])(\"%d\", (n) => {",
         "it.only(\"x\", () => {",
         "test.failing(\"x\", () => {",
         "test.fails(\"x\", () => {",
@@ -1717,12 +1719,12 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
         assert_eq!(
             judged(vec![changed(
                 "ui/list.test.ts",
-                &[kept_from_running],
+                &[not_counted],
                 &["it(\"x\", () => {"]
             )])[0]
                 .0,
             "the change takes away 1 test and adds 0: fewer in ui/list.test.ts",
-            "{kept_from_running}"
+            "{not_counted}"
         );
     }
     assert!(
@@ -1755,7 +1757,8 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
 }
 
 #[test]
-fn a_test_turned_into_one_that_does_not_run_or_cannot_fail_is_found_with_both_line_rules_on() {
+fn a_test_turned_into_one_that_does_not_run_or_passes_when_it_fails_is_found_with_both_line_rules_on()
+ {
     let registry = Registry::with([mergelint_plugin_mergelint::plugin()]).unwrap();
     let on = |rule: &str| Level {
         rule: RuleId::parse(rule).unwrap(),
