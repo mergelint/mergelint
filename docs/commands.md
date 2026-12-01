@@ -758,6 +758,15 @@ pull request with more labels than GitHub lists at once is not judged. A
 commit without a pull request is no draft, has no labels and merges into the
 default branch.
 
+`mergelint/conventional-title`, off unless the repository turns it on, asks
+for a title written as Conventional Commits writes one: a type, a scope in
+parentheses if there is one, `!` when the change breaks something, then `: `
+and a summary, as in `fix(list): stop the flicker`. The type is one of
+`feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`,
+`chore` and `revert`, or of those `types = "feat, fix, docs"` names, joined
+by commas, in any case. A commit without a pull request is titled by the
+first line of its message.
+
 A change whose files are listed only in part is not
 judged: a rule limited to some paths could be skipped without anyone knowing.
 

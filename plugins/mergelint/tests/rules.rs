@@ -1058,3 +1058,110 @@ fn a_loosening_lands_only_once_one_of_the_people_named_approves_it_at_its_head()
     assert!(judged(Some("alice"), &[("alice", "b")]).is_empty());
     assert_eq!(judged(Some(" , "), &[("alice", "b")]).len(), 1);
 }
+
+fn set(options: &[(&str, mergelint_model::Setting)]) -> Options {
+    options
+        .iter()
+        .map(|(name, setting)| ((*name).to_owned(), setting.clone()))
+        .collect()
+}
+
+fn text(value: &str) -> mergelint_model::Setting {
+    mergelint_model::Setting::Text(value.to_owned())
+}
+
+fn shaped_found(
+    rule: &str,
+    options: Options,
+    shape: impl FnOnce(&mut Change),
+) -> Vec<(String, String)> {
+    let registry = Registry::with([mergelint_plugin_mergelint::plugin()]).unwrap();
+    let only = Level {
+        rule: RuleId::parse(rule).unwrap(),
+        severity: Severity::Error,
+        options,
+    };
+    let ruleset = registry.ruleset(&[], &[only]).unwrap();
+    let mut change = Change {
+        head: sha("b"),
+        author: Actor::Agent("worker".to_owned()),
+        title: String::new(),
+        body: String::new(),
+        paths: Vec::new(),
+        ci: Vec::new(),
+        span: None,
+        proposed: Default::default(),
+        loosens: Vec::new(),
+        records: Vec::new(),
+        rejected: Vec::new(),
+    };
+    shape(&mut change);
+    evaluate(&change, &ruleset, &Answers::new())
+        .findings
+        .into_iter()
+        .map(|finding| (finding.message, finding.action))
+        .collect()
+}
+
+#[test]
+fn a_title_is_a_type_an_optional_scope_and_a_summary() {
+    let titled = |title: &str, options: Options| {
+        shaped_found("mergelint/conventional-title", options, |change| {
+            change.title = title.to_owned();
+        })
+        .into_iter()
+        .map(|(message, _)| message)
+        .collect::<Vec<_>>()
+    };
+    for title in [
+        "fix: stop the flicker",
+        "feat(list): show the count",
+        "refactor!: drop the old reader",
+        "chore(deps)!: raise the minimum version",
+        "Docs: say how to install",
+    ] {
+        assert!(titled(title, Options::new()).is_empty(), "{title}");
+    }
+    assert_eq!(
+        titled("Stop the flicker", Options::new()),
+        [
+            "the title \"Stop the flicker\" does not begin with a type and \": \", as in \"fix: stop the flicker\""
+        ]
+    );
+    assert_eq!(
+        titled("fix:stop the flicker", Options::new()).len(),
+        1,
+        "a colon with no space after it"
+    );
+    assert_eq!(
+        titled("feature: show the count", Options::new()),
+        [
+            "the title's type \"feature\" is not one of feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert"
+        ]
+    );
+    for scoped in ["fix(): stop", "fix(list: stop", "fix(a)(b): stop"] {
+        assert_eq!(
+            titled(scoped, Options::new()),
+            [format!(
+                "the scope in the title \"{scoped}\" is not a word in parentheses after the type, as in \"fix(list): stop the flicker\""
+            )],
+            "{scoped}"
+        );
+    }
+    assert_eq!(
+        titled("fix:  ", Options::new()),
+        ["the title \"fix:  \" has no summary after its type"]
+    );
+    let ours = set(&[("types", text("feat, fix , docs"))]);
+    assert!(titled("docs: say how to install", ours.clone()).is_empty());
+    assert_eq!(
+        shaped_found("mergelint/conventional-title", ours, |change| {
+            change.title = "chore: tidy".to_owned();
+        }),
+        [(
+            "the title's type \"chore\" is not one of feat, fix, docs".to_owned(),
+            "retitle the change as `type: summary`, with one of feat, fix, docs as the type"
+                .to_owned()
+        )]
+    );
+}

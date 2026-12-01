@@ -56,6 +56,12 @@ pub fn plugin() -> Plugin {
                 options: &[],
                 judgment: Judgment::Facts(targets_default_branch),
             },
+            RuleDefinition {
+                name: "conventional-title",
+                summary: "The title is a type, an optional scope and a summary, as in Conventional Commits: `fix(list): stop the flicker`.",
+                options: &[("types", SettingKind::Text)],
+                judgment: Judgment::Facts(conventional_title),
+            },
         ],
         presets: vec![PresetDefinition {
             name: "recommended",
@@ -380,6 +386,65 @@ fn targets_default_branch(change: &Change, _: &Options, _: &Wanted) -> Vec<Found
         )],
         _ => Vec::new(),
     }
+}
+
+const TYPES: &str = "feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert";
+
+fn listed(options: &Options, option: &str, otherwise: &'static str) -> Vec<String> {
+    let text = match options.get(option) {
+        Some(Setting::Text(text)) => text.as_str(),
+        _ => otherwise,
+    };
+    text.split(',')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn conventional_title(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
+    let types = listed(options, "types", TYPES);
+    let title = change.title.as_str();
+    let problem = match title.split_once(": ") {
+        None => Some(format!(
+            "the title \"{title}\" does not begin with a type and \": \", as in \"fix: stop the flicker\""
+        )),
+        Some((header, summary)) => {
+            let header = header.strip_suffix('!').unwrap_or(header);
+            let (kind, scope) = match header.split_once('(') {
+                Some((kind, scoped)) => (kind, scoped.strip_suffix(')')),
+                None => (header, Some("scope")),
+            };
+            if !scope.is_some_and(|scope| !scope.is_empty() && !scope.contains(['(', ')'])) {
+                Some(format!(
+                    "the scope in the title \"{title}\" is not a word in parentheses after the type, as in \"fix(list): stop the flicker\""
+                ))
+            } else if !types.iter().any(|known| known.eq_ignore_ascii_case(kind)) {
+                Some(format!(
+                    "the title's type \"{kind}\" is not one of {}",
+                    types.join(", ")
+                ))
+            } else if summary.trim().is_empty() {
+                Some(format!(
+                    "the title \"{title}\" has no summary after its type"
+                ))
+            } else {
+                None
+            }
+        }
+    };
+    problem
+        .map(|message| {
+            Found::author(
+                message,
+                &format!(
+                    "retitle the change as `type: summary`, with one of {} as the type",
+                    types.join(", ")
+                ),
+            )
+        })
+        .into_iter()
+        .collect()
 }
 
 fn records_hold_together(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
