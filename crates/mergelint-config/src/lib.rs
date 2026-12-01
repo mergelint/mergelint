@@ -589,7 +589,12 @@ fn declare(rule: &str, raw: RawRule) -> Result<DeclaredRule, String> {
                 {
                     return Err("has an empty name in require.approval".to_owned());
                 }
-                (None, None, Some(people)) => Demand::Approval(people),
+                (None, None, Some(people)) => Demand::Approval(
+                    people
+                        .iter()
+                        .map(|person| person.trim().to_owned())
+                        .collect(),
+                ),
                 _ => {
                     return Err("requires exactly one of heading, paths and approval".to_owned());
                 }
@@ -709,7 +714,7 @@ mod tests {
             "[rule.\"team/workflows-by-a-person\"]\n",
             "summary = \"A person approves a change to the workflows.\"\n",
             "when = { paths = [\".github/workflows/**\"] }\n",
-            "require = { approval = [\"alice\", \"bob\"] }\n\n",
+            "require = { approval = [\" alice\", \"bob \"] }\n\n",
             "[rule.\"team/title-says-what-changes\"]\n",
             "summary = \"The title says what changes.\"\n",
             "level = \"warn\"\n",

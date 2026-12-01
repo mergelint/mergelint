@@ -106,7 +106,7 @@ fn configured(report: &mut Report, local: &Local, config: &Config) {
         }
     }
     for rule in &config.declared {
-        if let mergelint_model::Demand::Command { run, .. } = &rule.demand
+        if let Demand::Command { run, .. } = &rule.demand
             && let Some(program) = program(run).filter(|program| !local.finds(program))
         {
             report.say(

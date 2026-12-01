@@ -596,7 +596,8 @@ pub fn evaluate_since(
                     vec![(
                         *severity,
                         Found::nobody(format!(
-                            "this rule keeps the change for a person to decide: mergelint lands it only once {} approves it on the forge at {}, and otherwise a person merges it there",
+                            "{} keeps the change for a person to decide: mergelint lands it only once {} approves it on the forge at {}, and otherwise a person merges it there",
+                            rule.id,
                             either(&people),
                             change.head
                         )),

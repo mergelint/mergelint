@@ -278,8 +278,8 @@ the rules`, stop: a person decides on that, and merges it themselves or, when
 the finding names people, approves the pull request at its head, after which
 `land` lands it. Tell the user what it loosens and who may approve it; do not
 land it another way, and do not split the change to get past it. A finding
-that says `this rule keeps the change for a person to decide` is the same:
-tell the user who may approve it, and wait.
+that says a rule `keeps the change for a person to decide` is the same: tell
+the user who may approve it, and wait.
 A warning `not judged here: ... runs only in mergelint land` names a rule that
 only `land` judges: `can merge` before it does not promise that one, and
 `land` refuses with its findings when it finds something.
