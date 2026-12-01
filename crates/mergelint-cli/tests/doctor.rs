@@ -222,6 +222,7 @@ fn doctor_names_an_oracle_this_build_lacks_a_missing_github_cli_and_says_when_a_
             .env_remove("GITHUB_TOKEN")
             .env_remove("GH_TOKEN")
             .env_remove("GITHUB_API_URL")
+            .env_remove("GITHUB_GRAPHQL_URL")
             .envs(environment.iter().copied())
             .output()
             .unwrap()
