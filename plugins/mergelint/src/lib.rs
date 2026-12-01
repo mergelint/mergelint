@@ -104,6 +104,13 @@ pub fn plugin() -> Plugin {
                 judgment: Judgment::Facts(lines::tests_not_removed),
             },
             RuleDefinition {
+                name: "lints-not-silenced",
+                summary: "No line the change adds silences a linter or a type checker.",
+                options: &[("people", SettingKind::Text)],
+                reads: &[Fact::Lines],
+                judgment: Judgment::Facts(lines::lints_not_silenced),
+            },
+            RuleDefinition {
                 name: "one-behaviour",
                 summary: "The description describes one change in behaviour, not several.",
                 options: &[],

@@ -1804,3 +1804,138 @@ fn a_test_turned_into_one_that_does_not_run_or_passes_when_it_fails_is_found_wit
         );
     }
 }
+
+#[test]
+fn a_line_that_silences_a_linter_is_found_in_the_languages_it_knows() {
+    let adding = |path: &str, line: &str| {
+        shaped_found("mergelint/lints-not-silenced", Options::new(), |change| {
+            change.lines = Some(Ok(vec![added(path, &[line])]));
+        })
+        .into_iter()
+        .map(|(message, _)| message)
+        .collect::<Vec<_>>()
+    };
+    for (path, line) in [
+        ("src/list.rs", "#[allow(dead_code)]"),
+        ("src/lib.rs", "#![allow(clippy::unwrap_used)]"),
+        ("src/list.rs", "    #[expect(unused)]"),
+        ("ui/list.ts", "// eslint-disable-next-line no-console"),
+        ("ui/list.tsx", "  const shown = items as any; // @ts-ignore"),
+        ("ui/list.ts", "/* eslint-disable */"),
+        ("ui/list.js", "// @ts-expect-error the types are wrong"),
+        ("ui/list.ts", "// biome-ignore lint/style: later"),
+        ("tools/list.py", "import os  # noqa: F401"),
+        ("tools/list.py", "shown = items  # type: ignore[assignment]"),
+        ("tools/list.py", "x = 1  # NOQA"),
+        ("tools/list.py", "shown = items  # type:ignore"),
+        ("tools/list.py", "import os  # pylint:disable=unused-import"),
+        (
+            "ui/list.ts",
+            "const shown = \"// eslint-disable, taken for a comment\";",
+        ),
+        ("list.go", "\tdefer f.Close() //nolint:errcheck"),
+        ("src/main.rs", "#![expect(clippy::print_stdout)]"),
+        ("ui/list.ts", "// @ts-nocheck"),
+        ("ui/list.mjs", "/* oxlint-disable no-console */"),
+        (
+            "tools/list.py",
+            "import os  # pylint: disable=unused-import",
+        ),
+        (
+            "tools/list.py",
+            "shown = items  # pyright: ignore[reportGeneralTypeIssues]",
+        ),
+    ] {
+        assert_eq!(
+            adding(path, line),
+            [format!(
+                "the change silences linters: {path} adds `{}`",
+                line.trim()
+            )],
+            "{path}: {line}"
+        );
+    }
+    for (path, line) in [
+        ("src/list.rs", "    // #[allow(dead_code)] is not for us"),
+        ("src/list.rs", "    let rule = \"#[allow(dead_code)]\";"),
+        ("ui/list.ts", "  const disabled = eslintDisable;"),
+        ("ui/list.ts", "  const rule = \"eslint-disable\";"),
+        ("ui/list.ts", "  const ignore = \"@ts-ignore\";"),
+        ("tools/list.py", "noqa = True"),
+        ("list.go", "\t// nolint is not a directive with a space"),
+        ("docs/lint.md", "// eslint-disable"),
+    ] {
+        assert!(adding(path, line).is_empty(), "{path}: {line}");
+    }
+    assert_eq!(
+        shaped_found("mergelint/lints-not-silenced", Options::new(), |change| {
+            change.lines = Some(Ok(vec![added("src/list.rs", &["#[allow(dead_code)]"])]));
+        })[0]
+            .1,
+        "take it out and fix what the linter found; silencing a linter is a person's decision, so otherwise a person merges the change on the forge"
+    );
+    assert_eq!(
+        owed("mergelint/lints-not-silenced", Options::new(), |change| {
+            change.lines = Some(Ok(vec![added("src/list.rs", &["#[allow(dead_code)]"])]));
+        }),
+        [mergelint_model::Role::Author]
+    );
+    assert!(
+        shaped_found("mergelint/lints-not-silenced", Options::new(), |change| {
+            change.lines = Some(Ok(vec![changed(
+                "src/list.rs",
+                &["    #[allow(dead_code)]"],
+                &["#[allow(dead_code)]"],
+            )]));
+        })
+        .is_empty(),
+        "a silencing line that was already there, indented anew"
+    );
+    assert!(
+        shaped_found(
+            "mergelint/lints-not-silenced",
+            set(&[("people", text("alice"))]),
+            |change| {
+                change.lines = Some(Ok(vec![added("src/list.rs", &["#[allow(dead_code)]"])]));
+                change.proposed.approvals = vec![mergelint_model::Approval {
+                    by: "alice".to_owned(),
+                    at: sha("b"),
+                }];
+            }
+        )
+        .is_empty(),
+        "one of the people approves silencing it"
+    );
+    let silencing = |files: Vec<mergelint_model::FileLines>| {
+        shaped_found("mergelint/lints-not-silenced", Options::new(), |change| {
+            change.lines = Some(Ok(files));
+        })
+        .into_iter()
+        .map(|(message, _)| message)
+        .collect::<Vec<_>>()
+    };
+    let left_out = "the forge left out the lines of src/huge.rs, so whether they silence a linter is not known; a person reads them and merges the change on the forge";
+    assert_eq!(
+        silencing(vec![mergelint_model::FileLines::left_out("src/huge.rs")]),
+        [left_out]
+    );
+    assert_eq!(
+        silencing(vec![
+            added("src/list.rs", &["#[allow(dead_code)]"]),
+            mergelint_model::FileLines::left_out("src/huge.rs"),
+        ]),
+        [left_out],
+        "the line may have moved from the file left out"
+    );
+    assert_eq!(
+        shaped_found("mergelint/lints-not-silenced", Options::new(), |change| {
+            change.lines = Some(Err("GitHub could not be reached".to_owned()));
+        })[0]
+            .0,
+        "the lines the change adds and removes are not known, so neither is whether it silences a linter: GitHub could not be reached; a person reads them and merges the change on the forge"
+    );
+    assert!(
+        shaped_found("mergelint/lints-not-silenced", Options::new(), |_| {}).is_empty(),
+        "a change already landed is not asked"
+    );
+}

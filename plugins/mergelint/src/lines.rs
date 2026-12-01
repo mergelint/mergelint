@@ -84,6 +84,13 @@ const REMOVING: Weakening = Weakening {
     undo: "put the tests back",
 };
 
+const SILENCING: Weakening = Weakening {
+    does: "silences a linter",
+    they_do: "silence a linter",
+    deciding: "silencing a linter",
+    undo: "take it out and fix what the linter found",
+};
+
 fn weakened(
     change: &Change,
     options: &Options,
@@ -149,32 +156,37 @@ fn weakened(
     found
 }
 
-pub fn tests_not_skipped(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
-    weakened(change, options, &SKIPPING, |files| {
-        let mut kept: Vec<&str> = files
-            .iter()
-            .flat_map(|file| {
-                file.removed
-                    .iter()
-                    .filter(|line| skips(file.extension(), line))
-                    .map(|line| line.trim())
-            })
-            .collect();
-        let mut skipping = Vec::new();
-        for file in files {
-            for line in file
-                .added
+fn brought(files: &[&FileLines], matches: fn(&str, &str) -> bool) -> Vec<String> {
+    let mut kept: Vec<&str> = files
+        .iter()
+        .flat_map(|file| {
+            file.removed
                 .iter()
-                .filter(|line| skips(file.extension(), line))
-            {
-                match kept.iter().position(|was| *was == line.trim()) {
-                    Some(at) => {
-                        kept.swap_remove(at);
-                    }
-                    None => skipping.push(format!("{} adds `{}`", file.path, shown(line))),
+                .filter(|line| matches(file.extension(), line))
+                .map(|line| line.trim())
+        })
+        .collect();
+    let mut brought = Vec::new();
+    for file in files {
+        for line in file
+            .added
+            .iter()
+            .filter(|line| matches(file.extension(), line))
+        {
+            match kept.iter().position(|was| *was == line.trim()) {
+                Some(at) => {
+                    kept.swap_remove(at);
                 }
+                None => brought.push(format!("{} adds `{}`", file.path, shown(line))),
             }
         }
+    }
+    brought
+}
+
+pub fn tests_not_skipped(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
+    weakened(change, options, &SKIPPING, |files| {
+        let skipping = brought(files, skips);
         (!skipping.is_empty()).then(|| {
             format!(
                 "the change keeps tests from running: {}",
@@ -253,4 +265,46 @@ fn tests(count: usize) -> String {
         1 => "1 test".to_owned(),
         more => format!("{more} tests"),
     }
+}
+
+const SCRIPT_SILENCERS: [&str; 6] = [
+    "eslint-disable",
+    "@ts-ignore",
+    "@ts-expect-error",
+    "@ts-nocheck",
+    "biome-ignore",
+    "oxlint-disable",
+];
+
+fn silences(extension: &str, line: &str) -> bool {
+    let commented = |opening: &str, markers: &[&str]| {
+        line.find(opening).is_some_and(|at| {
+            let comment = line[at..].to_lowercase();
+            markers.iter().any(|marker| comment.contains(marker))
+        })
+    };
+    match extension {
+        "rs" => ["#[allow(", "#![allow(", "#[expect(", "#![expect("]
+            .iter()
+            .any(|marker| line.trim_start().starts_with(marker)),
+        "py" => line.find('#').is_some_and(|at| {
+            let comment = line[at..].to_lowercase().replace(": ", ":");
+            ["noqa", "type:ignore", "pylint:disable", "pyright:ignore"]
+                .iter()
+                .any(|marker| comment.contains(marker))
+        }),
+        "go" => line.contains("//nolint"),
+        script if SCRIPTS.contains(&script) => {
+            commented("//", &SCRIPT_SILENCERS) || commented("/*", &SCRIPT_SILENCERS)
+        }
+        _ => false,
+    }
+}
+
+pub fn lints_not_silenced(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
+    weakened(change, options, &SILENCING, |files| {
+        let silencing = brought(files, silences);
+        (!silencing.is_empty())
+            .then(|| format!("the change silences linters: {}", silencing.join("; ")))
+    })
 }

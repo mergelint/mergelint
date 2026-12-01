@@ -17,6 +17,7 @@ fn rules_lists_every_plugins_rules_and_presets() {
         "mergelint/checks-pass-at-head  Every check the change needs passed at its head, recorded all at once or one by one.\n\
          mergelint/ci-passes  Every CI check the forge reports for the change's head passed.\n\
          mergelint/conventional-title  The title is a type, an optional scope and a summary, as in Conventional Commits: `fix(list): stop the flicker`.\n\
+         mergelint/lints-not-silenced  No line the change adds silences a linter or a type checker.\n\
          mergelint/not-draft  A pull request still marked as a draft does not merge.\n\
          mergelint/not-held  A change carrying a label that holds it does not merge.\n\
          mergelint/one-behaviour  The description describes one change in behaviour, not several. (asks an oracle)\n\
