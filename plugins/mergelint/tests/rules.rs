@@ -1184,3 +1184,26 @@ fn a_title_is_a_type_an_optional_scope_and_a_summary() {
         )]
     );
 }
+
+#[test]
+fn a_change_touches_no_more_paths_than_the_repository_allows() {
+    let touching = |paths: usize, options: Options| {
+        shaped_found("mergelint/small-change", options, |change| {
+            change.paths = (0..paths).map(|at| format!("src/{at}.rs")).collect();
+        })
+    };
+    assert!(touching(30, Options::new()).is_empty());
+    assert_eq!(
+        touching(31, Options::new()),
+        [(
+            "the change touches 31 paths; the limit is 30".to_owned(),
+            "split it into changes that each do one thing, and land them one by one".to_owned()
+        )]
+    );
+    let ours = set(&[("max_paths", mergelint_model::Setting::Number(5))]);
+    assert!(touching(5, ours.clone()).is_empty());
+    assert_eq!(
+        touching(6, ours)[0].0,
+        "the change touches 6 paths; the limit is 5"
+    );
+}
