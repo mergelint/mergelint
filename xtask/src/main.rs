@@ -119,7 +119,9 @@ fn rules(root: &Path) -> Vec<String> {
         }));
     }
     problems.extend(release_problems(root));
-    for workflow in files(&root.join(".github/workflows"), "yml") {
+    let mut workflows = files(&root.join(".github/workflows"), "yml");
+    workflows.extend(files(&root.join(".github/workflows"), "yaml"));
+    for workflow in workflows {
         let shown = workflow
             .strip_prefix(root)
             .unwrap_or(&workflow)
