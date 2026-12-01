@@ -44,7 +44,7 @@ this file and a page under `docs/` disagree, the page wins; fix this file.
 
 ```sh
 cargo xtask check    # formatting, clippy, tests, then the rules below
-cargo xtask rules    # dependency directions, purity, source rules, pages
+cargo xtask rules    # dependency directions, purity, source rules, workflows, pages
 cargo run -p mergelint-cli -- rules
 ```
 
@@ -74,12 +74,13 @@ a row in `xtask/src/layers.rs` in the same change.
 - Every change reaches `main` through a pull request: push a branch, open the
   pull request, record the checks on it, have a verifier that did not write
   it record a verdict, and land it with `mergelint land <pull request>`.
+  Nothing is pushed to `main` directly; its ruleset requires a pull request
+  and refuses deletion and force pushes.
 - A pull request from Dependabot is the exception: read its diff and release
   notes without building or running it here, and once that finds nothing
   that breaks and CI passes at its head, merge it on GitHub at that head.
   Running its checks here would build the new versions where the keys are;
-  CI builds them on GitHub's machines. Nothing is pushed to `main` directly; its
-  ruleset requires a pull request and refuses deletion and force pushes.
+  CI builds them on GitHub's machines.
 - One change, one behaviour.
 - Commit titles are `type: summary` with `feat`, `fix`, `docs`, `chore`,
   `refactor` or `test`. The summary names the behaviour that changes.
