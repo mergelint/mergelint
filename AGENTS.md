@@ -44,7 +44,7 @@ this file and a page under `docs/` disagree, the page wins; fix this file.
 
 ```sh
 cargo xtask check    # formatting, clippy, tests, then the rules below
-cargo xtask rules    # dependency directions, purity, source rules, pages
+cargo xtask rules    # dependency directions, purity, source rules, workflows, pages
 cargo run -p mergelint-cli -- rules
 ```
 

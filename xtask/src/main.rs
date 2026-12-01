@@ -12,7 +12,7 @@ use std::process::{Command, ExitCode};
 const USAGE: &str = "Usage: cargo xtask <command>
 
 Commands:
-  rules  Check dependency directions, purity, source rules and pages
+  rules  Check dependency directions, purity, source rules, workflows and pages
   check  Run formatting, clippy, the tests and the rules
 ";
 
