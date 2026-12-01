@@ -766,8 +766,8 @@ and a summary, as in `fix(list): stop the flicker`. The type is one of
 `chore` and `revert`, or of those `types = "feat, fix, docs"` names, joined
 by commas, in any case; a `types` that names none leaves the usual ones. A
 commit without a pull request is titled by the first line of its message as
-GitHub gives it, cut at about seventy characters, which leaves the type and
-scope whole.
+GitHub gives it, cut at about seventy characters, which leaves a type and
+scope of the usual length whole.
 
 A change whose files are listed only in part is not
 judged: a rule limited to some paths could be skipped without anyone knowing.

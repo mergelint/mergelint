@@ -391,23 +391,24 @@ fn targets_default_branch(change: &Change, _: &Options, _: &Wanted) -> Vec<Found
 const TYPES: &str = "feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert";
 
 fn conventional_title(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
-    let given = match options.get("types") {
-        Some(Setting::Text(types)) => types.as_str(),
-        _ => TYPES,
+    let named = match options.get("types") {
+        Some(Setting::Text(types)) => listed(types),
+        _ => Vec::new(),
     };
-    let named: Vec<&str> = given
-        .split(',')
-        .map(str::trim)
-        .filter(|kind| !kind.is_empty())
-        .collect();
     let types = if named.is_empty() {
-        TYPES.split(", ").collect()
+        listed(TYPES)
     } else {
         named
     };
+    let known = |kind: &str| types.iter().any(|known| known.eq_ignore_ascii_case(kind));
     let title = change.title.as_str();
     let problem = match title.split_once(": ") {
-        None => Some(untyped(title)),
+        None => match title.split_once(':') {
+            Some((kind, _)) if known(kind) => Some(format!(
+                "the title \"{title}\" has no space after the colon that ends its type"
+            )),
+            _ => Some(untyped(title)),
+        },
         Some((header, summary)) => {
             let header = header.strip_suffix('!').unwrap_or(header);
             let (kind, scoped) = match header.split_once('(') {
@@ -419,16 +420,18 @@ fn conventional_title(change: &Change, options: &Options, _: &Wanted) -> Vec<Fou
                         .is_some_and(|scope| !scope.is_empty() && !scope.contains(['(', ')'])),
                 ),
             };
-            if kind.is_empty() || !kind.chars().all(|letter| letter.is_ascii_alphanumeric()) {
+            let word = !kind.is_empty()
+                && !kind.contains(|letter: char| letter.is_whitespace() || letter == '!');
+            if !known(kind) && !word {
                 Some(untyped(title))
-            } else if !scoped {
-                Some(format!(
-                    "the scope in the title \"{title}\" is not in one pair of parentheses after the type, as in \"fix(list): stop the flicker\""
-                ))
-            } else if !types.iter().any(|known| known.eq_ignore_ascii_case(kind)) {
+            } else if !known(kind) {
                 Some(format!(
                     "the title's type \"{kind}\" is not one of {}",
                     types.join(", ")
+                ))
+            } else if !scoped {
+                Some(format!(
+                    "the scope in the title \"{title}\" is not in one pair of parentheses after the type, as in \"fix(list): stop the flicker\""
                 ))
             } else if summary.trim().is_empty() {
                 Some(format!(
@@ -450,6 +453,13 @@ fn conventional_title(change: &Change, options: &Options, _: &Wanted) -> Vec<Fou
             )
         })
         .into_iter()
+        .collect()
+}
+
+fn listed(text: &str) -> Vec<&str> {
+    text.split(',')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
         .collect()
 }
 

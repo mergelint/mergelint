@@ -1124,7 +1124,6 @@ fn a_title_is_a_type_an_optional_scope_and_a_summary() {
     }
     for untyped in [
         "Stop the flicker",
-        "fix:stop the flicker",
         "fix!(list): stop the flicker",
         "(list): stop the flicker",
         "fix it: stop the flicker",
@@ -1156,10 +1155,22 @@ fn a_title_is_a_type_an_optional_scope_and_a_summary() {
         titled("fix:  ", Options::new()),
         ["the title \"fix:  \" has no summary after its type"]
     );
+    assert_eq!(
+        titled("fix:stop the flicker", Options::new()),
+        ["the title \"fix:stop the flicker\" has no space after the colon that ends its type"]
+    );
     assert!(
         titled("chore: tidy", set(&[("types", text(" , "))])).is_empty(),
         "no types named leaves the usual ones"
     );
+    let hyphenated = set(&[("types", text("feat, hot-fix, hot_fix, 修正"))]);
+    for title in [
+        "hot-fix(api): stop the crash",
+        "HOT_FIX: stop it",
+        "修正: 直す",
+    ] {
+        assert!(titled(title, hyphenated.clone()).is_empty(), "{title}");
+    }
     let ours = set(&[("types", text("feat, fix , docs"))]);
     assert!(titled("docs: say how to install", ours.clone()).is_empty());
     assert_eq!(
