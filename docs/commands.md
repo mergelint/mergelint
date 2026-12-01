@@ -829,6 +829,15 @@ lines the forge left out, such as one too large for GitHub to show, stops the
 change the same way, since nobody can say it skips nothing; so do lines that
 could not be read at all. `audit` does not judge it.
 
+`mergelint/tests-not-removed`, off unless the repository turns it on, stops a
+change that takes away more tests than it adds, counting the lines that
+begin a test: `#[test]` or `#[tokio::test` in `.rs`, `def test` or
+`async def test` in `.py`, `func Test` in `.go`, and `it` or `test` followed
+by `(`, `.` or a backtick, `xit(`, `xtest(` or `fit(` in the scripts above. A
+test moved from one file to another, or renamed, takes nothing away; a test
+skipped is still there, for `mergelint/tests-not-skipped` to find. Its
+`people`, the lines left out and `audit` are as for that rule.
+
 ## `mergelint check`
 
 Run at the root of a checkout, where `mergelint.toml` is. Runs every

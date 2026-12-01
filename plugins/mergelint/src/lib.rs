@@ -97,6 +97,13 @@ pub fn plugin() -> Plugin {
                 judgment: Judgment::Facts(lines::tests_not_skipped),
             },
             RuleDefinition {
+                name: "tests-not-removed",
+                summary: "The change takes away no more tests than it adds.",
+                options: &[("people", SettingKind::Text)],
+                reads: &[Fact::Lines],
+                judgment: Judgment::Facts(lines::tests_not_removed),
+            },
+            RuleDefinition {
                 name: "one-behaviour",
                 summary: "The description describes one change in behaviour, not several.",
                 options: &[],

@@ -1534,3 +1534,97 @@ fn skipping_a_test_is_a_persons_decision_and_lines_left_out_are_not_taken_as_cle
         [mergelint_model::Role::Nobody]
     );
 }
+
+fn changed(path: &str, added: &[&str], removed: &[&str]) -> mergelint_model::FileLines {
+    mergelint_model::FileLines {
+        path: path.to_owned(),
+        added: added.iter().map(|line| (*line).to_owned()).collect(),
+        removed: removed.iter().map(|line| (*line).to_owned()).collect(),
+        left_out: false,
+    }
+}
+
+#[test]
+fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
+    let judged = |files: Vec<mergelint_model::FileLines>| {
+        shaped_found("mergelint/tests-not-removed", Options::new(), |change| {
+            change.lines = Some(Ok(files));
+        })
+    };
+    assert!(
+        judged(vec![
+            changed("src/list.rs", &[], &["    #[test]", "    fn shows() {}"]),
+            changed("tests/list.rs", &["#[test]", "fn shows() {}"], &[]),
+        ])
+        .is_empty(),
+        "a test moved to another file"
+    );
+    assert!(
+        judged(vec![changed(
+            "tests/test_list.py",
+            &["def test_shows_the_count():"],
+            &["def test_shows():"]
+        )])
+        .is_empty(),
+        "a test renamed"
+    );
+    assert!(
+        judged(vec![changed(
+            "ui/list.test.ts",
+            &["it.skip(\"shows\", () => {"],
+            &["it(\"shows\", () => {"]
+        )])
+        .is_empty(),
+        "a test skipped is still there, for tests-not-skipped to find"
+    );
+    assert_eq!(
+        judged(vec![
+            changed(
+                "src/list.rs",
+                &["#[tokio::test]"],
+                &["    #[test]", "    #[test]  ", "    // #[test]"]
+            ),
+            changed("ui/list.test.ts", &[], &["  test(`shows`, () => {", "  xit(\"hides\")"]),
+            changed("list_test.go", &["func TestShows(t *testing.T) {"], &[]),
+            changed("docs/testing.md", &[], &["#[test]"]),
+            changed(
+                "tests/test_list.py",
+                &["async def test_shows():"],
+                &["def test_shows():"]
+            ),
+            changed("ui/list.spec.js", &["fit(\"shows\", () => {"], &["xtest(\"shows\")"]),
+        ]),
+        [(
+            "the change takes away 6 tests and adds 4: fewer in src/list.rs, ui/list.test.ts"
+                .to_owned(),
+            "put the tests back; taking a test away is a person's decision, so otherwise a person merges the change on the forge"
+                .to_owned()
+        )]
+    );
+    assert_eq!(
+        judged(vec![changed(
+            "list_test.go",
+            &[],
+            &["func TestShows(t *testing.T) {"]
+        )])[0]
+            .0,
+        "the change takes away 1 test and adds 0: fewer in list_test.go"
+    );
+    assert_eq!(
+        judged(vec![mergelint_model::FileLines::left_out(
+            "tests/test_huge.py"
+        )])[0]
+            .0,
+        "the forge left out the lines of tests/test_huge.py, so whether they take a test away is not known; a person reads them and merges the change on the forge"
+    );
+    assert_eq!(
+        owed("mergelint/tests-not-removed", Options::new(), |change| {
+            change.lines = Some(Ok(vec![changed(
+                "list_test.go",
+                &[],
+                &["func TestShows(t *testing.T) {"],
+            )]));
+        }),
+        [mergelint_model::Role::Author]
+    );
+}
