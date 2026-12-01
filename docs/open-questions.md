@@ -20,13 +20,14 @@ dependency of a crate that judges. Not decided.
 ## Telling a default branch without mergelint.toml from a stale one
 
 A checkout's own `[forge] command` runs only while git shows no
-`mergelint.toml` on the default branch, at `refs/remotes/origin/HEAD`. Git
-shows none, too, when that reference is stale and names an old branch, or
-names the change's own branch, and then a stranger's command runs as it would
-before the first `mergelint.toml` lands. `mergelint doctor` warns when the
-command is the checkout's own, except where the reference names the change's
-branch, and its advice to fetch does not move a stale reference; `check`,
-`can-merge` and `next` say nothing. Not decided whether to compare the
+`mergelint.toml` on the default branch, at `refs/remotes/origin/HEAD`. That
+reference can mislead in two ways. Stale, naming an old branch that has no
+`mergelint.toml`, it shows none, and the checkout's own command runs as it
+would before the first one lands; `mergelint doctor` warns of that, but its
+advice to fetch does not move a stale reference. Naming the change's own
+branch, it shows the change's own `mergelint.toml`, which is then taken for
+the default branch's, so the change's command runs and nothing warns. In
+either case `check`, `can-merge` and `next` say nothing. Not decided whether to compare the
 reference with what the remote says, refuse when it names the checked-out
 branch, or warn from every command.
 
