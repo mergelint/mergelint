@@ -827,22 +827,24 @@ mergelint once one of them approves it at its head, read as the approvals of
 `mergelint/rules-not-loosened` are. A file in one of these languages whose
 lines the forge left out, such as one too large for GitHub to show, stops the
 change the same way, since nobody can say it skips nothing; so do lines that
-could not be read at all. `audit` does not judge it.
+could not be read at all. While one is left out, the lines read are not
+judged on their own, since a skip in them may have moved from it. `audit`
+does not judge it.
 
 `mergelint/tests-not-removed`, off unless the repository turns it on, stops a
 change that takes away more tests than it adds, counting the lines that
 begin a test: `#[test]` or `#[tokio::test` in `.rs`, `def test` or
 `async def test` in `.py`, `func Test` in `.go`, and `it(` or `test(`, either
-of them with `.each`, `.skip`, `.only`, `.concurrent` or `.failing`, `xit(`,
-`xtest(` or `fit(` in the scripts above; a `todo`, a `describe` or a hook is
-not a test. They are counted in every file of those languages, test files or
+of them with `.each`, `.skip`, `.only`, `.concurrent`, `.failing`, `.fails`,
+`.sequential`, `.for`, `.skipIf` or `.runIf` (followed by `(`, `.` or a
+backtick), `xit(`, `xtest(` or `fit(` in the scripts above; a `todo`, a
+`describe` or a hook is not a test. They are counted in every file of those languages, test files or
 not, so `func TestMain` counts, and Go's benchmarks, fuzz tests and examples
 do not. A test moved from one file to another, or renamed, takes nothing
 away; a test skipped is still there, for `mergelint/tests-not-skipped` to
-find. When the forge left out the lines of a file in one of these languages,
-the count is not made, since a test may have moved there; the change stops
-as for a file left out. Its `people` and `audit` are as for
-`mergelint/tests-not-skipped`.
+find. Its `people`, lines left out and `audit` are as for
+`mergelint/tests-not-skipped`: while a file's lines are left out, no count is
+made, since a test may have moved there.
 
 ## `mergelint check`
 

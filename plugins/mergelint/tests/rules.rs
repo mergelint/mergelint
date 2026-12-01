@@ -1517,7 +1517,7 @@ fn skipping_a_test_is_a_persons_decision_and_lines_left_out_are_not_taken_as_cle
             change.lines = Some(Err("GitHub could not be reached".to_owned()));
         })[0]
             .0,
-        "the lines the change adds are not known, so neither is whether it keeps a test from running: GitHub could not be reached; a person reads them and merges the change on the forge"
+        "the lines the change adds and removes are not known, so neither is whether it keeps a test from running: GitHub could not be reached; a person reads them and merges the change on the forge"
     );
     assert!(
         shaped_found("mergelint/tests-not-skipped", Options::new(), |_| {}).is_empty(),
@@ -1532,6 +1532,21 @@ fn skipping_a_test_is_a_persons_decision_and_lines_left_out_are_not_taken_as_cle
     assert_eq!(
         owed_for(vec![FileLines::left_out("src/huge.rs")]),
         [mergelint_model::Role::Nobody]
+    );
+    assert_eq!(
+        judged(
+            vec![
+                added("src/list.rs", &["#[ignore]"]),
+                FileLines::left_out("tests/huge.rs")
+            ],
+            Options::new(),
+            None
+        ),
+        [(
+            "the forge left out the lines of tests/huge.rs, so whether they keep a test from running is not known; a person reads them and merges the change on the forge".to_owned(),
+            String::new()
+        )],
+        "the skip may have moved here from the file left out"
     );
 }
 
@@ -1676,13 +1691,34 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
         judged(vec![changed(
             "ui/list.test.ts",
             &[
+                "it.only(\"x\", () => {",
+                "test.failing(\"x\", () => {",
+                "test.fails(\"x\", () => {",
+                "test.skip.each([1])(\"%d\", (n) => {",
+                "test.each`a | b`(\"x\", () => {",
                 "test.each([1, 2])(\"%d\", (n) => {",
-                "it.concurrent(\"x\", async () => {"
+                "it.concurrent(\"x\", async () => {",
+                "test.sequential(\"x\", () => {",
+                "test.for([1])(\"%d\", (n) => {",
+                "test.skipIf(slow)(\"x\", () => {",
+                "test.runIf(fast)(\"x\", () => {",
             ],
-            &["it(\"one\", () => {", "test(\"two\", () => {"]
+            &[
+                "it(\"0\", () => {",
+                "it(\"1\", () => {",
+                "it(\"2\", () => {",
+                "it(\"3\", () => {",
+                "it(\"4\", () => {",
+                "it(\"5\", () => {",
+                "it(\"6\", () => {",
+                "it(\"7\", () => {",
+                "it(\"8\", () => {",
+                "it(\"9\", () => {",
+                "it(\"10\", () => {",
+            ]
         )])
         .is_empty(),
-        "each and concurrent are tests"
+        "each form of a test counts, so none taken away is left over"
     );
     assert!(
         judged(vec![changed(
@@ -1692,5 +1728,14 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
         )])
         .is_empty(),
         "an attribute on the line of its function"
+    );
+    assert!(
+        judged(vec![changed(
+            "src/list.rs",
+            &["#[test]#[should_panic]"],
+            &["#[test]"]
+        )])
+        .is_empty(),
+        "an attribute followed by another"
     );
 }
