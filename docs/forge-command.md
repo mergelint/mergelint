@@ -72,7 +72,7 @@ the change when it is left out, since nobody can say the head is current.
 `"lines"` is optional too: for each file the change touches, `"path"`, the
 lines it adds as `"added"` and the lines it removes as `"removed"`, each
 without its leading `+` or `-`, or `"left_out": true` where they cannot be
-given. Rules that read the lines a change adds, such as
+given. Rules that read the lines a change adds and removes, such as
 `mergelint/tests-not-skipped`, stop the change when it is left out. Neither
 `"behind"` nor `"lines"` is read for a merged change.
 

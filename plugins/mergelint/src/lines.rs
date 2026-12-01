@@ -68,6 +68,7 @@ struct Weakening {
     they_do: &'static str,
     deciding: &'static str,
     undo: &'static str,
+    counts_every_file: bool,
 }
 
 const SKIPPING: Weakening = Weakening {
@@ -75,6 +76,7 @@ const SKIPPING: Weakening = Weakening {
     they_do: "keep a test from running",
     deciding: "skipping a test",
     undo: "take out what keeps them from running",
+    counts_every_file: false,
 };
 
 const REMOVING: Weakening = Weakening {
@@ -82,13 +84,14 @@ const REMOVING: Weakening = Weakening {
     they_do: "take a test away",
     deciding: "taking a test away",
     undo: "put the tests back",
+    counts_every_file: true,
 };
 
 fn weakened(
     change: &Change,
     options: &Options,
     weakening: &Weakening,
-    found_in: impl FnOnce(&[FileLines]) -> Option<String>,
+    found_in: impl FnOnce(&[&FileLines]) -> Option<String>,
 ) -> Vec<Found> {
     let people = approvers(options);
     if approved(change, &people) {
@@ -125,20 +128,20 @@ fn weakened(
         }
         Some(Ok(files)) => files,
     };
-    let read: Vec<FileLines> = files
-        .iter()
-        .filter(|file| !file.left_out)
-        .cloned()
-        .collect();
-    let mut found: Vec<Found> = found_in(&read)
-        .map(|message| Found::author(message, &format!("{}{otherwise}", weakening.undo)))
-        .into_iter()
-        .collect();
+    let read: Vec<&FileLines> = files.iter().filter(|file| !file.left_out).collect();
     let unread: Vec<&str> = files
         .iter()
         .filter(|file| file.left_out && known(file.extension()))
         .map(|file| file.path.as_str())
         .collect();
+    let mut found: Vec<Found> = if weakening.counts_every_file && !unread.is_empty() {
+        Vec::new()
+    } else {
+        found_in(&read)
+            .map(|message| Found::author(message, &format!("{}{otherwise}", weakening.undo)))
+            .into_iter()
+            .collect()
+    };
     if !unread.is_empty() {
         found.push(Found::nobody(format!(
             "the forge left out the lines of {}, so whether they {} is not known; {unread_then}",
@@ -188,13 +191,25 @@ fn defines_test(extension: &str, line: &str) -> bool {
     let line = line.trim_start();
     let begins = |markers: &[&str]| markers.iter().any(|marker| line.starts_with(marker));
     match extension {
-        "rs" => line.trim_end() == "#[test]" || begins(&["#[tokio::test"]),
+        "rs" => {
+            line.strip_prefix("#[test]")
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
+                || begins(&["#[tokio::test"])
+        }
         "py" => begins(&["def test", "async def test"]),
         "go" => begins(&["func Test"]),
         script if SCRIPTS.contains(&script) => {
             ["it", "test"].iter().any(|name| {
-                line.strip_prefix(name)
-                    .is_some_and(|rest| rest.starts_with(['(', '.', '`']))
+                line.strip_prefix(name).is_some_and(|rest| {
+                    rest.starts_with('(')
+                        || ["each", "skip", "only", "concurrent", "failing"]
+                            .iter()
+                            .any(|kind| {
+                                rest.strip_prefix('.')
+                                    .and_then(|rest| rest.strip_prefix(kind))
+                                    .is_some_and(|rest| rest.starts_with(['(', '.', '`']))
+                            })
+                })
             }) || begins(&["xit(", "xtest(", "fit("])
         }
         _ => false,

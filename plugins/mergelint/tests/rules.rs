@@ -1627,4 +1627,70 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
         }),
         [mergelint_model::Role::Author]
     );
+    assert_eq!(
+        judged(vec![
+            changed("src/list.rs", &[], &["    #[test]"]),
+            mergelint_model::FileLines::left_out("tests/list.rs"),
+        ]),
+        [(
+            "the forge left out the lines of tests/list.rs, so whether they take a test away is not known; a person reads them and merges the change on the forge".to_owned(),
+            String::new()
+        )],
+        "a test may have moved to the file left out"
+    );
+    assert!(
+        shaped_found(
+            "mergelint/tests-not-removed",
+            set(&[("people", text("alice"))]),
+            |change| {
+                change.lines = Some(Ok(vec![changed(
+                    "list_test.go",
+                    &[],
+                    &["func TestShows(t *testing.T) {"],
+                )]));
+                change.proposed.approvals = vec![mergelint_model::Approval {
+                    by: "alice".to_owned(),
+                    at: sha("b"),
+                }];
+            }
+        )
+        .is_empty(),
+        "one of the people approves taking it away"
+    );
+    assert_eq!(
+        judged(vec![changed(
+            "ui/list.test.ts",
+            &[
+                "it.todo(\"shows\")",
+                "test.describe(\"list\", () => {",
+                "test.beforeEach(() => {",
+                "const next = it.next();"
+            ],
+            &["it(\"shows\", () => {"]
+        )])[0]
+            .0,
+        "the change takes away 1 test and adds 0: fewer in ui/list.test.ts",
+        "a todo, a group, a hook or an iterator is not a test"
+    );
+    assert!(
+        judged(vec![changed(
+            "ui/list.test.ts",
+            &[
+                "test.each([1, 2])(\"%d\", (n) => {",
+                "it.concurrent(\"x\", async () => {"
+            ],
+            &["it(\"one\", () => {", "test(\"two\", () => {"]
+        )])
+        .is_empty(),
+        "each and concurrent are tests"
+    );
+    assert!(
+        judged(vec![changed(
+            "src/list.rs",
+            &["#[test] fn shows() {}"],
+            &["    #[test]"]
+        )])
+        .is_empty(),
+        "an attribute on the line of its function"
+    );
 }
