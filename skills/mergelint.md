@@ -52,6 +52,12 @@ repository has a `mergelint.toml`. Ask mergelint and repeat what it says.
    about the setup fails, run `mergelint doctor` and tell the user what it
    says is to fix.
 
+5. A rule that asks a question, marked `(asks an oracle)` in
+   `mergelint rules`, is answered by TypeSafe's Jev when `mergelint.toml` has
+   `[oracle] use = "jev"` and `TYPESAFE_API_KEY` is in the environment.
+   Without the key that rule only warns. Never write the key into a file or a
+   command line; tell the user to put it in the environment.
+
 ## What a `<change>` is
 
 A pull request (its number, its URL or its branch) or a commit (its full hash,
