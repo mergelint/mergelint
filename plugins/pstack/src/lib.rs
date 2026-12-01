@@ -37,6 +37,7 @@ pub fn plugin() -> Plugin {
                 judgment: Judgment::Answer(Asked {
                     ask: "Does this pull request description give a reason the change is needed, beyond describing what was changed?",
                     otherwise: "the description does not say why the change is needed",
+                    action: None,
                     state: description,
                 }),
             },
