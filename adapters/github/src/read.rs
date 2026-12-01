@@ -19,6 +19,18 @@ impl Github {
         })
     }
 
+    pub fn anonymous(endpoints: Endpoints, repository: Option<&str>) -> Result<Self, SourceError> {
+        Ok(Self {
+            transport: Box::new(Http::anonymous(endpoints)),
+            repository: named(repository)?,
+            host: PUBLIC_HOST.to_owned(),
+            prefix: "mergelint".to_owned(),
+            writers: Vec::new(),
+            builds_on_verdicts: false,
+            carries: false,
+        })
+    }
+
     pub fn with_cli(
         program: &str,
         hostname: Option<&str>,

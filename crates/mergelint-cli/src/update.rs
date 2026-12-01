@@ -1,7 +1,9 @@
 use mergelint_adapter_github::{Endpoints, Github};
-use mergelint_adapter_local::Binary;
+use mergelint_adapter_local::{Binary, Local};
+use mergelint_ports::SourceError;
 use mergelint_runtime::{Updated, update};
 use std::fs;
+use std::path::Path;
 
 const RELEASES: &str = "mergelint/mergelint";
 
@@ -23,27 +25,45 @@ fn target() -> Result<&'static str, String> {
 
 pub fn run(install: bool) -> Result<String, String> {
     let repository = set("MERGELINT_RELEASES").unwrap_or_else(|| RELEASES.to_owned());
-    let releases = match set("GITHUB_TOKEN").or_else(|| set("GH_TOKEN")) {
-        Some(token) => Github::with_token(
-            Endpoints::from(
-                set("GITHUB_API_URL").as_deref(),
-                set("GITHUB_GRAPHQL_URL").as_deref(),
-            ),
-            &token,
-            Some(&repository),
-            "mergelint",
-            &[],
-        ),
-        None => Github::with_cli("gh", None, Some(&repository), "mergelint", &[]),
-    }
-    .map_err(|error| error.to_string())?;
+    let endpoints = || {
+        Endpoints::from(
+            set("GITHUB_API_URL").as_deref(),
+            set("GITHUB_GRAPHQL_URL").as_deref(),
+        )
+    };
     let running = std::env::current_exe()
         .and_then(fs::canonicalize)
         .map_err(|error| {
             format!("where this mergelint is installed could not be found: {error}")
         })?;
     let now = env!("CARGO_PKG_VERSION");
-    match update(&releases, &Binary::at(running), now, target()?, install) {
+    let target = target()?;
+    let attempt = |releases: Result<Github, SourceError>| {
+        let releases = releases.map_err(|error| error.to_string())?;
+        update(
+            &releases,
+            &Binary::at(running.clone()),
+            now,
+            target,
+            install,
+        )
+        .map_err(|error| error.to_string())
+    };
+    let through_cli = || Github::with_cli("gh", None, Some(&repository), "mergelint", &[]);
+    let updated = match set("GITHUB_TOKEN").or_else(|| set("GH_TOKEN")) {
+        Some(token) => attempt(Github::with_token(
+            endpoints(),
+            &token,
+            Some(&repository),
+            "mergelint",
+            &[],
+        )),
+        None => match attempt(Github::anonymous(endpoints(), Some(&repository))) {
+            Err(_) if Local::new(Path::new(".")).finds("gh") => attempt(through_cli()),
+            anonymous => anonymous,
+        },
+    };
+    match updated {
         Ok(Updated::Newest(now)) => Ok(format!("mergelint {now} is the newest release\n")),
         Ok(Updated::Available { now, out }) => Ok(format!(
             "mergelint {out} is out, and this is {now}; `mergelint update` installs it\n"
@@ -51,6 +71,6 @@ pub fn run(install: bool) -> Result<String, String> {
         Ok(Updated::Installed { from, to, at }) => Ok(format!(
             "updated mergelint {from} to {to} at {at}\nthe skill for agents changes with it: `mergelint skill` prints the one for {to}\n"
         )),
-        Err(error) => Err(error.to_string()),
+        Err(error) => Err(error),
     }
 }
