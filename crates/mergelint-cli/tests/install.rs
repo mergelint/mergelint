@@ -4,7 +4,7 @@ use mergelint_fakes::{fresh_folder, script};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Command;
 
 fn target() -> String {
     let (arch, os) = (std::env::consts::ARCH, std::env::consts::OS);
