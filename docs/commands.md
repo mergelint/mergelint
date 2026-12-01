@@ -834,15 +834,17 @@ does not judge it.
 `mergelint/tests-not-removed`, off unless the repository turns it on, stops a
 change that takes away more tests than it adds, counting the lines that
 begin a test: `#[test]` or `#[tokio::test` in `.rs`, `def test` or
-`async def test` in `.py`, `func Test` in `.go`, and `it(` or `test(`, either
-of them with `.each`, `.skip`, `.only`, `.concurrent`, `.failing`, `.fails`,
-`.sequential`, `.for`, `.skipIf` or `.runIf` (followed by `(`, `.` or a
-backtick), `xit(`, `xtest(` or `fit(` in the scripts above; a `todo`, a
-`describe` or a hook is not a test. They are counted in every file of those languages, test files or
+`async def test` in `.py`, `func Test` in `.go`, and `it(` or `test(` in the
+scripts above, with any chain of `.each`, `.concurrent`, `.sequential` and
+`.for` between the name and the call. In the scripts, what keeps a test or
+the others from running is in the call itself, so a chain with anything else,
+such as `.skip`, `.only`, `.todo`, `.skipIf`, `.runIf`, `.fails` or
+`.failing`, is not counted, nor are `xit(`, `xtest(` and `fit(`, a
+`describe` or a hook: turning a test into one of them takes a test away. They are counted in every file of those languages, test files or
 not, so `func TestMain` counts, and Go's benchmarks, fuzz tests and examples
 do not. A test moved from one file to another, or renamed, takes nothing
-away; a test skipped is still there, for `mergelint/tests-not-skipped` to
-find. Its `people`, lines left out and `audit` are as for
+away. In Rust, Python and Go a test skipped is still there, for
+`mergelint/tests-not-skipped` to find. Its `people`, lines left out and `audit` are as for
 `mergelint/tests-not-skipped`: while a file's lines are left out, no count is
 made, since a test may have moved there.
 

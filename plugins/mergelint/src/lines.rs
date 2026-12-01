@@ -184,43 +184,36 @@ pub fn tests_not_skipped(change: &Change, options: &Options, _: &Wanted) -> Vec<
     })
 }
 
+const RUNNING: [&str; 4] = ["each", "concurrent", "sequential", "for"];
+
+fn runs_as_a_test(mut rest: &str) -> bool {
+    loop {
+        if rest.starts_with(['(', '`']) {
+            return true;
+        }
+        let Some(chained) = rest.strip_prefix('.') else {
+            return false;
+        };
+        let part_ends = chained
+            .find(|letter: char| !letter.is_ascii_alphanumeric() && letter != '_')
+            .unwrap_or(chained.len());
+        if !RUNNING.contains(&&chained[..part_ends]) {
+            return false;
+        }
+        rest = &chained[part_ends..];
+    }
+}
+
 fn defines_test(extension: &str, line: &str) -> bool {
     let line = line.trim_start();
     let begins = |markers: &[&str]| markers.iter().any(|marker| line.starts_with(marker));
     match extension {
-        "rs" => {
-            line.strip_prefix("#[test]").is_some_and(|rest| {
-                rest.is_empty()
-                    || rest.starts_with(|next: char| next.is_whitespace() || next == '#')
-            }) || begins(&["#[tokio::test"])
-        }
+        "rs" => begins(&["#[test]", "#[tokio::test"]),
         "py" => begins(&["def test", "async def test"]),
         "go" => begins(&["func Test"]),
-        script if SCRIPTS.contains(&script) => {
-            ["it", "test"].iter().any(|name| {
-                line.strip_prefix(name).is_some_and(|rest| {
-                    rest.starts_with('(')
-                        || [
-                            "each",
-                            "skip",
-                            "only",
-                            "concurrent",
-                            "failing",
-                            "fails",
-                            "sequential",
-                            "for",
-                            "skipIf",
-                            "runIf",
-                        ]
-                        .iter()
-                        .any(|kind| {
-                            rest.strip_prefix('.')
-                                .and_then(|rest| rest.strip_prefix(kind))
-                                .is_some_and(|rest| rest.starts_with(['(', '.', '`']))
-                        })
-                })
-            }) || begins(&["xit(", "xtest(", "fit("])
-        }
+        script if SCRIPTS.contains(&script) => ["it", "test"]
+            .iter()
+            .any(|name| line.strip_prefix(name).is_some_and(runs_as_a_test)),
         _ => false,
     }
 }

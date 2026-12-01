@@ -1583,14 +1583,15 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
         .is_empty(),
         "a test renamed"
     );
-    assert!(
+    assert_eq!(
         judged(vec![changed(
             "ui/list.test.ts",
             &["it.skip(\"shows\", () => {"],
             &["it(\"shows\", () => {"]
-        )])
-        .is_empty(),
-        "a test skipped is still there, for tests-not-skipped to find"
+        )])[0]
+            .0,
+        "the change takes away 1 test and adds 0: fewer in ui/list.test.ts",
+        "a script's test turned into a skip no longer runs as a test"
     );
     assert_eq!(
         judged(vec![
@@ -1610,7 +1611,7 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
             changed("ui/list.spec.js", &["fit(\"shows\", () => {"], &["xtest(\"shows\")"]),
         ]),
         [(
-            "the change takes away 6 tests and adds 4: fewer in src/list.rs, ui/list.test.ts"
+            "the change takes away 4 tests and adds 3: fewer in src/list.rs, ui/list.test.ts"
                 .to_owned(),
             "put the tests back; taking a test away is a person's decision, so otherwise a person merges the change on the forge"
                 .to_owned()
@@ -1691,17 +1692,12 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
         judged(vec![changed(
             "ui/list.test.ts",
             &[
-                "it.only(\"x\", () => {",
-                "test.failing(\"x\", () => {",
-                "test.fails(\"x\", () => {",
-                "test.skip.each([1])(\"%d\", (n) => {",
-                "test.each`a | b`(\"x\", () => {",
                 "test.each([1, 2])(\"%d\", (n) => {",
+                "test.each`a | b`(\"x\", () => {",
                 "it.concurrent(\"x\", async () => {",
                 "test.sequential(\"x\", () => {",
                 "test.for([1])(\"%d\", (n) => {",
-                "test.skipIf(slow)(\"x\", () => {",
-                "test.runIf(fast)(\"x\", () => {",
+                "test.concurrent.each([1])(\"%d\", async (n) => {",
             ],
             &[
                 "it(\"0\", () => {",
@@ -1710,16 +1706,39 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
                 "it(\"3\", () => {",
                 "it(\"4\", () => {",
                 "it(\"5\", () => {",
-                "it(\"6\", () => {",
-                "it(\"7\", () => {",
-                "it(\"8\", () => {",
-                "it(\"9\", () => {",
-                "it(\"10\", () => {",
             ]
         )])
         .is_empty(),
-        "each form of a test counts, so none taken away is left over"
+        "each form that runs as a test counts, so none taken away is left over"
     );
+    for kept_from_running in [
+        "it.only(\"x\", () => {",
+        "test.failing(\"x\", () => {",
+        "test.fails(\"x\", () => {",
+        "test.skip.each([1])(\"%d\", (n) => {",
+        "test.skipIf(slow)(\"x\", () => {",
+        "test.runIf(fast)(\"x\", () => {",
+        "test.todo(\"x\")",
+        "test.concurrent.todo(\"x\")",
+        "test.concurrent.skip(\"x\", async () => {",
+        "xit(\"x\", () => {",
+        "xtest(\"x\", () => {",
+        "fit(\"x\", () => {",
+        "test.describe(\"x\", () => {",
+        "test.beforeEach(() => {",
+        "const next = it.next();",
+    ] {
+        assert_eq!(
+            judged(vec![changed(
+                "ui/list.test.ts",
+                &[kept_from_running],
+                &["it(\"x\", () => {"]
+            )])[0]
+                .0,
+            "the change takes away 1 test and adds 0: fewer in ui/list.test.ts",
+            "{kept_from_running}"
+        );
+    }
     assert!(
         judged(vec![changed(
             "src/list.rs",
@@ -1738,4 +1757,53 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
         .is_empty(),
         "an attribute followed by another"
     );
+}
+
+#[test]
+fn a_test_turned_into_one_that_does_not_run_is_found_with_both_line_rules_on() {
+    let registry = Registry::with([mergelint_plugin_mergelint::plugin()]).unwrap();
+    let on = |rule: &str| Level {
+        rule: RuleId::parse(rule).unwrap(),
+        severity: Severity::Error,
+        options: Options::new(),
+    };
+    let ruleset = registry
+        .ruleset(
+            &[],
+            &[
+                on("mergelint/tests-not-skipped"),
+                on("mergelint/tests-not-removed"),
+            ],
+        )
+        .unwrap();
+    for turned in [
+        "test.skipIf(true)(\"x\", () => {",
+        "test.runIf(false)(\"x\", () => {",
+        "test.concurrent.skip(\"x\", async () => {",
+        "test.fails(\"x\", () => {",
+    ] {
+        let mut change = Change {
+            head: sha("b"),
+            author: Actor::Agent("worker".to_owned()),
+            title: String::new(),
+            body: String::new(),
+            paths: Vec::new(),
+            ci: Vec::new(),
+            span: None,
+            proposed: Default::default(),
+            loosens: Vec::new(),
+            records: Vec::new(),
+            rejected: Vec::new(),
+            lines: None,
+        };
+        change.lines = Some(Ok(vec![changed(
+            "ui/list.test.ts",
+            &[turned],
+            &["test(\"x\", () => {"],
+        )]));
+        assert!(
+            evaluate(&change, &ruleset, &Answers::new()).blocked(),
+            "{turned}"
+        );
+    }
 }
