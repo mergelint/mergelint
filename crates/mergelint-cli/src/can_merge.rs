@@ -3,13 +3,17 @@ use crate::plugins;
 use mergelint_adapter_local::{Local, record_json};
 use mergelint_engine::{Next, Report, next};
 use mergelint_model::{Role, Severity};
-use mergelint_runtime::{Askers, Judged, Outside, judge as judge_change};
+use mergelint_runtime::{Askers, Judged, Outside, judge as judge_change, judge_as_landing};
 use serde_json::{Value, json};
 use std::path::Path;
 
 const FILE: &str = "mergelint.toml";
 
 pub fn judge(reference: &str) -> Result<Judged, String> {
+    judge_at(reference, false)
+}
+
+pub fn judge_at(reference: &str, landing: bool) -> Result<Judged, String> {
     let (config, forge, ruled) = crate::check::settled_with_rules()?;
     let registry = plugins::registry().map_err(|error| error.to_string())?;
     let reference = &crate::forge::resolved(reference)?;
@@ -23,7 +27,12 @@ pub fn judge(reference: &str) -> Result<Judged, String> {
             process: crate::check::process(&registry, &ruled, &forge),
         },
     };
-    judge_change(outside, reference, &registry, &config).map_err(|error| match error {
+    let judging = if landing {
+        judge_as_landing
+    } else {
+        judge_change
+    };
+    judging(outside, reference, &registry, &config).map_err(|error| match error {
         mergelint_runtime::JudgeError::Rules(error) => format!("{FILE}: {error}"),
         mergelint_runtime::JudgeError::Source(error) => error.to_string(),
     })

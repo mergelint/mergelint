@@ -298,7 +298,8 @@ landed`, look at the pull request or the default branch before you run `land`
 again.
 
 If you only want to know, `mergelint can-merge <change>` judges without
-landing.
+landing. `--at land` also runs the rules a repository leaves for `land`, as
+`land` would.
 
 A draft pull request is verified as a draft. Once `next` tells you to, run
 `mergelint ready <change>`: it marks the draft ready for review only when

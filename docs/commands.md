@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | `mergelint audit [--limit <n>]` | judges the last changes that reached the default branch, with or without a pull request, by today's rules and counts what stops them | built |
 | `mergelint stats [--limit <n>] [--json] [--compare <commit> \| --check]` | how the last changes that reached the default branch went: verdicts that failed first, how long from the first checks to landing, the files most touched, what the checks cost and catch, reverts, CI that failed after landing; split at a commit, or weighed against a budget | built |
-| `mergelint can-merge <change> [--json]` | judges one change by the rules in the default branch's `mergelint.toml` | built |
+| `mergelint can-merge <change> [--json] [--at land]` | judges one change by the rules in the default branch's `mergelint.toml` | built |
 | `mergelint check` | runs the checks in `mergelint.toml` on this checkout as it is; records nothing | built |
 | `mergelint check <change> [--by <name>] [--replaces <commit>]` | runs them on the change's head and records the result, and with `--by` who the author is | built |
 | `mergelint submit <change> --by <name>` | records who the author of the change is | built |
@@ -657,7 +657,7 @@ landed before the repository wrote records; that says the records were not
 there, not that the changes were bad. With an oracle configured, rules that ask
 a question are asked for every change listed.
 
-## `mergelint can-merge <change> [--json]`
+## `mergelint can-merge <change> [--json] [--at land]`
 
 Run in a directory that holds `mergelint.toml`.
 
@@ -677,6 +677,10 @@ mergelint did not run the tests, and a `checks` record is what its writer says
 happened.
 
 An `error` stops the merge. A `warn` is shown and does not.
+
+With `--at land`, the change is judged as `land` would judge it just before
+merging: the rules whose commands run `at = "land"` run too, where otherwise
+they warn `not judged here`. Nothing is merged or written.
 
 With `--json`, the same answer is one JSON object, for a program to read
 instead of the lines; the exit code is the same:
@@ -1069,10 +1073,10 @@ A warning does not stop a landing. The warnings the change was landed with are
 printed above the last line, as `can-merge` prints them, and counted in the
 comment it writes.
 
-A rule whose command runs `at = "land"` is judged here and nowhere else:
-`can-merge` and `next` show it as `not judged here`, and `land` runs it before
-it merges, so a change that can merge there may still be refused here. See
-[rule-command.md](rule-command.md).
+A rule whose command runs `at = "land"` is judged here, and by `can-merge
+--at land`, and nowhere else: `can-merge` and `next` show it as `not judged
+here`, and `land` runs it before it merges, so a change that can merge there
+may still be refused here. See [rule-command.md](rule-command.md).
 
 - **A pull request** is merged through the forge at the head that was judged.
   When the head has moved since, the forge refuses and nothing is merged.

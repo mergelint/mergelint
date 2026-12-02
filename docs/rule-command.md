@@ -47,8 +47,10 @@ warn   team/merged-compiles  not judged here: `scripts/merged-compile` runs only
 ```
 
 So `can merge` before landing means that what is judged before landing found
-nothing; `land` can still refuse, and prints why. `at` takes `land` only, and
-only on a rule with `run`.
+nothing; `land` can still refuse, and prints why. `mergelint can-merge
+<change> --at land` judges the change as `land` would, running these
+commands too, and merges nothing: a way to try them before landing. `at`
+takes `land` only, and only on a rule with `run`.
 
 The command line is taken from the `mergelint.toml` that judges, the default
 branch's once it has one, so a change does not choose which commands judge it
