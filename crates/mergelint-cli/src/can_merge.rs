@@ -74,6 +74,17 @@ pub fn render_json(judged: &Judged) -> String {
                 "checks": evidence.checks.iter().map(record_json).collect::<Vec<Value>>(),
                 "verdict": evidence.verdict.as_ref().map(record_json),
                 "replaces": evidence.replaces.iter().map(|sha| sha.as_str()).collect::<Vec<&str>>(),
+                "started": evidence.started.iter().map(record_json).collect::<Vec<Value>>(),
+            },
+            "verify": {
+                "depth": judged.wanted.depth,
+                "ask": judged.wanted.ask,
+                "since": judged.wanted.since.as_ref().map(|since| json!({
+                    "after": since.after.as_str(),
+                    "commits": since.commits,
+                    "depth": since.depth,
+                    "ask": since.ask,
+                })),
             },
             "findings": findings,
         })

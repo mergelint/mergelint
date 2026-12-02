@@ -671,6 +671,24 @@ fn after_a_verdict_a_verifier_is_asked_for_what_changed_since_and_that_verdict_t
             "do: read the FAIL at {earlier}, verify that what it found is put right and what changed since it, 2 commits at the depth `light` (Read the diff.), reading `git diff {earlier}..{head}` and the messages in `git log --reverse {earlier}..{head}`, then record it with `mergelint verdict 7 <verdict> --by <your name> --head {head}` (no verdict was recorded at head {head})\n"
         )
     );
+    let told: serde_json::Value = serde_json::from_slice(
+        &asked_where_prepared(
+            "build-next",
+            Some(BUILDING),
+            &[failed_earlier(), checks()],
+            &["can-merge", "7", "--json"],
+        )
+        .stdout,
+    )
+    .unwrap();
+    assert_eq!(
+        told["verify"],
+        serde_json::json!({
+            "depth": "full",
+            "ask": null,
+            "since": { "after": earlier, "commits": 2, "depth": "light", "ask": "Read the diff." }
+        })
+    );
     let on_top = format!("{} depth=light after={earlier}", verdict("PASS"));
     let records = [failed_earlier(), checks(), ("hubot", on_top)];
     since_earlier("build-covered");
@@ -1083,8 +1101,10 @@ fn can_merge_and_next_say_the_same_in_json() {
                     "fields": { "sha": head, "result": "pass" }
                 }],
                 "verdict": null,
-                "replaces": []
+                "replaces": [],
+                "started": []
             },
+            "verify": { "depth": null, "ask": null, "since": null },
             "findings": [{
                 "rule": "mergelint/verdict-covers-head",
                 "level": "error",
@@ -1163,6 +1183,69 @@ fn can_merge_and_next_say_the_same_in_json() {
     assert_eq!(
         (&holding["answer"], &holding["held_by"]),
         (&serde_json::json!("do"), &serde_json::json!("verifier-b"))
+    );
+    let deep = format!(
+        "{config}\n[[verify]]\nname = \"light\"\nonly = [\"docs/**\"]\nask = \"Read it.\"\n\n[[verify]]\nname = \"full\"\nask = \"Try it.\"\n"
+    );
+    let started_here_and_before = [
+        checks(),
+        (
+            "octo",
+            format!(
+                "mergelint-verify-start sha={} by=verifier-a",
+                "a".repeat(40)
+            ),
+        ),
+        started("verifier-b"),
+        (
+            "octo",
+            format!(
+                "mergelint-verify-start sha={} by=verifier-c from=verifier-b",
+                "b".repeat(40)
+            ),
+        ),
+    ];
+    let asked_deep = json(asked(
+        "json-depth",
+        Some(&deep),
+        &started_here_and_before,
+        &["can-merge", "7", "--json"],
+    ));
+    let started: Vec<(&serde_json::Value, &serde_json::Value, &serde_json::Value)> =
+        asked_deep["records"]["started"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|record| (&record["kind"], &record["by"], &record["from"]))
+            .collect();
+    assert_eq!(
+        started,
+        [
+            (
+                &serde_json::json!("verify-start"),
+                &serde_json::json!("verifier-b"),
+                &serde_json::Value::Null
+            ),
+            (
+                &serde_json::json!("verify-start"),
+                &serde_json::json!("verifier-c"),
+                &serde_json::json!("verifier-b")
+            )
+        ]
+    );
+    assert_eq!(
+        asked_deep["verify"],
+        serde_json::json!({ "depth": "full", "ask": "Try it.", "since": null })
+    );
+    let unverified = format!("{config}\n[[verify]]\nname = \"none\"\nonly = [\"db/**\"]\n");
+    assert_eq!(
+        json(asked(
+            "json-depth-none",
+            Some(&unverified),
+            &[checks()],
+            &["can-merge", "7", "--json"],
+        ))["verify"],
+        serde_json::json!({ "depth": "none", "ask": null, "since": null })
     );
     let judged = asked(
         "json-held-judged",

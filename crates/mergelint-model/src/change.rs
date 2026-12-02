@@ -266,11 +266,20 @@ impl Change {
             checks.retain(|kept| kept.scope.check != record.scope.check);
             checks.push(record.clone());
         }
+        let started = self
+            .records
+            .iter()
+            .filter(|record| {
+                record.sha == self.head && matches!(record.kind, RecordKind::VerifyStarted { .. })
+            })
+            .cloned()
+            .collect();
         Evidence {
             head: self.head.clone(),
             checks,
             verdict,
             replaces,
+            started,
         }
     }
 

@@ -97,8 +97,10 @@ Act on the last line and the exit code. Do not infer a yes from anything else.
 A program that runs mergelint can ask `can-merge` and `next` for `--json`
 instead of reading lines; the exit codes are the same. `can-merge --json` also
 gives the records the rules read: the newest checks records and the newest
-verdict at the head, a carried one included, and the commits it replaces,
-each record with every `key=value` of its line under `fields`.
+verdict at the head, a carried one included, the commits it replaces and
+the `verify-start` records at the head, each record with every `key=value` of
+its line under `fields`, and under `verify` the depth the change is to be
+verified at.
 
 A command that records also prints a line starting `now:` just before the last
 one. It says whether the change can merge with that record in place and, if
