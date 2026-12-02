@@ -11,7 +11,7 @@
 | `mergelint verdict <change> <verdict> [--by <name>] [--notes <file>] [--whole] [--head <commit>]` | records a verdict at the change's head, with what was verified | built |
 | `mergelint verify-start <change> --by <name> [--take-over]` | records that a verifier has started on the change's head, so that another one waits | built |
 | `mergelint ready <change>` | marks a draft pull request ready for review once nothing the author or a verifier owes is left | built |
-| `mergelint land <change> [--by <name>] [--message-file <file>]` | judges the change and, only when it can merge, merges it at exactly the head it judged; records that it landed | built |
+| `mergelint land <change> [--by <name>] [--message-file <file>] [--head <commit>]` | judges the change and, only when it can merge, merges it at exactly the head it judged; records that it landed | built |
 | `mergelint init [--extends <preset>]... [--check <name>=<command>]...` | writes a first `mergelint.toml` | built |
 | `mergelint doctor` | says what is set up here and what to fix | built |
 | `mergelint next <change> [--as author\|verifier] [--by <name>] [--json]` | the one next thing to do for the change | built |
@@ -1103,10 +1103,20 @@ The record is written as the account the token or the GitHub CLI belongs to.
 Nothing proves that a `checks` record was written by this command rather than
 by hand; `mergelint/ci-passes` is the evidence that does not depend on that.
 
-## `mergelint land <change> [--by <name>] [--message-file <file>]`
+## `mergelint land <change> [--by <name>] [--message-file <file>] [--head <commit>]`
 
 Run in a directory that holds `mergelint.toml`. Judges the change exactly as
 `can-merge` does and, only when it can merge, lands it.
+
+`--head <commit>` names, by its full hash, the head the caller checked and
+had verified. When the change's head is another, nothing is judged or
+landed, and the exit code is `3`:
+
+```text
+mergelint: the change's head is 4f0c..., not 9a1b..., which --head names; nothing was landed, since the head that was checked and verified is not the one that would land
+```
+
+Without it, `land` lands the head it reads, as long as that head can merge.
 
 ```text
 warn   mergelint/records-hold-together  sha is missing in the record "mergelint-verdict verdict=PASS"

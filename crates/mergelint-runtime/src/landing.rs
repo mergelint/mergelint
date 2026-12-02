@@ -129,6 +129,7 @@ pub fn land(
     by: Option<&str>,
     config: &Config,
     message: Option<&Message>,
+    judged: Option<&Sha>,
 ) -> Result<Landing, CheckError> {
     let by = named(by)?;
     if message.is_some() && rebases(config) {
@@ -136,6 +137,14 @@ pub fn land(
     }
     dock.lander.admits(reference).map_err(CheckError::Source)?;
     let change = crate::proposed(dock.changes, reference).map_err(CheckError::Source)?;
+    if let Some(judged) = judged
+        && change.head != *judged
+    {
+        return Err(CheckError::NotTheHeadJudged {
+            head: change.head,
+            judged: judged.clone(),
+        });
+    }
     let change = crate::collected(dock.askers, dock.changes, reference, dock.rules, &change);
     let answers = crate::asked(dock.askers, dock.rules, &change, crate::Stage::Landing);
     let report = evaluate(&change, dock.rules, &answers);
