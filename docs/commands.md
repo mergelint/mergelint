@@ -710,8 +710,10 @@ instead of the lines; the exit code is the same:
       }
     ],
     "verdict": null,
-    "replaces": []
+    "replaces": [],
+    "started": []
   },
+  "verify": { "depth": "full", "ask": "Read the diff against what the messages claim, then try for real...", "since": null },
   "findings": [
     {
       "rule": "mergelint/verdict-covers-head",
@@ -740,6 +742,15 @@ not read the comments again:
   `sha` is the commit it was written at.
 - `replaces`: the commits the head replaces, by `replaces=`, newest first, as
   far as their records were read with the change.
+- `started`: the `verify-start` records at the head, oldest first.
+
+`verify` says how the change is to be verified: `depth`, the name of the
+depth `[[verify]]` asks for, `none` when it asks for no verdict, or `null`
+when no depth takes the change and everything is asked for; `ask`, that
+depth's `ask`, or `null` when it has none; and `since`, where the repository
+lets a verdict build on an earlier one and the change has one to build on,
+`after`, the commit of that verdict, `commits`, how many came since, and
+the `depth` and `ask` for what changed since, or `null`.
 
 Each record gives its `kind`, the `sha` it is about, `passed` for checks,
 `verdict` for a verdict, `from` for a start and `as` for a landing, `by`, the

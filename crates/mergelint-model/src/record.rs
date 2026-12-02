@@ -75,6 +75,7 @@ pub struct Evidence {
     pub checks: Vec<Record>,
     pub verdict: Option<Record>,
     pub replaces: Vec<Sha>,
+    pub started: Vec<Record>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
