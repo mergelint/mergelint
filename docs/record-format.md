@@ -57,8 +57,13 @@ mergelint-landed sha=<sha> as=<sha> by=<name>
 - The first word is `<prefix>-<kind>`. The prefix is `mergelint` unless
   `[records] prefix` in `mergelint.toml` names another. A line with another
   prefix or another kind is not a record and is left alone.
-- The rest is `key=value` pairs separated by single spaces. A key and a value
-  are not empty and have no spaces. A key appears once.
+- The rest is `key=value` pairs separated by single spaces. A key is not
+  empty, has no spaces and appears once. A value is not empty. One that holds
+  a space, or begins with a double quote, is written in double quotes, inside
+  which `\"` stands for a quote and `\\` for a backslash:
+  `evidence="notes for the head.md"`. The values mergelint writes need none.
+  mergelint 0.2.3 and older do not read quotes: there, a quoted value that
+  holds a space makes the line one that does not hold together.
 - `sha` is required: the full commit hash, 40 or 64 lowercase hex digits. An
   abbreviated hash is not accepted.
 - `since=<sha>` names the commit the change runs since: the record is about

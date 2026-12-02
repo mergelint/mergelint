@@ -158,29 +158,25 @@ impl Record {
     }
 
     pub fn parse(line: &str, prefix: &str, writer: &Actor) -> Option<Result<Self, InvalidRecord>> {
-        let mut words = line.split(' ');
-        let kind = words.next()?.strip_prefix(prefix)?.strip_prefix('-')?;
+        let (first, rest) = match line.split_once(' ') {
+            Some((first, rest)) => (first, Some(rest)),
+            None => (line, None),
+        };
+        let kind = first.strip_prefix(prefix)?.strip_prefix('-')?;
         if !["submit", "checks", "verify-start", "verdict", "landed"].contains(&kind) {
             return None;
         }
         Some(
-            Self::fields(kind, words, writer)
+            pairs(rest)
+                .and_then(|pairs| Self::fields(kind, &pairs, writer))
                 .map_err(|problem| InvalidRecord(format!("{problem} in the record \"{line}\""))),
         )
     }
 
-    fn fields<'a>(
-        kind: &str,
-        words: impl Iterator<Item = &'a str>,
-        writer: &Actor,
-    ) -> Result<Self, String> {
+    fn fields(kind: &str, pairs: &[(&str, String)], writer: &Actor) -> Result<Self, String> {
         let mut fields = BTreeMap::new();
-        for word in words {
-            let (key, value) = word
-                .split_once('=')
-                .filter(|(key, value)| !key.is_empty() && !value.is_empty())
-                .ok_or_else(|| format!("\"{word}\" is not key=value"))?;
-            if fields.insert(key, value).is_some() {
+        for (key, value) in pairs {
+            if fields.insert(*key, value.as_str()).is_some() {
                 return Err(format!("{key} is given twice"));
             }
         }
@@ -289,4 +285,61 @@ impl Record {
                 .collect(),
         })
     }
+}
+
+fn pairs(rest: Option<&str>) -> Result<Vec<(&str, String)>, String> {
+    let mut pairs = Vec::new();
+    let Some(mut rest) = rest else {
+        return Ok(pairs);
+    };
+    loop {
+        let word = rest.split(' ').next().unwrap_or_default();
+        let (key, _) = word
+            .split_once('=')
+            .filter(|(key, _)| !key.is_empty())
+            .ok_or_else(|| format!("\"{word}\" is not key=value"))?;
+        let after = &rest[key.len() + 1..];
+        let (value, left) = match after.strip_prefix('"') {
+            Some(quoted) => unquoted(key, quoted)?,
+            None => {
+                let end = after.find(' ').unwrap_or(after.len());
+                (after[..end].to_owned(), &after[end..])
+            }
+        };
+        if value.is_empty() {
+            return Err(format!("\"{word}\" is not key=value"));
+        }
+        pairs.push((key, value));
+        match left.strip_prefix(' ') {
+            Some(more) => rest = more,
+            None if left.is_empty() => return Ok(pairs),
+            None => {
+                return Err(format!(
+                    "the value of {key} goes on after its closing quote"
+                ));
+            }
+        }
+    }
+}
+
+fn unquoted<'a>(key: &str, quoted: &'a str) -> Result<(String, &'a str), String> {
+    let mut value = String::new();
+    let mut letters = quoted.char_indices();
+    while let Some((at, letter)) = letters.next() {
+        match letter {
+            '"' => return Ok((value, &quoted[at + 1..])),
+            '\\' => match letters.next() {
+                Some((_, escaped @ ('"' | '\\'))) => value.push(escaped),
+                _ => {
+                    return Err(format!(
+                        "the value of {key} has a backslash before neither a quote nor a backslash"
+                    ));
+                }
+            },
+            _ => value.push(letter),
+        }
+    }
+    Err(format!(
+        "the value of {key} opens a quote and does not close it"
+    ))
 }
