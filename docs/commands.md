@@ -1169,11 +1169,14 @@ change that can merge there may still be refused here. See
 
   Windows line endings in the file read as plain newlines. A file that
   cannot be read, or whose first line is empty, is refused, and so is the
-  flag where `[land] method` is `rebase`; then nothing is judged or landed.
+  flag where `[land] method` is `rebase` or the change is named by a
+  commit's hash on GitHub, which lands as it is; then nothing is judged or
+  landed.
 - **A commit without a pull request** lands by moving the default branch
-  forward to exactly that commit, which keeps its own message. It is never forced: when the default branch
-  has moved so that the commit is no longer ahead of it, the forge refuses,
-  and the change has to be rebased and verified again.
+  forward to exactly that commit, which keeps its own message. It is never
+  forced: when the default branch has moved so that the commit is no longer
+  ahead of it, the forge refuses, and the change has to be rebased and
+  verified again.
 - **A change that cannot merge** is not landed. The findings are printed as by
   `can-merge`, then `nothing was landed`, and the exit code is `1`.
 - **A change in another repository** is not landed: a pull request or commit

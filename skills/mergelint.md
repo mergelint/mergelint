@@ -276,7 +276,8 @@ the commit it judged, and records that it landed. For a commit without a pull
 request it moves the default branch forward to that commit, never by force.
 When the repository's own tools write the commit message, pass it with
 `--message-file <file>`: the first line is the title, the rest the message,
-and mergelint adds the records as trailers.
+and mergelint adds the records as trailers. It is refused for a change named
+by a commit's hash, which lands with its own message.
 
 When its last line begins `landed`, the change is in. Lines above it that
 begin `warn` are what it was landed with; say so when you report the landing.

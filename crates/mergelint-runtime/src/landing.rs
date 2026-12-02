@@ -135,6 +135,11 @@ pub fn land(
         return Err(CheckError::MessageWithRebase);
     }
     dock.lander.admits(reference).map_err(CheckError::Source)?;
+    if message.is_some() {
+        dock.lander
+            .takes_message(reference)
+            .map_err(CheckError::Source)?;
+    }
     let change = crate::proposed(dock.changes, reference).map_err(CheckError::Source)?;
     let change = crate::collected(dock.askers, dock.changes, reference, dock.rules, &change);
     let answers = crate::asked(dock.askers, dock.rules, &change, crate::Stage::Landing);
