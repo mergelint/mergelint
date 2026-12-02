@@ -2,7 +2,7 @@ use crate::Askers;
 use crate::card;
 use mergelint_config::{Config, LandMessage};
 use mergelint_engine::{Report, Ruleset, evaluate};
-use mergelint_model::{Change, Message, Record, RecordKind, Role, Scope, Severity, Sha};
+use mergelint_model::{Answers, Change, Message, Record, RecordKind, Role, Scope, Severity, Sha};
 use mergelint_ports::{ChangeSource, Lander, Merging, RecordWriter, Title};
 
 use crate::check::*;
@@ -103,6 +103,17 @@ fn landing_message<'a>(
     }
 }
 
+fn judged_for_landing(
+    dock: Dock<'_>,
+    reference: &str,
+    change: &Change,
+    answers: &Answers,
+) -> Result<Report, CheckError> {
+    crate::evaluated(dock.changes, reference, dock.rules, change, answers)
+        .map(|(report, _)| report)
+        .map_err(CheckError::Source)
+}
+
 fn rebases(config: &Config) -> bool {
     config.land_method.as_deref() == Some("rebase")
 }
@@ -147,10 +158,28 @@ pub fn land(
     }
     let change = crate::collected(dock.askers, dock.changes, reference, dock.rules, &change);
     let answers = crate::asked(dock.askers, dock.rules, &change, crate::Stage::Landing);
-    let report = evaluate(&change, dock.rules, &answers);
+    let report = judged_for_landing(dock, reference, &change, &answers)?;
     if report.blocked() {
         return Ok(Landing::Refused(report));
     }
+    let (change, report) = if dock.rules.commands(&change).is_empty() {
+        (change, report)
+    } else {
+        let again = crate::proposed(dock.changes, reference).map_err(CheckError::Source)?;
+        if again.head != change.head {
+            return Err(CheckError::MovedWhileJudged {
+                judged: change.head,
+                head: again.head,
+            });
+        }
+        let again = crate::collected(dock.askers, dock.changes, reference, dock.rules, &again);
+        let answers = crate::reasked(dock.askers, dock.rules, &change, &again, answers);
+        let report = judged_for_landing(dock, reference, &again, &answers)?;
+        if report.blocked() {
+            return Ok(Landing::Refused(report));
+        }
+        (again, report)
+    };
     let (title, message) = landing_message(&change, config, message);
     let merging = Merging {
         method: config.land_method.as_deref(),

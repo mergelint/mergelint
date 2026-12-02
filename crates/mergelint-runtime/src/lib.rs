@@ -23,7 +23,7 @@ use mergelint_engine::{
     Fact, Registry, RegistryError, Report, Ruleset, evaluate, evaluate_since, worth_building_on,
 };
 use mergelint_model::{
-    Answer, Answers, Change, Delta, Evidence, Level, Options, RuleId, Runs, State, Wanted,
+    Answer, Answers, Change, Delta, Evidence, Level, Options, Question, RuleId, Runs, State, Wanted,
 };
 use mergelint_ports::{ChangeSource, MergedSource, Oracle, RuleCommand, RulesSource, SourceError};
 use std::error::Error;
@@ -192,11 +192,7 @@ pub(crate) fn asked(
     let mut answers = Answers::new();
     if let Some(oracle) = askers.oracle {
         for question in ruleset.questions(change) {
-            let answer = oracle
-                .likelihood(&question)
-                .map(Answer::Likelihood)
-                .map_err(|error| error.to_string());
-            answers.insert(question.rule, answer);
+            answers.insert(question.rule.clone(), answered(oracle, &question));
         }
     }
     for (rule, command, runs) in ruleset.commands(change) {
@@ -208,6 +204,51 @@ pub(crate) fn asked(
         }
     }
     answers
+}
+
+fn answered(oracle: &dyn Oracle, question: &Question) -> Result<Answer, String> {
+    oracle
+        .likelihood(question)
+        .map(Answer::Likelihood)
+        .map_err(|error| error.to_string())
+}
+
+pub(crate) fn reasked(
+    askers: Askers<'_>,
+    ruleset: &Ruleset,
+    earlier: &Change,
+    change: &Change,
+    mut answers: Answers,
+) -> Answers {
+    if let Some(oracle) = askers.oracle {
+        let asked_before = ruleset.questions(earlier);
+        for question in ruleset.questions(change) {
+            if !asked_before.contains(&question) {
+                answers.insert(question.rule.clone(), answered(oracle, &question));
+            }
+        }
+    }
+    answers
+}
+
+pub(crate) fn evaluated(
+    changes: &dyn ChangeSource,
+    reference: &str,
+    ruleset: &Ruleset,
+    change: &Change,
+    answers: &Answers,
+) -> Result<(Report, Option<Delta>), SourceError> {
+    let since = since_last_verdict(
+        changes,
+        reference,
+        change,
+        Some(ruleset),
+        ruleset.builds_on_verdicts(),
+    )?;
+    Ok((
+        evaluate_since(change, since.as_ref(), ruleset, answers),
+        since,
+    ))
 }
 
 pub fn audit(
@@ -315,16 +356,10 @@ fn judged(
         &change,
     );
     let answers = asked(outside.askers, &ruleset, &change, stage);
-    let since = since_last_verdict(
-        outside.changes,
-        reference,
-        &change,
-        Some(&ruleset),
-        config.builds_on_verdicts,
-    )
-    .map_err(JudgeError::Source)?;
+    let (report, since) = evaluated(outside.changes, reference, &ruleset, &change, &answers)
+        .map_err(JudgeError::Source)?;
     Ok(Judged {
-        report: evaluate_since(&change, since.as_ref(), &ruleset, &answers),
+        report,
         evidence: change.evidence(config.carries),
         wanted: ruleset.wanted(&change, since.as_ref()),
     })
