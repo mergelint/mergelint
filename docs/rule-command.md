@@ -91,7 +91,8 @@ The change, as JSON on standard input:
 
 It also carries `draft`, `labels`, `into`, the branch a pull request merges
 into, and `default_branch`, the last two `null` when unknown; `number`, the
-change's number, such as a pull request's, `null` for a commit; and `state`,
+change's number, such as a pull request's, `null` for a commit on GitHub,
+and whatever a `[forge] command` gives; and `state`,
 `open`, `closed` or `merged`, which is `merged` for each change `audit`
 reads, so a command can leave alone what has already landed.
 
@@ -104,8 +105,9 @@ see `mergelint can-merge` in [commands.md](commands.md). Its `kind` is
 `submit`, `checks`, `verify-start`, `verdict` or `landed`; `checks` adds
 `passed`, `verdict` adds `verdict`, `verify-start` adds `from` and `landed`
 adds `as`. Its `fields` hold every `key=value` of its line as written, keys
-mergelint does not know included, so a rule can read what a tool of the
-repository's own writes into records, such as which model gave a verdict.
+mergelint does not know included and a value in quotes without them, so a
+rule can read what a tool of the repository's own writes into records, such
+as which model gave a verdict.
 
 ## What the command prints
 
