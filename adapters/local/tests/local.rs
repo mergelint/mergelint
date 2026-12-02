@@ -847,3 +847,55 @@ fn a_rule_command_gets_the_change_as_json_and_its_findings_are_read() {
         "it gave a finding owed by \"boss\"; use author, verifier or nobody"
     );
 }
+
+#[test]
+fn a_rule_command_reads_every_key_of_each_record_as_written() {
+    use mergelint_model::{Actor, Change, Record, RuleId};
+    use mergelint_ports::RuleCommand;
+    let folder = repository("rule-command-records");
+    let (head, earlier) = ("b".repeat(40), "a".repeat(40));
+    let octo = Actor::Person("octo".to_owned());
+    let read = |line: &str| Record::parse(line, "team", &octo).unwrap().unwrap();
+    let change = Change {
+        head: mergelint_model::Sha::parse(&head).unwrap(),
+        author: Actor::Agent("worker".to_owned()),
+        title: "feat: add search".to_owned(),
+        body: String::new(),
+        paths: Vec::new(),
+        ci: Vec::new(),
+        span: None,
+        proposed: Default::default(),
+        loosens: Vec::new(),
+        records: vec![
+            read(&format!(
+                "team-checks sha={head} result=pass by=worker replaces={earlier} ms=812"
+            )),
+            read(&format!(
+                "team-verify-start sha={head} by=verifier from=other model=small"
+            )),
+        ],
+        rejected: Vec::new(),
+        lines: None,
+    };
+    let rule = RuleId::parse("team/another-model-verifies").unwrap();
+    Local::new(&folder)
+        .judge(&rule, "cat > heard.json; echo '{\"findings\":[]}'", &change)
+        .unwrap();
+    let heard: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(folder.join("heard.json")).unwrap()).unwrap();
+    let checks = &heard["records"][0];
+    assert_eq!(
+        (&checks["replaces"], &checks["ms"], &checks["account"]),
+        (
+            &serde_json::json!(earlier),
+            &serde_json::json!(812),
+            &serde_json::json!("octo")
+        )
+    );
+    let started = &heard["records"][1];
+    assert_eq!(started["from"], "other");
+    assert_eq!(
+        started["fields"],
+        serde_json::json!({ "sha": head, "by": "verifier", "from": "other", "model": "small" })
+    );
+}

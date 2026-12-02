@@ -1,5 +1,5 @@
 use crate::Local;
-use mergelint_model::{Change, Found, Outcome, Record, RecordKind, RuleId};
+use mergelint_model::{Change, Found, Outcome, Record, RecordKind, RuleId, Sha};
 use mergelint_ports::RuleCommand;
 use serde_json::{Value, json};
 use std::io::Write;
@@ -13,18 +13,31 @@ fn outcome(outcome: Outcome) -> &'static str {
     }
 }
 
-fn record(record: &Record) -> Value {
-    let mut said = json!({ "sha": record.sha.as_str(), "by": record.by.to_string() });
-    let (kind, more) = match &record.kind {
-        RecordKind::Submitted => ("submit", None),
-        RecordKind::Checks { passed } => ("checks", Some(("passed", json!(passed)))),
-        RecordKind::VerifyStarted { .. } => ("verify-start", None),
-        RecordKind::Verdict(verdict) => ("verdict", Some(("verdict", json!(verdict.token())))),
-        RecordKind::Landed { landed_as } => ("landed", Some(("as", json!(landed_as.as_str())))),
+pub fn record_json(record: &Record) -> Value {
+    let (kind, outcome) = match &record.kind {
+        RecordKind::Submitted => ("submit", json!({})),
+        RecordKind::Checks { passed } => ("checks", json!({ "passed": passed })),
+        RecordKind::VerifyStarted { from } => ("verify-start", json!({ "from": from })),
+        RecordKind::Verdict(verdict) => ("verdict", json!({ "verdict": verdict.token() })),
+        RecordKind::Landed { landed_as } => ("landed", json!({ "as": landed_as.as_str() })),
     };
-    said["kind"] = json!(kind);
-    if let Some((key, value)) = more {
-        said[key] = value;
+    let named = |sha: &Option<Sha>| sha.as_ref().map(|sha| sha.as_str().to_owned());
+    let mut said = json!({
+        "kind": kind,
+        "sha": record.sha.as_str(),
+        "by": record.by.to_string(),
+        "account": record.account.to_string(),
+        "comment": record.comment,
+        "check": record.scope.check,
+        "depth": record.scope.depth,
+        "since": named(&record.scope.since),
+        "after": named(&record.scope.after),
+        "replaces": named(&record.scope.replaces),
+        "ms": record.scope.took,
+        "fields": record.fields,
+    });
+    if let (Some(said), Some(outcome)) = (said.as_object_mut(), outcome.as_object()) {
+        said.extend(outcome.clone());
     }
     said
 }
@@ -46,7 +59,7 @@ fn described(rule: &RuleId, change: &Change) -> Value {
             .iter()
             .map(|check| json!({ "name": check.name, "outcome": outcome(check.outcome) }))
             .collect::<Vec<_>>(),
-        "records": change.records.iter().map(record).collect::<Vec<_>>(),
+        "records": change.records.iter().map(record_json).collect::<Vec<_>>(),
         "draft": change.proposed.draft,
         "labels": change.proposed.labels,
         "into": change.proposed.into,

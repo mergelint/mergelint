@@ -17,6 +17,7 @@ fn verdict(verdict: Verdict, at: &str) -> Record {
         comment: None,
         written: None,
         scope: Scope::default(),
+        fields: Default::default(),
     }
 }
 
@@ -29,6 +30,7 @@ fn checks(passed: bool, at: &str) -> Record {
         comment: None,
         written: None,
         scope: Scope::default(),
+        fields: Default::default(),
     }
 }
 
@@ -123,6 +125,7 @@ fn records_that_are_not_verdicts_do_not_count() {
         comment: None,
         written: None,
         scope: Scope::default(),
+        fields: Default::default(),
     };
     assert_eq!(messages(vec![checks]).len(), 1);
 }

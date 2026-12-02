@@ -25,6 +25,7 @@ fn pass(by: Actor, at: &str) -> Record {
         comment: None,
         written: None,
         scope: Scope::default(),
+        fields: Default::default(),
     }
 }
 
@@ -37,6 +38,7 @@ fn submitted(by: Actor) -> Record {
         comment: None,
         written: None,
         scope: Scope::default(),
+        fields: Default::default(),
     }
 }
 
@@ -300,6 +302,7 @@ fn the_authors_checks_and_older_verdicts_are_not_verdicts_on_head() {
         comment: None,
         written: None,
         scope: Scope::default(),
+        fields: Default::default(),
     };
     let records = vec![checks, pass(agent("worker"), "a")];
     assert!(found(&rule, &change("", records)).is_empty());
@@ -393,6 +396,7 @@ fn the_recommended_preset_needs_checks_and_a_verdict_from_someone_else_and_asks_
         comment: None,
         written: None,
         scope: Scope::default(),
+        fields: Default::default(),
     };
     assert!(blocked(vec![checks(), pass(agent("worker"), "b")]));
     assert!(blocked(vec![pass(agent("verifier"), "b")]));

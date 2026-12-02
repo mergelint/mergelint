@@ -695,7 +695,15 @@ instead of the lines; the exit code is the same:
         "depth": null,
         "since": "91be...",
         "after": null,
-        "replaces": null
+        "replaces": null,
+        "ms": 81234,
+        "fields": {
+          "by": "worker",
+          "ms": "81234",
+          "result": "pass",
+          "sha": "4f0c...",
+          "since": "91be..."
+        }
       }
     ],
     "verdict": null,
@@ -730,10 +738,13 @@ not read the comments again:
 - `replaces`: the commits the head replaces, by `replaces=`, newest first, as
   far as their records were read with the change.
 
-Each record gives its `kind`, the `sha` it is about, `passed` for checks or
-`verdict` for a verdict, `by`, the account that wrote it, the forge's id of
-the comment it is in, and what it says of `check`, `depth`, `since`, `after`
-and `replaces`, `null` when it says nothing.
+Each record gives its `kind`, the `sha` it is about, `passed` for checks,
+`verdict` for a verdict, `from` for a start and `as` for a landing, `by`, the
+account that wrote it, the forge's id of the comment it is in, and what it
+says of `check`, `depth`, `since`, `after`, `replaces` and `ms`, `null` when
+it says nothing. `fields` holds every `key=value` of its line as written,
+keys mergelint does not know included, such as `evidence=`: a tool that
+writes records of its own reads its keys back there.
 
 The CI checks the forge reports for the head are read with the change.
 `mergelint/ci-passes` requires all of them to have passed; it is off unless
