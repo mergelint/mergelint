@@ -1133,6 +1133,16 @@ show it as `not judged here`, and `land` runs it before it merges, so a
 change that can merge there may still be refused here. See
 [rule-command.md](rule-command.md).
 
+A rule's command can take minutes, and the change can change meanwhile. So
+when the rules' commands ran and found nothing that stops the change, `land`
+reads it again before it merges. When its head has moved, nothing is landed
+and the exit code is `3`. Otherwise it is judged again as it is then, with
+the commands' answers kept, since they are about the same head, and a
+question asked again only when what it asks about changed. A `FAIL`
+recorded, a label that holds it put on, or anything else that stops it
+meanwhile then stops it, and the records it lands with, as trailers, are
+those it has then.
+
 - **A pull request** is merged through the forge at the head that was judged.
   When the head has moved since, the forge refuses and nothing is merged.
   `[land] method` in `mergelint.toml` is `merge`, `squash` or `rebase`; left

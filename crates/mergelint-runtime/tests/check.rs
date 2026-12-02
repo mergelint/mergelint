@@ -123,6 +123,8 @@ struct Forge {
     admits: bool,
     takes_records: bool,
     landed: RefCell<Vec<String>>,
+    messages: RefCell<Vec<Option<String>>>,
+    body: RefCell<String>,
     draft: bool,
     state: mergelint_model::State,
     readied: RefCell<Vec<String>>,
@@ -178,7 +180,7 @@ impl ChangeSource for Forge {
             },
             author: Actor::Agent("worker".to_owned()),
             title: String::new(),
-            body: String::new(),
+            body: self.body.borrow().clone(),
             paths: self.paths.clone(),
             ci: Vec::new(),
             span: self.span.clone(),
@@ -230,6 +232,9 @@ impl Lander for Forge {
         self.landed
             .borrow_mut()
             .push(format!("{reference} at {head} by {method:?}"));
+        self.messages
+            .borrow_mut()
+            .push(merging.message.map(str::to_owned));
         if self.lands {
             Ok(sha("e"))
         } else {
@@ -384,6 +389,8 @@ fn forge(head: &str) -> Forge {
         admits: true,
         takes_records: true,
         landed: RefCell::new(Vec::new()),
+        messages: RefCell::new(Vec::new()),
+        body: RefCell::new(String::new()),
         draft: false,
         state: mergelint_model::State::Open,
         readied: RefCell::new(Vec::new()),
@@ -2269,6 +2276,213 @@ fn landing_rules() -> Ruleset {
     registry
         .ruleset(&[], &[on("sample/verified"), on("team/merged")])
         .unwrap()
+}
+
+#[derive(Debug)]
+struct Meanwhile<'a> {
+    forge: &'a Forge,
+    comment: &'a str,
+    body: Option<&'a str>,
+}
+
+impl mergelint_ports::RuleCommand for Meanwhile<'_> {
+    fn judge(&self, _: &RuleId, _: &str, _: &Change) -> Result<Vec<Found>, String> {
+        self.forge
+            .write("7", self.comment)
+            .map_err(|error| error.to_string())?;
+        if let Some(body) = self.body {
+            *self.forge.body.borrow_mut() = body.to_owned();
+        }
+        Ok(Vec::new())
+    }
+}
+
+fn not_failed(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
+    let failed = change
+        .records
+        .iter()
+        .rev()
+        .find(|record| record.sha == change.head && matches!(record.kind, RecordKind::Verdict(_)))
+        .is_some_and(|record| record.kind == RecordKind::Verdict(Verdict::Fail));
+    if failed {
+        vec![Found::author(
+            "the newest verdict is FAIL".to_owned(),
+            "fix what it found",
+        )]
+    } else {
+        Vec::new()
+    }
+}
+
+fn reasoned(change: &Change) -> String {
+    change.body.clone()
+}
+
+#[derive(Debug)]
+struct Counts(RefCell<Vec<String>>);
+
+impl mergelint_ports::Oracle for Counts {
+    fn likelihood(
+        &self,
+        question: &mergelint_model::Question,
+    ) -> Result<mergelint_model::Likelihood, mergelint_ports::OracleError> {
+        self.0.borrow_mut().push(question.state.clone());
+        Ok(mergelint_model::Likelihood::from_probability(0.95).unwrap())
+    }
+}
+
+fn rules_left_for_landing() -> Ruleset {
+    let mut registry = Registry::with([Plugin {
+        name: "sample",
+        rules: vec![
+            RuleDefinition {
+                name: "not-failed",
+                summary: "The newest verdict at the head is not FAIL.",
+                options: &[],
+                reads: &[],
+                judgment: Judgment::Facts(not_failed),
+            },
+            RuleDefinition {
+                name: "reasoned",
+                summary: "The description gives a reason.",
+                options: &[],
+                reads: &[],
+                judgment: Judgment::Answer(mergelint_engine::Asked {
+                    ask: "Does it give a reason?",
+                    otherwise: "it gives no reason",
+                    action: None,
+                    state: reasoned,
+                }),
+            },
+        ],
+        presets: Vec::new(),
+    }])
+    .unwrap();
+    registry
+        .declare(&mergelint_model::DeclaredRule {
+            id: RuleId::parse("team/merged").unwrap(),
+            summary: "It compiles merged.".to_owned(),
+            severity: Severity::Error,
+            when: Vec::new(),
+            demand: mergelint_model::Demand::Command {
+                run: "judge".to_owned(),
+                runs: mergelint_model::Runs::AtLanding,
+            },
+        })
+        .unwrap();
+    let on = |rule: &str| Level {
+        rule: RuleId::parse(rule).unwrap(),
+        severity: Severity::Error,
+        options: Options::new(),
+    };
+    registry
+        .ruleset(
+            &[],
+            &[
+                on("sample/not-failed"),
+                on("sample/reasoned"),
+                on("team/merged"),
+            ],
+        )
+        .unwrap()
+}
+
+fn landed_while(
+    forge: &Forge,
+    comment: &str,
+    body: Option<&str>,
+    asked: &Counts,
+    config: &str,
+) -> Result<Landing, CheckError> {
+    let meanwhile = Meanwhile {
+        forge,
+        comment,
+        body,
+    };
+    land(
+        Dock {
+            askers: Askers {
+                oracle: Some(asked),
+                commands: Some(&meanwhile),
+                process: None,
+            },
+            rules: &rules_left_for_landing(),
+            ..dock(forge)
+        },
+        "7",
+        Some("lander"),
+        &parse(config).unwrap(),
+        None,
+    )
+}
+
+#[test]
+fn a_verdict_recorded_while_the_rules_left_for_land_run_is_judged_before_anything_lands() {
+    let head = "b".repeat(40);
+    let forge = Forge {
+        shows_what_was_written: true,
+        ..forge("b")
+    };
+    let asked = Counts(RefCell::new(Vec::new()));
+    let refused = landed_while(
+        &forge,
+        &format!("<!--\nmergelint-verdict sha={head} verdict=FAIL by=reviewer\n-->"),
+        None,
+        &asked,
+        "",
+    )
+    .unwrap();
+    assert!(
+        matches!(&refused, Landing::Refused(report) if report.findings.iter().any(|finding| finding.message == "the newest verdict is FAIL")),
+        "{refused:?}"
+    );
+    assert!(forge.landed.borrow().is_empty());
+    assert_eq!(asked.0.borrow().len(), 1);
+}
+
+#[test]
+fn a_change_lands_with_the_records_and_description_it_has_once_the_rules_left_for_land_ran() {
+    let head = "b".repeat(40);
+    let mut forge = Forge {
+        shows_what_was_written: true,
+        ..forge("b")
+    };
+    forge.recorded = verified_at_head();
+    *forge.body.borrow_mut() = "Before.".to_owned();
+    let asked = Counts(RefCell::new(Vec::new()));
+    let landed = landed_while(
+        &forge,
+        &format!("<!--\nmergelint-verdict sha={head} verdict=PASS by=second\n-->"),
+        Some("After."),
+        &asked,
+        "[land]\nmessage = \"records\"\n",
+    )
+    .unwrap();
+    assert!(matches!(landed, Landing::Landed { .. }), "{landed:?}");
+    assert_eq!(*asked.0.borrow(), ["Before.", "After."]);
+    assert_eq!(
+        *forge.messages.borrow(),
+        [Some(format!(
+            "Mergelint-Record: mergelint-verdict sha={head} verdict=PASS by=second"
+        ))]
+    );
+}
+
+#[test]
+fn a_head_that_moves_while_the_rules_left_for_land_run_lands_nothing() {
+    let forge = Forge {
+        moves_to: Some(sha("c")),
+        ..forge("b")
+    };
+    let asked = Counts(RefCell::new(Vec::new()));
+    assert_eq!(
+        landed_while(&forge, "a comment", None, &asked, "").unwrap_err(),
+        CheckError::MovedWhileJudged {
+            judged: sha("b"),
+            head: sha("c")
+        }
+    );
+    assert!(forge.landed.borrow().is_empty());
 }
 
 #[test]
