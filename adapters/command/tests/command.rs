@@ -273,6 +273,43 @@ fn the_command_says_what_mergelint_toml_the_default_branch_has_or_that_it_has_no
 }
 
 #[test]
+fn a_comment_may_give_its_id_and_its_records_name_it() {
+    let sha = "b".repeat(40);
+    let pass = format!("mergelint-verdict sha={sha} verdict=PASS");
+    let change = forge(&printing(
+        "ids",
+        &pull(json!([
+            { "writer": "hubot", "may_record": true, "text": pass, "id": "IC_kwDO42" },
+            { "writer": "hubot", "may_record": true, "text": pass, "id": 1234567 },
+            { "writer": "hubot", "may_record": true, "text": pass }
+        ])),
+    ))
+    .change("42")
+    .unwrap();
+    let ids: Vec<Option<&str>> = change
+        .records
+        .iter()
+        .map(|record| record.comment.as_deref())
+        .collect();
+    assert_eq!(ids, [Some("IC_kwDO42"), Some("1234567"), None]);
+    for (at, wrong) in [json!(-1), json!(1.5), json!(["IC_kwDO42"])]
+        .into_iter()
+        .enumerate()
+    {
+        let refused = forge(&printing(
+            &format!("id-wrong-{at}"),
+            &pull(json!([{ "writer": "hubot", "may_record": true, "text": pass, "id": wrong }])),
+        ))
+        .change("42")
+        .unwrap_err();
+        assert_eq!(
+            refused.0, "a comment's id is not text or a whole number",
+            "{wrong}"
+        );
+    }
+}
+
+#[test]
 fn a_comment_may_say_when_it_was_written_and_its_records_keep_that() {
     let sha = "b".repeat(40);
     let pass = format!("mergelint-verdict sha={sha} verdict=PASS");

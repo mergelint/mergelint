@@ -51,7 +51,10 @@ Every field above is required. Use an empty list, not a missing one. An outcome
 that is not one of the three counts as failed. A comment may also carry
 `"written"`, when it was written, as a time such as `2026-11-27T04:15:25Z`;
 `mergelint stats` measures with it, and a comment without it is left out of
-the times.
+the times. It may carry `"id"`, the forge's id for it, as text or a whole
+number: each record in it then names that id as its `comment`, where a rule
+given as a command and `can-merge --json` read the records. mergelint does not
+edit or fold a comment through a command, so the id is not used otherwise.
 
 `"draft"` (true or false), `"labels"` (a list of names), `"into"` (the branch
 the change is to merge into) and `"default_branch"` are optional, false, empty
