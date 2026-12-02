@@ -46,6 +46,32 @@ fn each_path_gets_the_first_depth_that_takes_it_and_the_change_the_deepest_of_th
 }
 
 #[test]
+fn where_deeper_depths_repeat_the_lighter_ones_patterns_a_change_gets_the_first_that_takes_it_all()
+{
+    let depths = [
+        depth("none", &["**/*.lock"]),
+        depth("light", &["docs/**", "**/*.lock"]),
+        depth("standard", &["src/**", "docs/**", "**/*.lock"]),
+        depth("full", &[]),
+    ];
+    let cases: [(&[&str], Option<&str>); 6] = [
+        (&["Cargo.lock"], Some("none")),
+        (&["docs/a.md", "Cargo.lock"], Some("light")),
+        (&["docs/a.md"], Some("light")),
+        (&["src/lib.rs", "docs/a.md"], Some("standard")),
+        (&["src/lib.rs", "Cargo.lock"], Some("standard")),
+        (&["src/lib.rs", "build.rs"], Some("full")),
+    ];
+    for (changed, expected) in cases {
+        assert_eq!(
+            wanted(&depths, &[], &paths(changed)).depth.as_deref(),
+            expected,
+            "{changed:?}"
+        );
+    }
+}
+
+#[test]
 fn a_change_with_a_path_no_depth_takes_is_asked_for_everything() {
     let depths = [depth("light", &["docs/**"])];
     for changed in [&["src/lib.rs"][..], &["docs/a.md", "src/lib.rs"], &[]] {
