@@ -812,7 +812,9 @@ parentheses if there is one, `!` when the change breaks something, then `: `
 and a summary, as in `fix(list): stop the flicker`. The type is one of
 `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`,
 `chore` and `revert`, or of those `types = "feat, fix, docs"` names, joined
-by commas, in any case; a `types` that names none leaves the usual ones. A
+by commas, in any case; a `types` that names none leaves the usual ones.
+`scope = false` refuses a scope and `breaking = false` refuses the `!`, for a
+repository whose titles are only `type: summary`. A
 commit without a pull request is titled by the first line of its message as
 GitHub gives it, cut at about seventy characters, which leaves a type and
 scope of the usual length whole.
