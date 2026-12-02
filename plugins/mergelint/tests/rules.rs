@@ -1380,10 +1380,8 @@ fn a_line_that_keeps_a_test_from_running_is_found_in_the_languages_it_knows() {
         ),
         ("ui/list.spec.js", "xit(\"shows\", () => {"),
         ("ui/list.spec.mjs", "fdescribe(\"list\", () => {"),
-        (
-            "tests/test_list.py",
-            "@pytest.mark.skipif(sys.platform == \"win32\", reason=\"\")",
-        ),
+        ("tests/test_list.py", "@pytest.mark.skip(reason=\"later\")"),
+        ("tests/test_list.py", "@pytest.mark.skip"),
         ("tests/test_list.py", "    @unittest.skip(\"later\")"),
         (
             "tests/test_list.py",
@@ -1422,6 +1420,20 @@ fn a_line_that_keeps_a_test_from_running_is_found_in_the_languages_it_knows() {
         ("ui/list.test.ts", "  itemize(\"list\")"),
         ("docs/testing.md", "it.only(\"never in a change\")"),
         ("tests/test_list.py", "    # @pytest.mark.skip"),
+        (
+            "tests/test_list.py",
+            "@pytest.mark.skipif(sys.platform == \"win32\", reason=\"\")",
+        ),
+        (
+            "tests/test_list.py",
+            "    @unittest.skipIf(sys.platform == \"win32\", \"no fork\")",
+        ),
+        (
+            "tests/test_list.py",
+            "    @unittest.skipUnless(hasattr(os, \"fork\"), \"no fork\")",
+        ),
+        ("ui/list.test.ts", "  it.skipIf(windows)(\"forks\", () => {"),
+        ("ui/list.test.ts", "  test.runIf(linux)(\"forks\", () => {"),
         ("list_test.go", "\tt.Run(\"shows\", func(t *testing.T) {"),
     ] {
         assert!(

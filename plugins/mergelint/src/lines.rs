@@ -13,14 +13,19 @@ fn known(extension: &str) -> bool {
 fn skips(extension: &str, line: &str) -> bool {
     let line = line.trim_start();
     let begins = |markers: &[&str]| markers.iter().any(|marker| line.starts_with(marker));
+    let named = |names: &[&str]| {
+        names.iter().any(|name| {
+            line.strip_prefix(name).is_some_and(|rest| {
+                !rest.starts_with(|letter: char| letter.is_alphanumeric() || letter == '_')
+            })
+        })
+    };
     match extension {
         "rs" => begins(&["#[ignore"]),
-        "py" => begins(&[
-            "@pytest.mark.skip",
-            "@unittest.skip",
-            "pytest.skip(",
-            "self.skipTest(",
-        ]),
+        "py" => {
+            named(&["@pytest.mark.skip", "@unittest.skip"])
+                || begins(&["pytest.skip(", "self.skipTest("])
+        }
         "go" => begins(&["t.Skip", "b.Skip", "f.Skip"]),
         script if SCRIPTS.contains(&script) => script_skips(line),
         _ => false,

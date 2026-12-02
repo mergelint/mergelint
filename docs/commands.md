@@ -854,11 +854,15 @@ knows, by what the line begins with:
 | --- | --- |
 | `.rs` | `#[ignore` |
 | `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs`, `.cjs`, `.mts`, `.cts` | `it`, `test`, `describe`, `context` or `suite` with `.skip` or `.only`; `xit`, `xtest`, `xdescribe`, `xcontext`, `fit`, `fdescribe`, `fcontext` |
-| `.py` | `@pytest.mark.skip`, `@unittest.skip`, `pytest.skip(`, `self.skipTest(` |
+| `.py` | `@pytest.mark.skip` and `@unittest.skip`, with or without arguments; `pytest.skip(`, `self.skipTest(` |
 | `.go` | `t.Skip`, `b.Skip`, `f.Skip` |
 
 A line counts whatever spaces come before it, and nowhere else: one that
-quotes such a line, or comments it out, does not. One the change also
+quotes such a line, or comments it out, does not. A skip that carries its own
+condition, such as `@pytest.mark.skipif`, `@unittest.skipIf` and
+`@unittest.skipUnless` in Python or `.skipIf` and `.runIf` in the scripts, is
+not counted: the condition says where the test applies, such as on one
+system or one version only, and the test still runs everywhere else. One the change also
 removes, as when a skipped test moves or is indented anew, is not counted. A focused test counts, since
 it leaves the rest out. Skipping a test is a person's decision, so the change
 is landed by a person on the forge, or, with `people = "alice, bob"`, by
