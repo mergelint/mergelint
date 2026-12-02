@@ -114,7 +114,12 @@ fn help_prints_how_one_command_is_used_and_without_one_every_command() {
         can_merge.ends_with("as land\n                            would, and merges nothing\n")
     );
     assert!(!can_merge.contains("next <change>"));
-    for arguments in [&["help", "can-merge"][..], &["can-merge", "7", "-h"]] {
+    for arguments in [
+        &["help", "can-merge"][..],
+        &["can-merge", "7", "-h"],
+        &["--help", "can-merge"],
+        &["-h", "can-merge"],
+    ] {
         assert_eq!(said(arguments), can_merge, "{arguments:?}");
     }
     let check = said(&["check", "--help"]);
@@ -133,6 +138,7 @@ fn help_prints_how_one_command_is_used_and_without_one_every_command() {
     let config = said(&["help", "config"]);
     assert!(config.starts_with("# mergelint.toml: every key it can hold"));
     assert!(config.contains("\n[[verify]]\n"));
+    assert_eq!(said(&["--help", "config"]), config);
 }
 
 #[test]
