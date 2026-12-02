@@ -611,10 +611,16 @@ the rules in force today.
 landed changes judged by today's rules: 5; 2 would be stopped, 2 would pass, 1 could not be judged
    1  mergelint/verdict-covers-head
    1  team/migration-needs-plan
+not judged by audit, which cannot tell them for a change already landed: mergelint/rules-not-loosened
 ```
 
 One line per change, newest first, then the totals, then each rule with the
-number of changes it would have stopped, most first. A change that had no pull
+number of changes it would have stopped, most first. Last, when any is on,
+come the rules `audit` does not judge, since what they read is not there for
+a change already landed: `mergelint/rules-not-loosened`, which compares with
+the default branch from before the change; `mergelint/up-to-date`, which
+counts the commits the head lacks; and a rule whose command runs
+`at = "land"`. They stop no change here. A change that had no pull
 request is shown by the first twelve digits of its last commit. It changes
 nothing and writes nothing. The exit code is `0` whatever it finds.
 

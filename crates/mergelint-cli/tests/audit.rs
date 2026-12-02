@@ -103,7 +103,8 @@ fn audit_lists_what_reached_the_default_branch_and_counts_what_stops_it() {
          #11  not judged: #11 changes 900 files and GitHub listed 2; it cannot be judged from part of its files  chore: move everything\n\
          landed changes judged by today's rules: 5; 3 would be stopped, 1 would pass, 1 could not be judged\n\
          \x20\x20\x203  team/why\n\
-         \x20\x20\x202  team/small\n"
+         \x20\x20\x202  team/small\n\
+         not judged by audit, which cannot tell them for a change already landed: mergelint/rules-not-loosened\n"
     );
 }
 
@@ -228,7 +229,8 @@ fn audit_judges_a_change_of_several_commits_without_a_pull_request_as_one() {
          #5  stopped by mergelint/checks-pass-at-head, mergelint/verdict-covers-head  feat: add search\n\
          landed changes judged by today's rules: 2; 1 would be stopped, 1 would pass, 0 could not be judged\n\
          \x20\x20\x201  mergelint/checks-pass-at-head\n\
-         \x20\x20\x201  mergelint/verdict-covers-head\n"
+         \x20\x20\x201  mergelint/verdict-covers-head\n\
+         not judged by audit, which cannot tell them for a change already landed: mergelint/rules-not-loosened\n"
     );
     let asked = fs::read_to_string(folder.join("asked")).unwrap();
     assert!(

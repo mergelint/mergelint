@@ -33,6 +33,7 @@ pub enum Judgment {
 pub enum Fact {
     Behind,
     Lines,
+    Loosening,
 }
 
 #[derive(Debug, Clone)]
@@ -489,6 +490,30 @@ impl Ruleset {
         self.rules
             .iter()
             .any(|(rule, _, _)| rule.applies(change) && rule.reads.contains(&fact))
+    }
+
+    pub fn reading(&self, fact: Fact) -> Vec<RuleId> {
+        self.rules
+            .iter()
+            .filter(|(rule, _, _)| rule.reads.contains(&fact))
+            .map(|(rule, _, _)| rule.id.clone())
+            .collect()
+    }
+
+    pub fn left_for_landing(&self) -> Vec<RuleId> {
+        self.rules
+            .iter()
+            .filter(|(rule, _, _)| {
+                matches!(
+                    rule.judge,
+                    Judge::Command {
+                        runs: Runs::AtLanding,
+                        ..
+                    }
+                )
+            })
+            .map(|(rule, _, _)| rule.id.clone())
+            .collect()
     }
 
     pub fn questions(&self, change: &Change) -> Vec<Question> {

@@ -73,11 +73,13 @@ pub fn plugin() -> Plugin {
 - A rule declares its options and their kinds. An option a rule does not
   declare, or of the wrong kind, is refused when the rules are resolved.
 - A rule names in `reads` the facts beyond the change it reads:
-  `Fact::Behind`, how many commits of the default branch its head lacks, and
-  `Fact::Lines`, the lines it adds and removes.
-  They are asked of the forge only while a rule in force reads them, so a
-  repository that turns none on asks for nothing more; `audit` asks for none
-  and drops what a forge gives with a merged change.
+  `Fact::Behind`, how many commits of the default branch its head lacks;
+  `Fact::Lines`, the lines it adds and removes; and `Fact::Loosening`, what
+  its own `mergelint.toml` loosens of the default branch's.
+  They are collected only while a rule in force reads them, so a
+  repository that turns none on asks for nothing more. `audit` collects
+  `Fact::Lines` alone, and names the rules that read the other two, since a
+  change already landed has neither.
 - A preset is a list of rule ids and levels. It may name rules of other plugins.
 - Every rule is off until a preset the repository extends, or the repository's
   own `[rules]`, gives it a level. The repository's level wins over a preset's.

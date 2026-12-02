@@ -44,7 +44,7 @@ pub fn plugin() -> Plugin {
                 name: "rules-not-loosened",
                 summary: "A change that loosens the rules in mergelint.toml is merged by a person, not landed, unless one of the people named approves it at its head.",
                 options: &[("people", SettingKind::Text)],
-                reads: &[],
+                reads: &[Fact::Loosening],
                 judgment: Judgment::Facts(rules_not_loosened),
             },
             RuleDefinition {
