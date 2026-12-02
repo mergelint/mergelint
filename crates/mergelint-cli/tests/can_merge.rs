@@ -1782,8 +1782,9 @@ fn a_pull_request_lands_with_the_message_it_is_given_and_the_records_as_trailers
             &[],
             &["land", reference, "--message-file", "message.txt"],
         );
-        let asked = fs::read_to_string(folder.join("merged"))
-            .ok()
+        let asked = ["merged", "moved"]
+            .iter()
+            .find_map(|written| fs::read_to_string(folder.join(written)).ok())
             .map(|asked| serde_json::from_str::<serde_json::Value>(&asked).unwrap());
         (landed, asked)
     };
@@ -1837,11 +1838,11 @@ fn a_pull_request_lands_with_the_message_it_is_given_and_the_records_as_trailers
         (
             Some(3),
             format!(
-                "mergelint: {head} names a commit, which lands by moving the default branch forward to it and keeps its own message, so it takes no message; name the pull request it heads to land it with one\n"
+                "mergelint: {head} names a commit, which lands by moving the default branch forward to it and keeps its own message, so it takes no message; land it without one, or through a pull request that it heads\n"
             )
         )
     );
-    assert!(asked.is_none(), "a commit is not moved to");
+    assert!(asked.is_none(), "the default branch is not moved");
     let (missing, asked) = landing("land-given-missing", config, None);
     assert_eq!(missing.status.code(), Some(3));
     let said = text(missing.stderr);
