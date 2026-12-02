@@ -1312,8 +1312,9 @@ with it.
 Prints how every command is used, as a command line that is not understood
 does, but to standard output and with exit code `0`. With a command, prints
 only how that command is used: its options and what they do. `mergelint
-<command> --help`, or `-h` anywhere after the command, does the same. A
-command it does not know is a usage error.
+<command> --help`, or `-h` anywhere after the command, does the same, and so
+do `mergelint --help <command>` and `mergelint -h <command>`. A command it
+does not know is a usage error.
 
 `mergelint help config` prints every key `mergelint.toml` can hold, as a
 `mergelint.toml` that holds them all, each with a line on what it does. It
