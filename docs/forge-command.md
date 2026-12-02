@@ -52,8 +52,8 @@ that is not one of the three counts as failed. A comment may also carry
 `"written"`, when it was written, as a time such as `2026-11-27T04:15:25Z`;
 `mergelint stats` measures with it, and a comment without it is left out of
 the times. It may carry `"id"`, the forge's id for it, as text or a whole
-number; empty text is refused, as an id names nothing. Each record in it
-then names that id as its `comment`, where a rule
+number; empty or blank text is refused, as such an id names nothing. Each
+record in it then names that id as its `comment`, where a rule
 given as a command and `can-merge --json` read the records. mergelint does not
 edit or fold a comment through a command, so the id is not used otherwise.
 
@@ -81,7 +81,8 @@ three is reported as not judged.
 does not have, a whole number. `mergelint/up-to-date` reads it, and stops
 the change when it is left out, since nobody can say the head is current.
 `land` reads it too, before and after the rules' commands run, and lands
-nothing when it grew; left out, that goes unchecked.
+nothing when it grew, or when it is left out after being given before; left
+out from the start, that goes unchecked.
 `"lines"` is optional too: for each file the change touches, `"path"`, the
 lines it adds as `"added"` and the lines it removes as `"removed"`, each
 without its leading `+` or `-`, or `"left_out": true` where they cannot be

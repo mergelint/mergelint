@@ -463,7 +463,7 @@ Rules that ask, each off until a repository turns it on:
 | `0` | done; for `can-merge`, the change can merge; for `check`, every check passed, or with `--only` none of those named is for the change; for `land`, the change is landed |
 | `1` | the change cannot merge, and `land` landed nothing; for `check`, a check failed; for `verify-start`, another verifier has the head; for `ready`, something is still owed; for `stats --check`, a line of the budget is over; for `doctor`, something is to fix |
 | `2` | the command line was not understood, a verdict that is not one of the five included |
-| `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the change could not be read or is a pull request closed or merged, the checkout is not clean or not at the head |
+| `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the change could not be read or is a pull request closed or merged, the checkout is not clean or not at the head; for `land`, the head is not the one `--head` names, the head or the default branch moved while the rules' commands ran, or the change cannot take the message given |
 
 A change that could not be judged is never reported as one that can merge.
 
@@ -1115,6 +1115,15 @@ by hand; `mergelint/ci-passes` is the evidence that does not depend on that.
 Run in a directory that holds `mergelint.toml`. Judges the change exactly as
 `can-merge` does and, only when it can merge, lands it.
 
+```text
+warn   mergelint/records-hold-together  sha is missing in the record "mergelint-verdict verdict=PASS"
+landed 4f0c... as 91be...; recorded
+```
+
+A warning does not stop a landing. The warnings the change was landed with are
+printed above the last line, as `can-merge` prints them, and counted in the
+comment it writes.
+
 `--head <commit>` names, by its full hash, the head the caller checked and
 had verified. When the change's head is another, nothing is judged or
 landed, and the exit code is `3`:
@@ -1124,15 +1133,6 @@ mergelint: the change's head is 4f0c..., not 9a1b..., which --head names; nothin
 ```
 
 Without it, `land` lands the head it reads, as long as that head can merge.
-
-```text
-warn   mergelint/records-hold-together  sha is missing in the record "mergelint-verdict verdict=PASS"
-landed 4f0c... as 91be...; recorded
-```
-
-A warning does not stop a landing. The warnings the change was landed with are
-printed above the last line, as `can-merge` prints them, and counted in the
-comment it writes.
 
 A rule whose command runs `at = "land"` is judged here, and by `can-merge
 --at land`, and nowhere else: `can-merge` without `--at land` and `next`
@@ -1149,9 +1149,9 @@ head lacks, which the forge counts as it counts them for
 the default branch as it was, and the forge would merge it onto the one
 there is now. Run `land` again to have the commands judge that one. A count
 read before the commands that cannot be read again after them lands nothing
-either, since nobody can say the branch held still; a forge that does not
-say how many commits the head lacks at all, as a `[forge] command` need not,
-leaves this unchecked. It is the default branch that is counted, for a pull
+either, since nobody can say the branch held still. A count that cannot be
+read before the commands, as from a forge that does not say how many commits
+the head lacks, which a `[forge] command` need not, leaves this unchecked. It is the default branch that is counted, for a pull
 request into another branch too, as for `mergelint/up-to-date`, and a branch
 that only moves forward, as one protected from force pushes does, is taken
 for granted. Otherwise the change is judged again as it
@@ -1230,8 +1230,10 @@ commit the change was judged at, and the commit it is in its base branch as.
 When that comment cannot be written the change is landed all the same; the
 last line then lacks `; recorded` and standard error says why.
 
-Anything else is exit code `3`: the rules could not be resolved, the change
-could not be read, or the forge refused, and nothing is landed. When GitHub
+Anything else is exit code `3`, and nothing is landed: the rules could not
+be resolved, the change could not be read, the forge refused, the head is
+not the one `--head` names, the head or the default branch moved while the
+rules' commands ran, or the change cannot take the message given. When GitHub
 refuses the merge, or its answer is lost, as a timeout loses it, `land` reads
 back whether the change is in. A pull request merged at the head that was
 judged, or a default branch now at that commit, counts as landed and is
