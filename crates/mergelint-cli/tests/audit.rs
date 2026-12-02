@@ -108,6 +108,61 @@ fn audit_lists_what_reached_the_default_branch_and_counts_what_stops_it() {
 }
 
 #[test]
+fn a_rule_command_is_told_that_a_change_audit_reads_is_merged() {
+    let config = r#"extends = ["mergelint/recommended"]
+
+[rule."team/heard"]
+summary = "Hears the change."
+run = 'cat >> heard.jsonl && echo >> heard.jsonl && echo "{\"findings\":[]}"'
+"#;
+    let (folder, tools) = folder("audit-heard", config);
+    let (a, b, c) = (sha('a'), sha('b'), sha('c'));
+    fs::write(
+        folder.join("line.json"),
+        line(&[(&a, Some(&b)), (&b, Some(&c)), (&c, None)]),
+    )
+    .unwrap();
+    let pulls = [
+        (a.as_str(), Some(pull(14, "feat: add search", "", 1, 1))),
+        (b.as_str(), None),
+    ];
+    fs::write(folder.join("landed.json"), landed(HERE, &pulls)).unwrap();
+    let mut pushed = Commit::at(&b);
+    pushed.parent = Some(c.clone());
+    fs::write(folder.join("own.json"), own(&[&pushed])).unwrap();
+    fs::write(folder.join("rest.json"), commit_files(&["README.md"])).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_mergelint"))
+        .args(["audit", "--limit", "2"])
+        .current_dir(&folder)
+        .env("PATH", format!("{}:/bin:/usr/bin", tools.display()))
+        .env("GITHUB_REPOSITORY", HERE)
+        .env_remove("GITHUB_TOKEN")
+        .env_remove("GH_TOKEN")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    let heard: Vec<(Option<u64>, Option<String>)> = fs::read_to_string(folder.join("heard.jsonl"))
+        .unwrap()
+        .lines()
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            let heard: Value = serde_json::from_str(line).unwrap();
+            (
+                heard["number"].as_u64(),
+                heard["state"].as_str().map(str::to_owned),
+            )
+        })
+        .collect();
+    assert_eq!(
+        heard,
+        [
+            (Some(14), Some("merged".to_owned())),
+            (None, Some("merged".to_owned()))
+        ]
+    );
+}
+
+#[test]
 fn audit_judges_a_change_of_several_commits_without_a_pull_request_as_one() {
     let (folder, tools) = folder("audit-range", "extends = [\"mergelint/recommended\"]\n");
     let (h, m, n, base) = (sha('a'), sha('b'), sha('c'), sha('d'));

@@ -66,6 +66,8 @@ the approval of one of its `people` at the head. `"from_outside"` is optional,
 false when left out: true when the change was proposed by an account that may
 not write to the repository, so that `mergelint check` runs its checks only
 with `--outside`. Leave it out only where nobody else can propose a change.
+`"number"` is optional: the change's number, a whole number, which a rule
+given as a command reads.
 `"state"` is optional, `"open"` when left out: `"closed"` or `"merged"` for a
 change that was closed or merged, which mergelint then neither judges nor
 records on nor lands; `audit` reads the changes `merged` gives as merged
