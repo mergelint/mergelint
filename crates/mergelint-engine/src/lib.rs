@@ -249,7 +249,7 @@ impl Registry {
                 state: match about {
                     Part::Title => title,
                     Part::Body => body,
-                    Part::Description => description,
+                    Part::Description => Change::description,
                 },
             },
         };
@@ -343,10 +343,6 @@ fn title(change: &Change) -> String {
 
 fn body(change: &Change) -> String {
     change.body.clone()
-}
-
-fn description(change: &Change) -> String {
-    format!("{}\n\n{}", change.title, change.body)
 }
 
 fn has_heading(text: &str, heading: &str) -> bool {

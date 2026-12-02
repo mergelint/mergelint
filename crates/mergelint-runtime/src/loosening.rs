@@ -3,22 +3,6 @@ use mergelint_engine::Registry;
 use mergelint_model::{Options, RuleId, Severity};
 use std::collections::BTreeMap;
 
-fn rank(severity: Severity) -> u8 {
-    match severity {
-        Severity::Off => 0,
-        Severity::Warn => 1,
-        Severity::Error => 2,
-    }
-}
-
-fn word(severity: Severity) -> &'static str {
-    match severity {
-        Severity::Off => "off",
-        Severity::Warn => "warn",
-        Severity::Error => "error",
-    }
-}
-
 fn added<'a>(then: &[String], now: &'a [String]) -> Vec<&'a str> {
     now.iter()
         .filter(|pattern| !then.contains(pattern))
@@ -92,11 +76,11 @@ fn rules(registry: &Registry, before: &Config, after: &Config, said: &mut Vec<St
         .collect();
     for (id, severity, options) in then.levels() {
         match kept.get(id) {
-            None => said.push(format!("it turns {id} off, from {}", word(severity))),
-            Some((lower, _)) if rank(*lower) < rank(severity) => said.push(format!(
+            None => said.push(format!("it turns {id} off, from {}", severity.word())),
+            Some((lower, _)) if *lower < severity => said.push(format!(
                 "it turns {id} from {} to {}",
-                word(severity),
-                word(*lower)
+                severity.word(),
+                lower.word()
             )),
             Some((_, changed)) if *changed != options => {
                 said.push(format!("it changes the options of {id}"));

@@ -154,6 +154,28 @@ impl State {
             Self::Merged => "merged",
         }
     }
+
+    pub fn parse(word: &str) -> Option<Self> {
+        [Self::Open, Self::Closed, Self::Merged]
+            .into_iter()
+            .find(|state| state.word() == word)
+    }
+}
+
+impl Outcome {
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Passed => "passed",
+            Self::Failed => "failed",
+            Self::Pending => "pending",
+        }
+    }
+
+    pub fn parse(word: &str) -> Option<Self> {
+        [Self::Passed, Self::Failed, Self::Pending]
+            .into_iter()
+            .find(|outcome| outcome.word() == word)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,6 +195,10 @@ fn record_lines(text: &str) -> Vec<&str> {
 }
 
 impl Change {
+    pub fn description(&self) -> String {
+        format!("{}\n\n{}", self.title, self.body)
+    }
+
     pub fn last_verified(&self) -> Option<&Sha> {
         self.records
             .iter()

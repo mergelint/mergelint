@@ -41,7 +41,7 @@ pub fn plugin() -> Plugin {
                     ask: "Does this pull request description give a reason the change is needed, beyond describing what was changed?",
                     otherwise: "the description does not say why the change is needed",
                     action: None,
-                    state: description,
+                    state: Change::description,
                 }),
             },
         ],
@@ -165,8 +165,4 @@ fn pr_body_format(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> 
         }
     }
     found
-}
-
-fn description(change: &Change) -> String {
-    format!("{}\n\n{}", change.title, change.body)
 }

@@ -125,7 +125,7 @@ pub fn plugin() -> Plugin {
                     action: Some(
                         "split the change into pull requests that each change one behaviour, and land them one by one",
                     ),
-                    state: description,
+                    state: Change::description,
                 }),
             },
         ],
@@ -263,10 +263,7 @@ fn asked_of_the_verifier(change: &Change, wanted: &Wanted, place: &str) -> Strin
                     since.after
                 ),
             },
-            match since.commits {
-                1 => "1 commit".to_owned(),
-                more => format!("{more} commits"),
-            },
+            commits(since.commits),
             match since.depth.as_deref() {
                 Some(NO_VERDICT) =>
                     " in files that ask for no verification of their own".to_owned(),
@@ -379,11 +376,7 @@ fn verdict_covers_head(change: &Change, _: &Options, wanted: &Wanted) -> Vec<Fou
 
 pub fn approvers(options: &Options) -> Vec<&str> {
     match options.get("people") {
-        Some(Setting::Text(people)) => people
-            .split(',')
-            .map(str::trim)
-            .filter(|person| !person.is_empty())
-            .collect(),
+        Some(Setting::Text(people)) => listed(people),
         _ => Vec::new(),
     }
 }
@@ -601,10 +594,6 @@ fn commits(count: u64) -> String {
         1 => "1 commit".to_owned(),
         more => format!("{more} commits"),
     }
-}
-
-fn description(change: &Change) -> String {
-    format!("{}\n\n{}", change.title, change.body)
 }
 
 fn records_hold_together(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
