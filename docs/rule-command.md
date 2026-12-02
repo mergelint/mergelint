@@ -12,8 +12,8 @@ run     = "scripts/merged-compile"
 
 The command can be written in any language. mergelint runs it through `sh`,
 in the directory mergelint was run in, before it judges, wherever rules are
-judged: `can-merge`, `next`, `land`, the `now:` line of the commands that
-record, and `audit` for each change it reads; one with `at = "land"`, below,
+judged: `can-merge`, `next`, `ready`, `land`, the `now:` line of the
+commands that record, and `audit` for each change it reads; one with `at = "land"`, below,
 only in `land` and `can-merge --at land`. It runs only for a change that
 `when.paths` takes, and its findings stand at the rule's level. Nothing stops
 a command that does not finish: like a check, it is waited for.

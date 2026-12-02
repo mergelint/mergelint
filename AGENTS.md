@@ -62,7 +62,7 @@ cargo run -p mergelint-cli -- rules
 | `crates/mergelint-cli` | the `mergelint` command; the only place that wires things together | anything |
 | `plugins/<name>` | rules and presets | model, engine |
 | `adapters/<name>` | the ports one outside system answers | model, ports, outside libraries |
-| `crates/mergelint-fakes` | stand-ins for the outside, for tests | nothing; only tests depend on it |
+| `crates/mergelint-fakes` | stand-ins for the outside, for tests | no workspace crate; only tests depend on it |
 | `xtask` | the checks on this repository | no workspace crate |
 | `skills/` | what an agent is told: `mergelint.md` in full, printed by `mergelint skill`, and `mergelint/SKILL.md`, where installers start | nothing; it describes the commands |
 

@@ -52,9 +52,10 @@ Agents do the work; mergelint holds the process.
     verifier found, and at which commit. What it reads of a change's files is
     what the change does to its own verification, which no check of the code
     at one commit can see, since a check passes as well once a change has
-    weakened it. It reads the change's `mergelint.toml` this way, when the
-    change touches it, against the default branch's, for whatever it loosens
-    of the process: rules, checks, depths, who may record and the rest, as
+    weakened it. While `mergelint/rules-not-loosened` is on, it reads the
+    change's `mergelint.toml` this way, when the change touches it, against
+    the default branch's, for whatever it loosens of the process: rules,
+    checks, depths, who may record and the rest, as
     [commands.md](commands.md#a-change-that-loosens-the-rules) lists. While a
     rule that reads them is on, it reads the lines a change adds and removes
     too, for a test it skips, for instance.
@@ -78,8 +79,8 @@ Who answers, in order:
 1. The oracle, when one is configured. mergelint asks it directly, so the
    answer does not rest on anyone's word.
 2. Otherwise whoever verifies the change: a second agent, a subagent that did
-   not write the code, or a person. `next` hands them the unanswered questions
-   and each answer is a record at the head, like a verdict.
+   not write the code, or a person, each answer a record at the head, like a
+   verdict.
 3. Otherwise nobody, and the rule warns.
 
 An answer from the change's author never counts. mergelint cannot prove that
@@ -99,9 +100,10 @@ answer yet.
 
 ## Adopting it
 
-1. `audit`: lint the changes already merged. No setup, no behaviour change.
-2. `status`, `next`, `check`: agents and people ask it what is true and what is
-   next.
+1. `audit`: lint the changes already merged. A `mergelint.toml` and nothing
+   else; no behaviour change.
+2. `can-merge`, `next`, `check`: agents and people ask it what is true and
+   what is next.
 3. `land`: the one way a change merges.
 4. In CI, recompute the rules only.
 5. In CI, run everything.
