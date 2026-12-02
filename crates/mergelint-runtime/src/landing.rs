@@ -80,7 +80,10 @@ fn landing_message<'a>(
         })
         .collect();
     let trailers = trailers.join("\n");
-    let joined = |text: &str| match (text.trim(), trailers.is_empty()) {
+    let joined = |text: &str| match (
+        text.trim_start_matches(['\r', '\n']).trim_end(),
+        trailers.is_empty(),
+    ) {
         ("", true) => None,
         ("", false) => Some(trailers.clone()),
         (text, true) => Some(text.to_owned()),
