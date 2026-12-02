@@ -118,10 +118,14 @@ name = "full"
 ask  = "Read the diff against what the messages claim, then try for real, in a checkout of the head, the three things most likely to be wrong."
 ```
 
-- The depths are listed lightest first. A change gets the first one whose
-  `only` takes every path it touches; a depth with an `only` never takes a
-  change of no paths at all. The last depth may leave `only` out and then
-  takes whatever is left. A change no depth takes is asked for everything.
+- The depths are listed lightest first. Each path the change touches goes to
+  the first depth whose `only` takes it, and the change gets the deepest of
+  those, so a depth need not repeat the patterns of the lighter ones: above,
+  a change to `docs/guide.md` and `src/lib.rs` is verified `full`, and one to
+  `docs/guide.md` and `Cargo.lock` is verified `light`. A depth with an
+  `only` never takes a change of no paths at all. The last depth may leave
+  `only` out and then takes whatever is left. A change with a path no depth
+  takes is asked for everything.
 - `ask` is one line saying what a verifier does at that depth. `next` gives it
   to the verifier, and the comment a verdict writes repeats it. Where a depth
   has no `ask`, or the repository names no depths, `next` asks: "Read the diff against what the messages claim and answer, with file and line: is each claim backed by a test that exercises it, is there a change nobody mentions, does anything that held before stop holding or being tested?"

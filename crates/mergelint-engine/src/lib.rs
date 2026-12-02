@@ -359,18 +359,23 @@ pub fn wanted(depths: &[Depth], protected: &[String], paths: &[String]) -> Wante
     let guarded = paths
         .iter()
         .any(|path| protected.iter().any(|pattern| glob::matches(pattern, path)));
-    let within = |depth: &Depth| {
+    let takes = |depth: &Depth, path: &str| {
         depth.only.is_empty()
-            || (!guarded
-                && !paths.is_empty()
-                && paths.iter().all(|path| {
-                    depth
-                        .only
-                        .iter()
-                        .any(|pattern| glob::matches(pattern, path))
-                }))
+            || depth
+                .only
+                .iter()
+                .any(|pattern| glob::matches(pattern, path))
     };
-    match depths.iter().position(within) {
+    let deepest = if guarded || paths.is_empty() {
+        depths.iter().position(|depth| depth.only.is_empty())
+    } else {
+        paths
+            .iter()
+            .map(|path| depths.iter().position(|depth| takes(depth, path)))
+            .collect::<Option<Vec<usize>>>()
+            .and_then(|found| found.into_iter().max())
+    };
+    match deepest {
         Some(found) => Wanted::at(
             &depths[found],
             depths[found..]
