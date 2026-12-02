@@ -2,6 +2,7 @@ mod actor;
 mod change;
 mod judgment;
 mod lines;
+mod message;
 mod moment;
 mod record;
 mod rule;
@@ -11,6 +12,7 @@ pub use actor::*;
 pub use change::*;
 pub use judgment::*;
 pub use lines::*;
+pub use message::*;
 pub use moment::*;
 pub use record::*;
 pub use rule::*;
@@ -34,6 +36,43 @@ mod tests {
         assert_eq!(FileLines::left_out("ui/list.test.tsx").extension(), "tsx");
         assert_eq!(FileLines::left_out("Makefile").extension(), "");
         assert_eq!(FileLines::left_out("a.d/Makefile").extension(), "");
+    }
+
+    #[test]
+    fn a_message_is_a_title_on_its_first_line_and_a_body_after_it() {
+        let read = |text: &str| Message::parse(text).map(|message| (message.title, message.body));
+        for (text, title, body) in [
+            ("fix: stop it", "fix: stop it", ""),
+            ("fix: stop it\n", "fix: stop it", ""),
+            (
+                "fix: stop it\n\nIt flickered.\n\nTeam-Scope: list\n",
+                "fix: stop it",
+                "It flickered.\n\nTeam-Scope: list",
+            ),
+            (
+                "  fix: stop it  \nIt flickered.",
+                "fix: stop it",
+                "It flickered.",
+            ),
+            (
+                "fix: stop it\r\n\r\n  indented\r\nTeam-Scope: list\r\n",
+                "fix: stop it",
+                "  indented\nTeam-Scope: list",
+            ),
+        ] {
+            assert_eq!(
+                read(text),
+                Ok((title.to_owned(), body.to_owned())),
+                "{text:?}"
+            );
+        }
+        for empty in ["", "\n", "   \nIt flickered.", "\n\nfix: stop it"] {
+            assert_eq!(
+                read(empty),
+                Err("its first line, the title, is empty".to_owned()),
+                "{empty:?}"
+            );
+        }
     }
 
     #[test]

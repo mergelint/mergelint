@@ -86,8 +86,22 @@ pub trait RuleCommand: fmt::Debug {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Merging<'a> {
     pub method: Option<&'a str>,
-    pub title: Option<&'a str>,
+    pub title: Option<Title<'a>>,
     pub message: Option<&'a str>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Title<'a> {
+    Change(&'a str),
+    Given(&'a str),
+}
+
+impl<'a> Title<'a> {
+    pub fn text(self) -> &'a str {
+        match self {
+            Self::Change(text) | Self::Given(text) => text,
+        }
+    }
 }
 
 pub trait Lander: fmt::Debug {

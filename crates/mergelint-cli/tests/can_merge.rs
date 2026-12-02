@@ -1757,6 +1757,84 @@ fn trailers_join_those_a_description_ends_in_and_a_rebase_is_sent_no_message() {
 }
 
 #[test]
+fn a_pull_request_lands_with_the_message_it_is_given_and_the_records_as_trailers() {
+    let head = "b".repeat(40);
+    let landing = |name: &str, config: &str, message: Option<&str>| {
+        let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), name).unwrap();
+        github_cli(&folder.join("tools"), &folder).unwrap();
+        fs::write(folder.join("mergelint.toml"), config).unwrap();
+        fs::write(
+            folder.join("merge.json"),
+            format!("{{\"sha\":\"{}\",\"merged\":true}}", "c".repeat(40)),
+        )
+        .unwrap();
+        if let Some(message) = message {
+            fs::write(folder.join("message.txt"), message).unwrap();
+        }
+        let mut pull = Pull::at(&head);
+        pull.comments = vec![
+            comment("hubot", "MEMBER", &checks().1, "00"),
+            comment("hubot", "MEMBER", &verdict("PASS"), "01"),
+        ];
+        fs::write(folder.join("graphql.json"), pull.reply()).unwrap();
+        let landed = at(
+            &folder,
+            &[],
+            &["land", "7", "--message-file", "message.txt"],
+        );
+        let asked = fs::read_to_string(folder.join("merged"))
+            .ok()
+            .map(|asked| serde_json::from_str::<serde_json::Value>(&asked).unwrap());
+        (landed, asked)
+    };
+    let config = "extends = [\"mergelint/recommended\"]\n\n[land]\nmethod = \"squash\"\n";
+    let (landed, asked) = landing(
+        "land-given",
+        config,
+        Some("fix: stop the flicker\r\n\r\nIt flickered.\r\n\r\nTeam-Scope: list\r\n"),
+    );
+    assert_eq!(landed.status.code(), Some(0), "{}", text(landed.stderr));
+    let asked = asked.unwrap();
+    assert_eq!(asked["commit_title"], "fix: stop the flicker");
+    assert_eq!(
+        asked["commit_message"],
+        format!(
+            "It flickered.\n\nTeam-Scope: list\nMergelint-Record: mergelint-checks sha={head} result=pass by=hubot\nMergelint-Record: mergelint-verdict sha={head} verdict=PASS by=hubot"
+        )
+    );
+    for (name, config, message, said) in [
+        (
+            "land-given-rebase",
+            config.replace("squash", "rebase"),
+            Some("fix: stop the flicker\n"),
+            "mergelint: [land] method is rebase, which lands the change's commits as they are, so it takes no message\n",
+        ),
+        (
+            "land-given-untitled",
+            config.to_owned(),
+            Some("\nIt flickered.\n"),
+            "mergelint: the message in message.txt cannot be landed with: its first line, the title, is empty\n",
+        ),
+    ] {
+        let (refused, asked) = landing(name, &config, message);
+        assert_eq!(
+            (refused.status.code(), text(refused.stderr)),
+            (Some(3), said.to_owned()),
+            "{name}"
+        );
+        assert!(asked.is_none(), "{name}: nothing is merged");
+    }
+    let (missing, asked) = landing("land-given-missing", config, None);
+    assert_eq!(missing.status.code(), Some(3));
+    let said = text(missing.stderr);
+    assert!(
+        said.starts_with("mergelint: the message in message.txt could not be read: "),
+        "{said}"
+    );
+    assert!(asked.is_none());
+}
+
+#[test]
 fn a_pull_request_that_loosens_mergelint_toml_is_left_to_a_person_and_one_that_tightens_it_lands() {
     let head = "b".repeat(40);
     let strict =

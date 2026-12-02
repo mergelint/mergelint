@@ -62,11 +62,14 @@ Commands:
                             would, and merges nothing
   ready <change>            Mark a draft pull request ready for review once nothing
                             the author or a verifier owes stops it
-  land <change> [--by <name>]
+  land <change> [--by <name>] [--message-file <file>]
                             Judge it the same way and, only when it can merge,
                             merge it: a pull request at exactly the head that
                             was judged, a commit by moving the default branch
-                            forward to it. Records that it landed
+                            forward to it. Records that it landed. The file's
+                            first line is the title of the commit a pull
+                            request lands as and the rest its message, followed
+                            by the records as trailers
   next <change> [--as author|verifier] [--by <name>] [--json]
                             The one next thing to do for the change; --by is
                             who asks, for a verifier who has started; --json
@@ -225,13 +228,17 @@ fn main() -> ExitCode {
             Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
         },
         ["land", rest @ ..] => {
-            let Some((given, plain)) = options(rest, &["--by"], &[]) else {
+            let Some((given, plain)) = options(rest, &["--by", "--message-file"], &[]) else {
                 return fail(USAGE, USAGE_ERROR);
             };
             let [reference] = plain.as_slice() else {
                 return fail(USAGE, USAGE_ERROR);
             };
-            match record::land(reference, given.value("--by")) {
+            match record::land(
+                reference,
+                given.value("--by"),
+                given.value("--message-file"),
+            ) {
                 Ok(mergelint_runtime::Landing::Refused(report)) => {
                     say(&format!(
                         "{}nothing was landed\n",

@@ -1690,7 +1690,7 @@ fn verified_at_head() -> Vec<Record> {
 #[test]
 fn a_change_that_cannot_merge_is_not_landed() {
     let forge = forge("b");
-    let landing = land(dock(&forge), "7", Some("lander"), &parse("").unwrap()).unwrap();
+    let landing = land(dock(&forge), "7", Some("lander"), &parse("").unwrap(), None).unwrap();
     assert!(matches!(landing, Landing::Refused(report) if report.blocked()));
     assert!(forge.landed.borrow().is_empty());
     assert!(forge.written.borrow().is_empty());
@@ -1701,7 +1701,7 @@ fn a_change_that_can_merge_is_landed_at_the_head_that_was_judged_and_says_so() {
     let mut forge = forge("b");
     forge.recorded = verified_at_head();
     let config = parse("[land]\nmethod = \"squash\"\n").unwrap();
-    let landing = land(dock(&forge), "7", Some("lander"), &config).unwrap();
+    let landing = land(dock(&forge), "7", Some("lander"), &config, None).unwrap();
     assert_eq!(
         landing,
         Landing::Landed {
@@ -1734,7 +1734,7 @@ fn a_landing_the_forge_refuses_is_an_error_and_one_it_took_stands_without_its_re
     refused.recorded = verified_at_head();
     refused.lands = false;
     assert_eq!(
-        land(dock(&refused), "7", None, &parse("").unwrap()).unwrap_err(),
+        land(dock(&refused), "7", None, &parse("").unwrap(), None).unwrap_err(),
         CheckError::Source(SourceError("the head moved".to_owned()))
     );
     assert!(refused.written.borrow().is_empty());
@@ -1742,7 +1742,7 @@ fn a_landing_the_forge_refuses_is_an_error_and_one_it_took_stands_without_its_re
     unrecorded.recorded = verified_at_head();
     unrecorded.takes_records = false;
     assert_eq!(
-        land(dock(&unrecorded), "7", None, &parse("").unwrap()).unwrap(),
+        land(dock(&unrecorded), "7", None, &parse("").unwrap(), None).unwrap(),
         Landing::Landed {
             head: sha("b"),
             landed_as: sha("e"),
@@ -1755,7 +1755,8 @@ fn a_landing_the_forge_refuses_is_an_error_and_one_it_took_stands_without_its_re
             dock(&unrecorded),
             "7",
             Some("not a name"),
-            &parse("").unwrap()
+            &parse("").unwrap(),
+            None
         )
         .unwrap_err(),
         CheckError::InvalidName("not a name".to_owned())
@@ -1768,7 +1769,7 @@ fn a_change_from_somewhere_else_is_neither_landed_nor_marked_ready_nor_read_befo
     forge.admits = false;
     forge.readable.set(0);
     assert_eq!(
-        land(dock(&forge), "7", None, &parse("").unwrap()).unwrap_err(),
+        land(dock(&forge), "7", None, &parse("").unwrap(), None).unwrap_err(),
         CheckError::Source(SourceError("7 is somewhere else".to_owned()))
     );
     assert!(forge.landed.borrow().is_empty());
@@ -2242,6 +2243,7 @@ fn land_runs_the_commands_rules_name_and_lands_nothing_they_stop() {
         "7",
         Some("lander"),
         &parse("").unwrap(),
+        None,
     )
     .unwrap();
     assert!(
@@ -2264,6 +2266,7 @@ fn land_runs_the_commands_rules_name_and_lands_nothing_they_stop() {
         "7",
         Some("lander"),
         &parse("").unwrap(),
+        None,
     )
     .unwrap();
     assert!(matches!(landed, Landing::Landed { .. }), "{landed:?}");

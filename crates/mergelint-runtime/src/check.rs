@@ -80,6 +80,7 @@ pub enum CheckError {
     NotTheHeadVerified { head: Sha, verified: Sha },
     InvalidName(String),
     NotesTooLong(usize),
+    MessageWithRebase,
     FromOutside(Actor),
     Source(SourceError),
     Local(LocalError),
@@ -113,6 +114,9 @@ impl fmt::Display for CheckError {
             Self::NotesTooLong(length) => write!(
                 formatter,
                 "the notes are {length} characters; a comment holds {NOTES} at most, so put the rest somewhere it can be linked to"
+            ),
+            Self::MessageWithRebase => formatter.write_str(
+                "[land] method is rebase, which lands the change's commits as they are, so it takes no message",
             ),
             Self::FromOutside(opener) => write!(
                 formatter,

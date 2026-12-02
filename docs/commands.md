@@ -11,7 +11,7 @@
 | `mergelint verdict <change> <verdict> [--by <name>] [--notes <file>] [--whole] [--head <commit>]` | records a verdict at the change's head, with what was verified | built |
 | `mergelint verify-start <change> --by <name> [--take-over]` | records that a verifier has started on the change's head, so that another one waits | built |
 | `mergelint ready <change>` | marks a draft pull request ready for review once nothing the author or a verifier owes is left | built |
-| `mergelint land <change> [--by <name>]` | judges the change and, only when it can merge, merges it at exactly the head it judged; records that it landed | built |
+| `mergelint land <change> [--by <name>] [--message-file <file>]` | judges the change and, only when it can merge, merges it at exactly the head it judged; records that it landed | built |
 | `mergelint init [--extends <preset>]... [--check <name>=<command>]...` | writes a first `mergelint.toml` | built |
 | `mergelint doctor` | says what is set up here and what to fix | built |
 | `mergelint next <change> [--as author\|verifier] [--by <name>] [--json]` | the one next thing to do for the change | built |
@@ -1093,7 +1093,7 @@ The record is written as the account the token or the GitHub CLI belongs to.
 Nothing proves that a `checks` record was written by this command rather than
 by hand; `mergelint/ci-passes` is the evidence that does not depend on that.
 
-## `mergelint land <change> [--by <name>]`
+## `mergelint land <change> [--by <name>] [--message-file <file>]`
 
 Run in a directory that holds `mergelint.toml`. Judges the change exactly as
 `can-merge` does and, only when it can merge, lands it.
@@ -1133,8 +1133,28 @@ change that can merge there may still be refused here. See
   added to that block so that git still reads them. Either applies when the
   pull request is merged or squashed; with `rebase` no commit of its own is
   made, so neither is sent.
+
+  `--message-file <file>` gives the message instead, whatever `[land]
+  message` says, for a repository whose own tools write it. The file's first
+  line is the title, as it is, with no number added; the rest, after any
+  blank lines, is the message, and the records follow it as trailers, joined
+  to a trailer block it ends in, as with `pull-request`:
+
+  ```text
+  fix: stop the flicker
+
+  It flickered.
+
+  Team-Scope: list
+  Mergelint-Record: mergelint-checks sha=4f0c... result=pass by=worker
+  Mergelint-Record: mergelint-verdict sha=4f0c... verdict=PASS by=verifier depth=full
+  ```
+
+  Windows line endings in the file read as plain newlines. A file that
+  cannot be read, or whose first line is empty, is refused, and so is the
+  flag where `[land] method` is `rebase`; then nothing is judged or landed.
 - **A commit without a pull request** lands by moving the default branch
-  forward to exactly that commit. It is never forced: when the default branch
+  forward to exactly that commit, which keeps its own message. It is never forced: when the default branch
   has moved so that the commit is no longer ahead of it, the forge refuses,
   and the change has to be rebased and verified again.
 - **A change that cannot merge** is not landed. The findings are printed as by
