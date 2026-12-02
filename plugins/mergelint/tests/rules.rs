@@ -1256,12 +1256,15 @@ fn a_title_is_a_type_an_optional_scope_and_a_summary() {
         )
         .is_empty()
     );
-    assert_eq!(
-        titled("Stop the flicker", set(&[("scope", Setting::Flag(false))])),
-        [
-            "the title \"Stop the flicker\" does not begin with a type, as in \"fix: stop the flicker\""
-        ]
-    );
+    for refused in ["scope", "breaking"] {
+        assert_eq!(
+            titled("Stop the flicker", set(&[(refused, Setting::Flag(false))])),
+            [
+                "the title \"Stop the flicker\" does not begin with a type, as in \"fix: stop the flicker\""
+            ],
+            "{refused}"
+        );
+    }
 }
 
 #[test]
@@ -1528,6 +1531,14 @@ fn a_line_that_keeps_a_test_from_running_is_found_in_the_languages_it_knows() {
         (
             "Tests/ListTests.swift",
             "@Test(.disabled(\"no fork (yet)\") { isWindows }) func forks() {",
+        ),
+        (
+            "Tests/ListTests.swift",
+            "@Test(.disabled(Comment(rawValue: \"x\")) { isWindows }) func forks() {",
+        ),
+        (
+            "Tests/ListTests.swift",
+            "@Test(.disabled(\"flaky :(\") { isWindows }) func forks() {",
         ),
         (
             "Tests/ListTests.swift",
