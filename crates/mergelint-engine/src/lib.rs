@@ -553,6 +553,7 @@ pub fn worth_building_on(change: &Change, delta: &Delta, ruleset: &Ruleset) -> b
                 after,
                 ..Scope::default()
             },
+            fields: Default::default(),
         });
         evaluate(&supposed, ruleset, &Answers::new())
             .findings

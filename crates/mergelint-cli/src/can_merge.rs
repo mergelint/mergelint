@@ -1,8 +1,8 @@
 use crate::oracle;
 use crate::plugins;
-use mergelint_adapter_local::Local;
+use mergelint_adapter_local::{Local, record_json};
 use mergelint_engine::{Next, Report, next};
-use mergelint_model::{Record, RecordKind, Role, Severity};
+use mergelint_model::{Role, Severity};
 use mergelint_runtime::{Askers, Judged, Outside, judge as judge_change};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -48,34 +48,6 @@ fn level(severity: Severity) -> &'static str {
     }
 }
 
-fn record(record: &Record) -> Value {
-    let (kind, outcome) = match &record.kind {
-        RecordKind::Checks { passed } => ("checks", json!({ "passed": passed })),
-        RecordKind::Verdict(verdict) => ("verdict", json!({ "verdict": verdict.token() })),
-        RecordKind::Submitted => ("submit", json!({})),
-        RecordKind::VerifyStarted { .. } => ("verify-start", json!({})),
-        RecordKind::Landed { landed_as } => ("landed", json!({ "as": landed_as.as_str() })),
-    };
-    let named =
-        |sha: &Option<mergelint_model::Sha>| sha.as_ref().map(|sha| sha.as_str().to_owned());
-    let mut said = json!({
-        "kind": kind,
-        "sha": record.sha.as_str(),
-        "by": record.by.to_string(),
-        "account": record.account.to_string(),
-        "comment": record.comment,
-        "check": record.scope.check,
-        "depth": record.scope.depth,
-        "since": named(&record.scope.since),
-        "after": named(&record.scope.after),
-        "replaces": named(&record.scope.replaces),
-    });
-    if let (Some(said), Some(outcome)) = (said.as_object_mut(), outcome.as_object()) {
-        said.extend(outcome.clone());
-    }
-    said
-}
-
 pub fn render_json(judged: &Judged) -> String {
     let report = &judged.report;
     let evidence = &judged.evidence;
@@ -99,8 +71,8 @@ pub fn render_json(judged: &Judged) -> String {
             "can_merge": !report.blocked(),
             "head": evidence.head.as_str(),
             "records": {
-                "checks": evidence.checks.iter().map(record).collect::<Vec<Value>>(),
-                "verdict": evidence.verdict.as_ref().map(record),
+                "checks": evidence.checks.iter().map(record_json).collect::<Vec<Value>>(),
+                "verdict": evidence.verdict.as_ref().map(record_json),
                 "replaces": evidence.replaces.iter().map(|sha| sha.as_str()).collect::<Vec<&str>>(),
             },
             "findings": findings,

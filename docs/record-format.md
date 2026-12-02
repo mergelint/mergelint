@@ -84,8 +84,9 @@ mergelint-landed sha=<sha> as=<sha> by=<name>
 - `ms=<milliseconds>` on a `checks` record says how long the check took, in
   whole milliseconds, or, on the line about every check, how long all those
   that ran took together. A check not run again, because it had passed on
-  the same files, has no `ms=`. `stats` sums them; no rule reads them. On a
-  record of another kind it does not hold together. A key a reader does not
+  the same files, has no `ms=`. `stats` sums them, and a rule given as a
+  command is given them; no rule of mergelint's reads them. On a record of
+  another kind it does not hold together. A key a reader does not
   know is left alone, so an older mergelint reads these lines too.
 - `replaces=<sha>` on a `checks` record names an earlier commit that this one
   is exactly the same change as: replaying that commit's change, from the base
@@ -117,8 +118,11 @@ mergelint-landed sha=<sha> as=<sha> by=<name>
   in `mergelint.toml`. `verdict` writes it when a depth takes the change. A
   verdict without it was asked for everything. It is lowercase words joined
   by hyphens wherever it is given.
-- Keys a kind does not know, such as `evidence=<path or url>`, are allowed and
-  ignored.
+- Keys a kind does not know, such as `evidence=<path or url>`, are allowed.
+  No rule of mergelint's reads them; they are kept as written, with every
+  other key of the line, in the `fields` a rule given as a command and
+  `can-merge --json` are given, so a tool of the repository's own can write
+  them and a rule of its own can read them back.
 
 A line that starts like a record and does not hold together is not a record.
 It is kept as a rejected line, and `mergelint/records-hold-together` reports it

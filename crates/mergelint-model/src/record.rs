@@ -86,6 +86,7 @@ pub struct Record {
     pub comment: Option<String>,
     pub written: Option<Moment>,
     pub scope: Scope,
+    pub fields: BTreeMap<String, String>,
 }
 
 impl Record {
@@ -282,6 +283,10 @@ impl Record {
                 check,
                 took,
             },
+            fields: fields
+                .iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .collect(),
         })
     }
 }

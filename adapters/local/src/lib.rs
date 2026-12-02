@@ -2,6 +2,7 @@ mod install;
 mod rule;
 
 pub use install::Binary;
+pub use rule::record_json;
 
 use mergelint_model::Sha;
 use mergelint_ports::{Checkout, LocalError, PassCache, Ran, Runner, Turn, Unreplayed};

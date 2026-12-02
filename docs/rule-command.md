@@ -77,8 +77,11 @@ The change, as JSON on standard input:
   "span": { "base": "9a1b...", "commits": 2 },
   "ci": [{ "name": "build", "outcome": "passed" }],
   "records": [
-    { "kind": "checks", "sha": "4f0c...", "by": "octo", "passed": true },
-    { "kind": "verdict", "sha": "4f0c...", "by": "verifier", "verdict": "PASS" }
+    { "kind": "checks", "sha": "4f0c...", "by": "octo", "passed": true, "...": "..." },
+    {
+      "kind": "verdict", "sha": "4f0c...", "by": "verifier", "verdict": "PASS", "...": "...",
+      "fields": { "sha": "4f0c...", "verdict": "PASS", "by": "verifier", "model": "small" }
+    }
   ]
 }
 ```
@@ -90,9 +93,13 @@ into, and `default_branch`, the last two `null` when unknown.
 Windows line endings included.
 
 `span` is `null` when the forge does not say what the change runs since, and
-its `base` may be `null`. A record's `kind` is `submit`, `checks`,
-`verify-start`, `verdict` or `landed`; `checks` adds `passed`, `verdict` adds
-`verdict`, `landed` adds `as`.
+its `base` may be `null`. A record is given as `can-merge --json` gives one;
+see `mergelint can-merge` in [commands.md](commands.md). Its `kind` is
+`submit`, `checks`, `verify-start`, `verdict` or `landed`; `checks` adds
+`passed`, `verdict` adds `verdict`, `verify-start` adds `from` and `landed`
+adds `as`. Its `fields` hold every `key=value` of its line as written, keys
+mergelint does not know included, so a rule can read what a tool of the
+repository's own writes into records, such as which model gave a verdict.
 
 ## What the command prints
 

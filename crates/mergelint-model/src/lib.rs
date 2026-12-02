@@ -109,6 +109,15 @@ mod tests {
                 comment: None,
                 written: None,
                 scope: Scope::default(),
+                fields: [
+                    ("by", "verifier"),
+                    ("evidence", "notes.md"),
+                    ("sha", sha.as_str()),
+                    ("verdict", "PASS+NOTES"),
+                ]
+                .into_iter()
+                .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                .collect(),
             }))
         );
         let kinds = [
@@ -769,6 +778,7 @@ mod tests {
             comment: None,
             written: None,
             scope: Scope::default(),
+            fields: Default::default(),
         };
         let start = |by: &str, from: Option<&str>| {
             record(
@@ -855,6 +865,7 @@ mod tests {
                 replaces: replaces.cloned(),
                 ..Scope::default()
             },
+            fields: Default::default(),
         };
         let verdict = |at: &Sha| record(RecordKind::Verdict(Verdict::Pass), at, None);
         let checks = |passed: bool, at: &Sha, replaces: Option<&Sha>| {
@@ -970,6 +981,7 @@ mod tests {
             comment: None,
             written: None,
             scope: Scope::default(),
+            fields: Default::default(),
         };
         let after = |mut verdict: Record, earlier: &str| {
             verdict.scope.after = Some(sha(earlier));

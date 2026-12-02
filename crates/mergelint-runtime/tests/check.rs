@@ -89,6 +89,7 @@ fn recorded(kind: RecordKind, at: &str, comment: &str) -> Record {
         comment: Some(comment.to_owned()),
         written: None,
         scope: Scope::default(),
+        fields: Default::default(),
     }
 }
 

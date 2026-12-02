@@ -1078,7 +1078,9 @@ fn can_merge_and_next_say_the_same_in_json() {
                     "depth": null,
                     "since": null,
                     "after": null,
-                    "replaces": null
+                    "replaces": null,
+                    "ms": null,
+                    "fields": { "sha": head, "result": "pass" }
                 }],
                 "verdict": null,
                 "replaces": []
