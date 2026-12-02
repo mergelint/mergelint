@@ -14,19 +14,23 @@ fn paths(paths: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn a_change_gets_the_first_depth_that_takes_every_path_it_changes() {
+fn each_path_gets_the_first_depth_that_takes_it_and_the_change_the_deepest_of_those() {
     let depths = [
         depth("none", &["**/*.lock"]),
-        depth("light", &["docs/**", "**/*.md", "**/*.lock"]),
+        depth("light", &["docs/**", "**/*.md"]),
+        depth("standard", &["src/**"]),
         depth("full", &[]),
     ];
-    let cases: [(&[&str], Option<&str>); 8] = [
+    let cases: [(&[&str], Option<&str>); 11] = [
         (&["Cargo.lock"], Some("none")),
         (&["Cargo.lock", "web/yarn.lock"], Some("none")),
         (&["docs/commands.md"], Some("light")),
         (&["README.md", "Cargo.lock"], Some("light")),
-        (&["docs/commands.md", "src/lib.rs"], Some("full")),
-        (&["src/lib.rs"], Some("full")),
+        (&["docs/commands.md", "src/lib.rs"], Some("standard")),
+        (&["src/lib.rs", "Cargo.lock"], Some("standard")),
+        (&["src/lib.rs"], Some("standard")),
+        (&["docs/commands.md", "build.rs"], Some("full")),
+        (&["build.rs"], Some("full")),
         (&[], Some("full")),
         (&["docs"], Some("light")),
     ];
@@ -42,7 +46,7 @@ fn a_change_gets_the_first_depth_that_takes_every_path_it_changes() {
 }
 
 #[test]
-fn a_change_no_depth_takes_is_asked_for_everything() {
+fn a_change_with_a_path_no_depth_takes_is_asked_for_everything() {
     let depths = [depth("light", &["docs/**"])];
     for changed in [&["src/lib.rs"][..], &["docs/a.md", "src/lib.rs"], &[]] {
         let got = wanted(&depths, &[], &paths(changed));
