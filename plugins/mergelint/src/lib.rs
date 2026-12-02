@@ -4,8 +4,8 @@ use mergelint_engine::{
     Asked, Fact, Judgment, Plugin, PresetDefinition, RuleDefinition, approved, either,
 };
 use mergelint_model::{
-    BUILT_ON_AT_MOST, Change, Found, NO_VERDICT, Options, Outcome, Record, RecordKind, Setting,
-    SettingKind, Severity, Unfounded, Verdict, Wanted,
+    BUILT_ON_AT_MOST, Change, Found, Leeway, NO_VERDICT, Options, Outcome, Record, RecordKind,
+    Setting, Severity, Unfounded, Verdict, Wanted, names,
 };
 
 pub fn plugin() -> Plugin {
@@ -43,7 +43,7 @@ pub fn plugin() -> Plugin {
             RuleDefinition {
                 name: "rules-not-loosened",
                 summary: "A change that loosens the rules in mergelint.toml is merged by a person, not landed, unless one of the people named approves it at its head.",
-                options: &[("people", SettingKind::Text)],
+                options: &[("people", Leeway::Lets(""))],
                 reads: &[Fact::Loosening],
                 judgment: Judgment::Facts(rules_not_loosened),
             },
@@ -57,7 +57,7 @@ pub fn plugin() -> Plugin {
             RuleDefinition {
                 name: "not-held",
                 summary: "A change carrying a label that holds it does not merge.",
-                options: &[("labels", SettingKind::Text)],
+                options: &[("labels", Leeway::Holds(HOLDING))],
                 reads: &[],
                 judgment: Judgment::Facts(not_held),
             },
@@ -72,9 +72,9 @@ pub fn plugin() -> Plugin {
                 name: "conventional-title",
                 summary: "The title is a type, an optional scope and a summary, as in Conventional Commits: `fix(list): stop the flicker`.",
                 options: &[
-                    ("types", SettingKind::Text),
-                    ("scope", SettingKind::Flag),
-                    ("breaking", SettingKind::Flag),
+                    ("types", Leeway::Lets(TYPES)),
+                    ("scope", Leeway::Allows(true)),
+                    ("breaking", Leeway::Allows(true)),
                 ],
                 reads: &[],
                 judgment: Judgment::Facts(conventional_title),
@@ -82,35 +82,35 @@ pub fn plugin() -> Plugin {
             RuleDefinition {
                 name: "small-change",
                 summary: "The change touches no more paths than the repository allows.",
-                options: &[("max_paths", SettingKind::Number)],
+                options: &[("max_paths", Leeway::AtMost(PATHS))],
                 reads: &[],
                 judgment: Judgment::Facts(small_change),
             },
             RuleDefinition {
                 name: "up-to-date",
                 summary: "The head has every commit of the default branch, or all but as many as the repository allows.",
-                options: &[("behind_at_most", SettingKind::Number)],
+                options: &[("behind_at_most", Leeway::AtMost(0))],
                 reads: &[Fact::Behind],
                 judgment: Judgment::Facts(up_to_date),
             },
             RuleDefinition {
                 name: "tests-not-skipped",
                 summary: "No line the change adds keeps a test from running: skipped, ignored, or focused so that the rest are left out.",
-                options: &[("people", SettingKind::Text)],
+                options: &[("people", Leeway::Lets(""))],
                 reads: &[Fact::Lines],
                 judgment: Judgment::Facts(lines::tests_not_skipped),
             },
             RuleDefinition {
                 name: "tests-not-removed",
                 summary: "The change takes away no more tests than it adds.",
-                options: &[("people", SettingKind::Text)],
+                options: &[("people", Leeway::Lets(""))],
                 reads: &[Fact::Lines],
                 judgment: Judgment::Facts(lines::tests_not_removed),
             },
             RuleDefinition {
                 name: "lints-not-silenced",
                 summary: "No line the change adds silences a linter or a type checker.",
-                options: &[("people", SettingKind::Text)],
+                options: &[("people", Leeway::Lets(""))],
                 reads: &[Fact::Lines],
                 judgment: Judgment::Facts(lines::lints_not_silenced),
             },
@@ -376,7 +376,7 @@ fn verdict_covers_head(change: &Change, _: &Options, wanted: &Wanted) -> Vec<Fou
 
 pub fn approvers(options: &Options) -> Vec<&str> {
     match options.get("people") {
-        Some(Setting::Text(people)) => listed(people),
+        Some(Setting::Text(people)) => names(people),
         _ => Vec::new(),
     }
 }
@@ -419,11 +419,10 @@ fn not_draft(change: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
 const HOLDING: &str = "hold";
 
 fn not_held(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
-    let holding = match options.get("labels") {
-        Some(Setting::Text(labels)) => labels.as_str(),
+    let holding = names(match options.get("labels") {
+        Some(Setting::Text(labels)) => labels,
         _ => HOLDING,
-    };
-    let holding: Vec<&str> = holding.split(',').map(str::trim).collect();
+    });
     change
         .proposed
         .labels
@@ -450,15 +449,10 @@ fn targets_default_branch(change: &Change, _: &Options, _: &Wanted) -> Vec<Found
 const TYPES: &str = "feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert";
 
 fn conventional_title(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
-    let named = match options.get("types") {
-        Some(Setting::Text(types)) => listed(types),
-        _ => Vec::new(),
-    };
-    let types = if named.is_empty() {
-        listed(TYPES)
-    } else {
-        named
-    };
+    let types = names(match options.get("types") {
+        Some(Setting::Text(types)) => types,
+        _ => TYPES,
+    });
     let allowed = |option: &str| !matches!(options.get(option), Some(Setting::Flag(false)));
     let (scopes, breaks) = (allowed("scope"), allowed("breaking"));
     let known = |kind: &str| types.iter().any(|known| known.eq_ignore_ascii_case(kind));
@@ -533,13 +527,6 @@ fn conventional_title(change: &Change, options: &Options, _: &Wanted) -> Vec<Fou
             )
         })
         .into_iter()
-        .collect()
-}
-
-fn listed(text: &str) -> Vec<&str> {
-    text.split(',')
-        .map(str::trim)
-        .filter(|item| !item.is_empty())
         .collect()
 }
 

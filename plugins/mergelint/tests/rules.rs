@@ -945,6 +945,13 @@ fn a_draft_a_held_change_and_one_aimed_away_from_the_default_branch_do_not_merge
     .into_iter()
     .collect();
     assert!(proposed_found("mergelint/not-held", ours.clone(), labelled(&["hold"])).is_empty());
+    let none: Options = [("labels".to_owned(), Setting::Text(String::new()))]
+        .into_iter()
+        .collect();
+    assert_eq!(
+        proposed_found("mergelint/not-held", none, labelled(&["hold"]))[0].0,
+        "the change is labelled hold, which holds it"
+    );
     assert_eq!(
         proposed_found("mergelint/not-held", ours, labelled(&["rebasing", "ui"]))[0].0,
         "the change is labelled rebasing, which holds it"
