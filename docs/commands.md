@@ -19,7 +19,7 @@
 | `mergelint update [--check]` | installs the newest release in place of the running one | built |
 | `mergelint skill` | prints the skill for agents, as this version has it | built |
 | `mergelint --version` | prints the version | built |
-| `mergelint help [<command>]` | prints how every command is used, or only `<command>`, as `mergelint <command> --help` does | built |
+| `mergelint help [<command> \| config]` | prints how every command is used, or only `<command>`, as `mergelint <command> --help` does; `config`, every key `mergelint.toml` can hold | built |
 | `mergelint why <change>` | explains each finding | planned |
 | `mergelint status` | where every open change stands | planned |
 | `mergelint answer` | records a verifier's answer to a question a rule asks | planned |
@@ -1255,13 +1255,18 @@ It names its version in its `metadata`, and tells an agent to read
 `mergelint update` says, after it installs a version, that the skill changes
 with it.
 
-## `mergelint help [<command>]`
+## `mergelint help [<command> | config]`
 
 Prints how every command is used, as a command line that is not understood
 does, but to standard output and with exit code `0`. With a command, prints
 only how that command is used: its options and what they do. `mergelint
 <command> --help`, or `-h` anywhere after the command, does the same. A
 command it does not know is a usage error.
+
+`mergelint help config` prints every key `mergelint.toml` can hold, as a
+`mergelint.toml` that holds them all, each with a line on what it does. It
+is a file mergelint reads without complaint, so a part of it can be copied
+into a repository's own.
 
 ## `mergelint init [--extends <preset>]... [--check <name>=<command>]...`
 

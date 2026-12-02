@@ -1,0 +1,128 @@
+# mergelint.toml: every key it can hold. Any table may be left out; a key
+# marked Required has to be there when its table is, and the rest may be left
+# out. A change is judged by the file on the default branch.
+# docs/commands.md says more about each key.
+
+# Presets, applied in order; each turns rules on at a level.
+extends = ["mergelint/recommended", "pstack/recommended"]
+
+# Files the process stands on, verified at the deepest depth whatever a
+# lighter depth's `only` says. mergelint.toml is always one of them.
+protect = [".github/workflows/**"]
+
+# A rule's level: "error" stops the merge, "warn" is shown, "off" turns it
+# off. `mergelint rules` lists the rules there are.
+[rules]
+"mergelint/ci-passes" = "error"
+# A level with the rule's options.
+"mergelint/not-held" = ["error", { labels = "hold, rebasing" }]
+
+# A check `mergelint check` runs, and `mergelint check <change>` records; a
+# pass is remembered for the files it ran on.
+[checks.test]
+# Required: the command.
+run = "cargo test"
+# Runs only for a change that touches one of these paths. Required with
+# `reuse`, and `paths` is required in it.
+when = { paths = ["src/**"] }
+# Remembers a pass for the files under `when.paths` alone, so it holds across
+# a rebase that brings nothing under them.
+reuse = "paths"
+
+# A rule of the repository's own, named <yours>/<name>.
+[rule."team/migration-needs-plan"]
+# Required: one line saying what the rule holds to.
+summary = "A migration comes with a plan."
+# "error" when left out.
+level = "error"
+# Applies only to a change that touches one of these paths.
+when = { paths = ["db/migrations/**"] }
+# Exactly one of require, ask and run. require is exactly one of
+# { heading = "..." }, { paths = [...] } and { approval = [...] }.
+require = { heading = "Migration plan" }
+
+[rule."team/title-says-what"]
+# Required.
+summary = "The title says what behaviour changes."
+# A yes or no question for the [oracle].
+ask = "Does this title say what behaviour changes?"
+# "title", "body", or "description" for both, the default.
+about = "title"
+# The finding when the answer is no.
+otherwise = "the title does not say what behaviour changes"
+
+[rule."team/merged-compiles"]
+# Required.
+summary = "The change compiles merged onto the default branch."
+# Reads the change as JSON and prints its findings; see docs/rule-command.md.
+run = "scripts/merged-compile"
+# Runs only in `land` and `can-merge --at land`.
+at = "land"
+
+# The depths a change is verified at, lightest first. Each path goes to the
+# first depth whose `only` takes it, and the change gets the deepest of those.
+[[verify]]
+# Required: lowercase words joined by hyphens. "none" asks for no verdict; it
+# comes first, with `only` and without `ask`.
+name = "none"
+only = ["**/*.lock"]
+
+[[verify]]
+# Required.
+name = "light"
+only = ["docs/**", "**/*.md"]
+# What a verifier does at this depth.
+ask = "Read the diff without running anything."
+
+[[verify]]
+# Required. The last depth may leave `only` out and take whatever is left.
+name = "full"
+ask = "Try the change for real, in a checkout of the head."
+
+[records]
+# The first word of each record: <prefix>-<kind>. "mergelint" when left out.
+prefix = "mergelint"
+# Accounts whose records count besides those that can write to the repository.
+writers = ["ci-bot"]
+# Lets a verdict build on an earlier one and cover what changed since.
+reverify = "since-last-verdict"
+# Lets a verdict carry across a rebase that leaves the change the same.
+carry = "same-patch"
+
+[land]
+# "merge", "squash" or "rebase"; the forge's default when left out.
+method = "squash"
+# "records" puts the records the change was judged by into the commit that
+# lands as trailers; "pull-request" also takes its title and description.
+message = "pull-request"
+
+# A forge other than GitHub, reached through a command; see
+# docs/forge-command.md.
+[forge]
+# Required.
+command = "mergelint-gitlab"
+
+# What answers the rules that ask. The key is TYPESAFE_API_KEY in the
+# environment, never here.
+[oracle]
+# Required: the oracle. This build has one, "jev".
+use = "jev"
+# "jev-latest" when left out.
+model = "jev-latest"
+# Replaces the service's address, for a proxy.
+url = "https://jev.example.com"
+
+# What the last changes may spend; `mergelint stats --check` weighs them.
+[budget]
+# Changes whose verification failed first, in percent.
+failed_first_percent = 40
+# The median from the first checks to landing.
+to_land_minutes = 120
+# The median time the checks of a change took.
+check_minutes = 15
+# Changes that were reverted.
+reverts = 1
+# Landed commits whose CI failed.
+red_after_landing = 0
+# Checks that never failed in ten runs or more.
+unproven_checks = 0

@@ -130,6 +130,9 @@ fn help_prints_how_one_command_is_used_and_without_one_every_command() {
     }
     let unknown = mergelint(&["help", "merge"]);
     assert_eq!(unknown.status.code(), Some(2));
+    let config = said(&["help", "config"]);
+    assert!(config.starts_with("# mergelint.toml: every key it can hold"));
+    assert!(config.contains("\n[[verify]]\n"));
 }
 
 #[test]

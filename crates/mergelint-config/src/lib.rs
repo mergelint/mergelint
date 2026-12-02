@@ -297,6 +297,8 @@ struct RawBudget {
 
 pub const PROCESS: &str = "mergelint.toml";
 
+pub const REFERENCE: &str = include_str!("reference.toml");
+
 fn protected(raw: Vec<String>) -> Result<Vec<String>, ConfigError> {
     if raw.iter().any(|pattern| pattern.trim().is_empty()) {
         return Err(ConfigError::EmptyProtected);
