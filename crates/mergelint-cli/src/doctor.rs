@@ -269,13 +269,26 @@ fn approvers(config: &Config) -> Vec<(String, String)> {
                 .map(|person| (person.to_owned(), deciding(&level.rule)))
                 .collect::<Vec<_>>()
         });
-    let declared = config.declared.iter().flat_map(|rule| match &rule.demand {
-        Demand::Approval(people) => people
+    let on = |rule: &RuleId, own: Severity| {
+        config
+            .levels
             .iter()
-            .map(|person| (person.clone(), deciding(&rule.id)))
-            .collect(),
-        _ => Vec::new(),
-    });
+            .rev()
+            .find(|level| &level.rule == rule)
+            .map_or(own, |level| level.severity)
+            != Severity::Off
+    };
+    let declared = config
+        .declared
+        .iter()
+        .filter(|rule| on(&rule.id, rule.severity))
+        .flat_map(|rule| match &rule.demand {
+            Demand::Approval(people) => people
+                .iter()
+                .map(|person| (person.clone(), deciding(&rule.id)))
+                .collect(),
+            _ => Vec::new(),
+        });
     named.chain(declared).collect()
 }
 

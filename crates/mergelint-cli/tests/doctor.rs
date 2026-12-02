@@ -268,7 +268,9 @@ fn doctor_warns_when_the_account_it_reaches_github_as_may_approve_what_a_person_
         concat!(
             "extends = [\"mergelint/recommended\"]\n\n[rules]\n\"mergelint/rules-not-loosened\" = [\"error\", { people = \"alice, Octo\" }]\n",
             "\"mergelint/tests-not-skipped\" = [\"warn\", { people = \"octo\" }]\n",
-            "\"mergelint/lints-not-silenced\" = [\"off\", { people = \"octo\" }]\n\n",
+            "\"mergelint/lints-not-silenced\" = [\"off\", { people = \"octo\" }]\n\"team/silenced-by-a-person\" = \"off\"\n\n",
+            "[rule.\"team/off-by-its-level\"]\nsummary = \"A person approves it.\"\nlevel = \"off\"\nrequire = { approval = [\"octo\"] }\n\n",
+            "[rule.\"team/silenced-by-a-person\"]\nsummary = \"A person approves it.\"\nrequire = { approval = [\"octo\"] }\n\n",
             "[rule.\"team/workflows-by-a-person\"]\nsummary = \"A person approves a change to the workflows.\"\n",
             "when = { paths = [\".github/workflows/**\"] }\nrequire = { approval = [\"OCTO\", \"octo\"] }\n",
         ),
@@ -295,9 +297,15 @@ fn doctor_warns_when_the_account_it_reaches_github_as_may_approve_what_a_person_
     ] {
         assert_eq!(warned.matches(&lands(rule)).count(), 1, "{rule}: {warned}");
     }
-    assert!(
-        !warned.contains("mergelint/lints-not-silenced"),
-        "a rule that is off lands nothing: {warned}"
-    );
+    for off in [
+        "mergelint/lints-not-silenced",
+        "team/off-by-its-level",
+        "team/silenced-by-a-person",
+    ] {
+        assert!(
+            !warned.contains(off),
+            "a rule that is off lands nothing: {warned}"
+        );
+    }
     assert!(!said("worker-bot").contains("is one of the people"));
 }

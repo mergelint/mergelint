@@ -1249,10 +1249,10 @@ It looks at:
 - the forge: how GitHub is reached, with a token or through the GitHub CLI,
   which repository this is, whether the default branch's `mergelint.toml`
   reads, and whether you may write to the repository, which recording and
-  landing need; a warning when the account GitHub is reached as is one of
-  the `people` of `mergelint/rules-not-loosened`, or one a declared rule
-  requires `approval` from, since an agent running mergelint with it can
-  approve as a person. Through a `[forge] command`,
+  landing need; a warning, naming the rule, when the account GitHub is
+  reached as is one of the `people` of a rule that is on, or one a declared
+  rule that is on requires `approval` from, since an agent running
+  mergelint with it can approve as a person. Through a `[forge] command`,
   only the rules are read, with a warning when that command is the one the
   `mergelint.toml` here names because git shows none on the default branch.
 
