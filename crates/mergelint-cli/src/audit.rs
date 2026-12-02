@@ -3,7 +3,7 @@ use crate::oracle;
 use crate::plugins;
 use mergelint_adapter_local::Local;
 use mergelint_model::{Severity, Sha};
-use mergelint_runtime::{Askers, Audited, audit};
+use mergelint_runtime::{Askers, Audit, audit};
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -28,7 +28,8 @@ pub fn run(limit: usize) -> Result<String, String> {
     Ok(render(&audited))
 }
 
-pub fn render(audited: &[Audited]) -> String {
+pub fn render(audit: &Audit) -> String {
+    let audited = &audit.audited;
     let mut text = String::new();
     let mut stopped = 0;
     let mut unjudged = 0;
@@ -80,6 +81,13 @@ pub fn render(audited: &[Audited]) -> String {
     counts.sort_by(|left, right| right.1.cmp(&left.1).then(left.0.cmp(&right.0)));
     for (rule, count) in counts {
         text.push_str(&format!("{count:>4}  {rule}\n"));
+    }
+    if !audit.unjudged.is_empty() {
+        let rules: Vec<String> = audit.unjudged.iter().map(ToString::to_string).collect();
+        text.push_str(&format!(
+            "not judged by audit, which cannot tell them for a change already landed: {}\n",
+            rules.join(", ")
+        ));
     }
     text
 }

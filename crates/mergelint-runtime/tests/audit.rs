@@ -136,6 +136,13 @@ fn registry() -> Registry {
                 judgment: Judgment::Facts(told_lines),
             },
             RuleDefinition {
+                name: "loosening",
+                summary: "Says what the change loosens.",
+                options: &[],
+                reads: &[Fact::Loosening],
+                judgment: Judgment::Facts(described),
+            },
+            RuleDefinition {
                 name: "described",
                 summary: "The change is described.",
                 options: &[],
@@ -172,7 +179,8 @@ fn each_merged_change_is_judged_by_the_rules_in_force_and_one_that_cannot_be_rea
         &registry(),
         &config,
     )
-    .unwrap();
+    .unwrap()
+    .audited;
     assert_eq!(history.asked.get(), 3);
     let outcomes: Vec<(&str, Option<bool>)> = audited
         .iter()
@@ -223,7 +231,8 @@ fn an_oracle_answers_for_every_merged_change_when_there_is_one() {
         &registry(),
         &config,
     )
-    .unwrap();
+    .unwrap()
+    .audited;
     let blocked: Vec<Option<bool>> = audited
         .iter()
         .map(|one| one.outcome.as_ref().ok().map(|report| report.blocked()))
@@ -268,7 +277,8 @@ fn audit_runs_the_commands_rules_name_for_each_change_it_can_read() {
         &registry(),
         &config,
     )
-    .unwrap();
+    .unwrap()
+    .audited;
     assert_eq!(counts.0.get(), 2);
     let judged: Vec<bool> = audited
         .iter()
@@ -298,7 +308,8 @@ fn a_merged_change_is_not_asked_how_far_behind_it_was_and_is_asked_its_lines_whi
         &registry(),
         &config,
     )
-    .unwrap();
+    .unwrap()
+    .audited;
     let said = |at: usize| -> Vec<String> {
         audited[at]
             .outcome
@@ -338,5 +349,38 @@ fn a_merged_change_is_not_asked_how_far_behind_it_was_and_is_asked_its_lines_whi
     assert!(
         unread.lines_asked.take().is_empty(),
         "no rule reads them, so they are not asked"
+    );
+}
+
+#[test]
+fn audit_names_the_rules_on_that_it_cannot_judge_for_a_change_already_landed() {
+    let history = History::new();
+    let config = parse(
+        "[rules]\n\"sample/lines\" = \"error\"\n\"sample/described\" = \"warn\"\n\"sample/loosening\" = \"warn\"\n\"sample/behind\" = \"error\"\n\n[rule.\"team/merged\"]\nsummary = \"It compiles merged.\"\nrun = \"judge\"\nat = \"land\"\n\n[rule.\"team/every\"]\nsummary = \"It compiles.\"\nrun = \"judge\"\n",
+    )
+    .unwrap();
+    let unjudged: Vec<String> = audit(
+        &history,
+        &history,
+        Askers::default(),
+        3,
+        &registry(),
+        &config,
+    )
+    .unwrap()
+    .unjudged
+    .iter()
+    .map(ToString::to_string)
+    .collect();
+    assert_eq!(
+        unjudged,
+        ["sample/behind", "sample/loosening", "team/merged"]
+    );
+    let none = parse("[rules]\n\"sample/lines\" = \"error\"\n").unwrap();
+    assert!(
+        audit(&history, &history, Askers::default(), 3, &registry(), &none)
+            .unwrap()
+            .unjudged
+            .is_empty()
     );
 }

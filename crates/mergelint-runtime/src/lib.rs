@@ -23,7 +23,7 @@ use mergelint_engine::{
     Fact, Registry, RegistryError, Report, Ruleset, evaluate, evaluate_since, worth_building_on,
 };
 use mergelint_model::{
-    Answer, Answers, Change, Delta, Evidence, Level, Options, Runs, State, Wanted,
+    Answer, Answers, Change, Delta, Evidence, Level, Options, RuleId, Runs, State, Wanted,
 };
 use mergelint_ports::{ChangeSource, MergedSource, Oracle, RuleCommand, RulesSource, SourceError};
 use std::error::Error;
@@ -91,6 +91,12 @@ pub struct Audited {
     pub outcome: Result<Report, SourceError>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Audit {
+    pub audited: Vec<Audited>,
+    pub unjudged: Vec<RuleId>,
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Askers<'a> {
     pub oracle: Option<&'a dyn Oracle>,
@@ -125,7 +131,7 @@ pub(crate) fn collected(
     ruleset: &Ruleset,
     change: &Change,
 ) -> Change {
-    let mut collected = guarded(askers, change);
+    let mut collected = guarded(askers, ruleset, change);
     if collected.proposed.behind.is_none() && ruleset.reads(Fact::Behind, change) {
         collected.proposed.behind = Some(
             changes
@@ -143,11 +149,14 @@ pub(crate) fn collected(
     collected
 }
 
-fn guarded(askers: Askers<'_>, change: &Change) -> Change {
+fn guarded(askers: Askers<'_>, ruleset: &Ruleset, change: &Change) -> Change {
     let mut guarded = change.clone();
     let Some(process) = askers.process else {
         return guarded;
     };
+    if !ruleset.reads(Fact::Loosening, change) {
+        return guarded;
+    }
     if !change
         .paths
         .iter()
@@ -208,10 +217,17 @@ pub fn audit(
     limit: usize,
     registry: &Registry,
     config: &Config,
-) -> Result<Vec<Audited>, JudgeError> {
+) -> Result<Audit, JudgeError> {
     let ruleset = resolve(registry, config)?;
     let merged = history.merged(limit).map_err(JudgeError::Source)?;
-    Ok(merged
+    let mut unjudged: Vec<RuleId> = [Fact::Behind, Fact::Loosening]
+        .into_iter()
+        .flat_map(|fact| ruleset.reading(fact))
+        .chain(ruleset.left_for_landing())
+        .collect();
+    unjudged.sort();
+    unjudged.dedup();
+    let audited = merged
         .into_iter()
         .map(|merged| {
             let commits = merged
@@ -235,7 +251,8 @@ pub fn audit(
                 outcome,
             }
         })
-        .collect())
+        .collect();
+    Ok(Audit { audited, unjudged })
 }
 
 fn landed(

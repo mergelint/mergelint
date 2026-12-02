@@ -397,4 +397,6 @@ with `#` is a merged pull request. A line that begins with twelve digits of a
 hash is a change that had no pull request: the commits its records say it runs
 since, or that one commit when it has no such record. A commit pushed with no
 records shows up there as stopped; that is the audit saying it landed
-unverified, not an error to fix after the fact.
+unverified, not an error to fix after the fact. The last line, `not judged by
+audit`, names the rules on that it cannot judge for a change already landed;
+say so when you report what the audit found.
