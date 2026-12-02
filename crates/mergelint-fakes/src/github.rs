@@ -116,6 +116,7 @@ impl Pull {
         let mut node = self.node();
         if let Some(fields) = node.as_object_mut() {
             fields.insert("merged".to_owned(), json!(true));
+            fields.insert("state".to_owned(), json!("MERGED"));
             fields.insert("mergedAt".to_owned(), json!(self.merged_at));
             fields.insert("baseRefName".to_owned(), json!("main"));
             fields.insert(

@@ -436,6 +436,28 @@ fn the_command_is_given_the_title_and_message_of_the_landing_commit_on_standard_
 }
 
 #[test]
+fn a_change_may_say_it_is_open_closed_or_merged_and_nothing_else() {
+    let stated = |state: Value| {
+        let mut said = pull(json!([]));
+        said["state"] = state;
+        forge(&printing("stated", &said))
+            .change("42")
+            .map(|change| change.proposed.state)
+            .map_err(|error| error.0)
+    };
+    assert_eq!(stated(Value::Null), Ok(mergelint_model::State::Open));
+    assert_eq!(stated(json!("open")), Ok(mergelint_model::State::Open));
+    assert_eq!(stated(json!("closed")), Ok(mergelint_model::State::Closed));
+    assert_eq!(stated(json!("merged")), Ok(mergelint_model::State::Merged));
+    for wrong in [json!("MERGED"), json!("draft"), json!(true)] {
+        assert_eq!(
+            stated(wrong),
+            Err("state is not open, closed or merged".to_owned())
+        );
+    }
+}
+
+#[test]
 fn the_command_is_asked_for_the_rules_at_a_commit() {
     let head = Sha::parse(&"b".repeat(40)).unwrap();
     let asking = printing("rules-at", &json!({ "text": "extends = []\n" }));

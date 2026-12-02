@@ -69,7 +69,7 @@ with `--outside`. Leave it out only where nobody else can propose a change.
 `"state"` is optional, `"open"` when left out: `"closed"` or `"merged"` for a
 change that was closed or merged, which mergelint then neither judges nor
 records on nor lands; `audit` reads the changes `merged` gives as merged
-whatever they say.
+whichever of the three they say, and one with another state as not judged.
 `"behind"` is optional: how many commits of the default branch the head
 does not have, a whole number. `mergelint/up-to-date` reads it, and stops
 the change when it is left out, since nobody can say the head is current.
