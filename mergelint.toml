@@ -1,5 +1,11 @@
 extends = ["mergelint/recommended", "pstack/recommended"]
 
+[rules]
+"mergelint/conventional-title" = ["error", { types = "feat, fix, docs, chore, refactor, test" }]
+"mergelint/tests-not-skipped" = "error"
+"mergelint/tests-not-removed" = "error"
+"mergelint/lints-not-silenced" = "error"
+
 [checks.all]
 run = "cargo xtask check"
 
