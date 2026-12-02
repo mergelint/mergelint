@@ -89,11 +89,10 @@ impl CommandForge {
         }
         let mut ci = Vec::new();
         for check in list("ci")? {
-            let outcome = match check["outcome"].as_str() {
-                Some("passed") => Outcome::Passed,
-                Some("pending") => Outcome::Pending,
-                _ => Outcome::Failed,
-            };
+            let outcome = check["outcome"]
+                .as_str()
+                .and_then(Outcome::parse)
+                .unwrap_or(Outcome::Failed);
             ci.push(CiCheck {
                 name: text(check, "name")?,
                 outcome,
@@ -204,14 +203,10 @@ impl CommandForge {
             },
             state: match &pull["state"] {
                 Value::Null => State::Open,
-                Value::String(state) if state == "open" => State::Open,
-                Value::String(state) if state == "closed" => State::Closed,
-                Value::String(state) if state == "merged" => State::Merged,
-                _ => {
-                    return Err(SourceError(
-                        "state is not open, closed or merged".to_owned(),
-                    ));
-                }
+                state => state
+                    .as_str()
+                    .and_then(State::parse)
+                    .ok_or_else(|| SourceError("state is not open, closed or merged".to_owned()))?,
             },
             number: match &pull["number"] {
                 Value::Null => None,
@@ -307,12 +302,7 @@ impl MergedSource for CommandForge {
                     landed_as: entry["landed_as"]
                         .as_str()
                         .and_then(|sha| Sha::parse(sha).ok()),
-                    landed_ci: match entry["landed_ci"].as_str() {
-                        Some("passed") => Some(Outcome::Passed),
-                        Some("failed") => Some(Outcome::Failed),
-                        Some("pending") => Some(Outcome::Pending),
-                        _ => None,
-                    },
+                    landed_ci: entry["landed_ci"].as_str().and_then(Outcome::parse),
                 }
             })
             .collect())

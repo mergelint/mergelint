@@ -378,7 +378,7 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
             RawLevel::Plain(level) => (level, BTreeMap::new()),
             RawLevel::WithOptions(level, options) => (level, options),
         };
-        let Some(severity) = severity(&level) else {
+        let Some(severity) = Severity::parse(&level) else {
             return Err(ConfigError::UnknownLevel { rule, level });
         };
         let mut options = Options::new();
@@ -529,23 +529,14 @@ pub fn starter(extends: &[String], checks: &[(String, String)]) -> String {
     text
 }
 
-fn severity(level: &str) -> Option<Severity> {
-    match level {
-        "off" => Some(Severity::Off),
-        "warn" => Some(Severity::Warn),
-        "error" => Some(Severity::Error),
-        _ => None,
-    }
-}
-
 fn declare(rule: &str, raw: RawRule) -> Result<DeclaredRule, String> {
     let id = RuleId::parse(rule).map_err(|_| "is not named plugin/name".to_owned())?;
     if raw.summary.trim().is_empty() {
         return Err("needs a summary".to_owned());
     }
     let level = raw.level.as_deref().unwrap_or("error");
-    let severity =
-        severity(level).ok_or_else(|| format!("has the level {level}; use off, warn or error"))?;
+    let severity = Severity::parse(level)
+        .ok_or_else(|| format!("has the level {level}; use off, warn or error"))?;
     let when = raw.when.map(|when| when.paths).unwrap_or_default();
     if when.iter().any(|pattern| pattern.trim().is_empty()) {
         return Err("has an empty pattern in when.paths".to_owned());

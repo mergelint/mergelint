@@ -41,11 +41,12 @@ pub fn judge_at(reference: &str, landing: bool) -> Result<Judged, String> {
 pub fn render_findings(report: &Report) -> String {
     let mut text = String::new();
     for finding in &report.findings {
-        let level = match finding.severity {
-            Severity::Error => "error",
-            Severity::Warn | Severity::Off => "warn ",
-        };
-        text.push_str(&format!("{level}  {}  {}\n", finding.rule, finding.message));
+        text.push_str(&format!(
+            "{:<5}  {}  {}\n",
+            level(finding.severity),
+            finding.rule,
+            finding.message
+        ));
     }
     text
 }
@@ -68,7 +69,7 @@ pub fn render_json(judged: &Judged) -> String {
                 "rule": finding.rule.to_string(),
                 "level": level(finding.severity),
                 "message": finding.message,
-                "owed_by": named(finding.owed_by),
+                "owed_by": finding.owed_by.to_string(),
                 "action": (finding.owed_by != Role::Nobody).then_some(&finding.action),
                 "held_by": finding.held_by.as_ref().map(ToString::to_string),
             })
@@ -118,14 +119,6 @@ pub fn role(word: &str) -> Option<Role> {
     }
 }
 
-fn named(role: Role) -> &'static str {
-    match role {
-        Role::Author => "author",
-        Role::Verifier => "verifier",
-        Role::Nobody => "nobody",
-    }
-}
-
 pub fn held(holder: &str, reference: &str) -> String {
     format!(
         "`{holder}` started verifying this head; take it over with `mergelint verify-start {reference} --by <your name> --take-over` only if they have stopped"
@@ -171,15 +164,12 @@ pub fn render_next(
             let holder = held_by.map(|holder| holder.to_string());
             match (turn(asking, who, holder.clone(), by), holder) {
                 (Turn::Unasked, Some(holder)) => {
-                    format!(
-                        "{}: {action} ({because}; `{holder}` has started)\n",
-                        named(who)
-                    )
+                    format!("{who}: {action} ({because}; `{holder}` has started)\n")
                 }
-                (Turn::Unasked, None) => format!("{}: {action} ({because})\n", named(who)),
+                (Turn::Unasked, None) => format!("{who}: {action} ({because})\n"),
                 (Turn::Held(holder), _) => format!("wait: {}\n", held(&holder, reference)),
                 (Turn::Yours, _) => format!("do: {action} ({because})\n"),
-                (Turn::Theirs, _) => format!("wait: the {} acts first: {action}\n", named(who)),
+                (Turn::Theirs, _) => format!("wait: the {who} acts first: {action}\n"),
             }
         }
     }
@@ -211,7 +201,7 @@ pub fn render_next_json(
             };
             json!({
                 "answer": answer,
-                "who": named(who),
+                "who": who.to_string(),
                 "action": action,
                 "because": because,
                 "held_by": holder,

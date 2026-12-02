@@ -67,11 +67,27 @@ impl fmt::Display for InvalidName {
 
 impl Error for InvalidName {}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
     Off,
     Warn,
     Error,
+}
+
+impl Severity {
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Warn => "warn",
+            Self::Error => "error",
+        }
+    }
+
+    pub fn parse(word: &str) -> Option<Self> {
+        [Self::Off, Self::Warn, Self::Error]
+            .into_iter()
+            .find(|severity| severity.word() == word)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

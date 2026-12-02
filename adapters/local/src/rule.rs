@@ -1,17 +1,9 @@
 use crate::Local;
-use mergelint_model::{Change, Found, Outcome, Record, RecordKind, RuleId, Sha};
+use mergelint_model::{Change, Found, Record, RecordKind, RuleId, Sha};
 use mergelint_ports::RuleCommand;
 use serde_json::{Value, json};
 use std::io::Write;
 use std::process::{Command, Stdio};
-
-fn outcome(outcome: Outcome) -> &'static str {
-    match outcome {
-        Outcome::Passed => "passed",
-        Outcome::Failed => "failed",
-        Outcome::Pending => "pending",
-    }
-}
 
 pub fn record_json(record: &Record) -> Value {
     let (kind, outcome) = match &record.kind {
@@ -57,7 +49,7 @@ fn described(rule: &RuleId, change: &Change) -> Value {
         "ci": change
             .ci
             .iter()
-            .map(|check| json!({ "name": check.name, "outcome": outcome(check.outcome) }))
+            .map(|check| json!({ "name": check.name, "outcome": check.outcome.word() }))
             .collect::<Vec<_>>(),
         "records": change.records.iter().map(record_json).collect::<Vec<_>>(),
         "draft": change.proposed.draft,
