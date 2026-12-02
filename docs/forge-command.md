@@ -82,8 +82,10 @@ the change when it is left out, since nobody can say the head is current.
 lines it adds as `"added"` and the lines it removes as `"removed"`, each
 without its leading `+` or `-`, or `"left_out": true` where they cannot be
 given. Rules that read the lines a change adds and removes, such as
-`mergelint/tests-not-skipped`, stop the change when it is left out. Neither
-`"behind"` nor `"lines"` is read for a merged change.
+`mergelint/tests-not-skipped`, stop the change when it is left out.
+`"behind"` is not read for a merged change; `"lines"` is, since `audit`
+judges those rules too, and a merged change `merged` gives without them is
+stopped by those rules as an open one is.
 
 `"commits"` is optional: how many commits the change is. With it, what
 mergelint writes says that a change is the last of several commits. `"base"`,
