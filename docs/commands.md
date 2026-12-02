@@ -48,7 +48,8 @@ forge is asked anything. It is never read as "whichever change is newest".
 An option a command does not know, with one hyphen or two, is a usage error,
 and so is an option that takes a value and is followed by another option:
 `--by --whole` names nobody. `--help` or `-h` anywhere after a command is
-the exception: it prints how that command is used and runs nothing.
+the exception: it prints how that command is used and runs nothing, though
+an empty argument beside it is still refused first.
 
 The paths of a change are every path it touches. A file that was renamed counts
 under both names, the one it has and the one it had, so moving a file out of
