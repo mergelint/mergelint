@@ -348,6 +348,22 @@ mod tests {
                 format!("mergelint-submit sha={sha} by="),
                 "\"by=\" is not key=value",
             ),
+            (
+                format!("mergelint-submit sha={sha} evidence=\"\""),
+                "\"evidence=\"\"\" is not key=value",
+            ),
+            (
+                format!("mergelint-submit sha={sha} evidence=\"notes.md"),
+                "the value of evidence opens a quote and does not close it",
+            ),
+            (
+                format!("mergelint-submit sha={sha} evidence=\"notes\".md"),
+                "the value of evidence goes on after its closing quote",
+            ),
+            (
+                format!("mergelint-submit sha={sha} evidence=\"C:\\notes\""),
+                "the value of evidence has a backslash before neither a quote nor a backslash",
+            ),
         ];
         for (line, problem) in cases {
             let invalid = parsed(&line).unwrap().unwrap_err();
@@ -357,6 +373,26 @@ mod tests {
                 "{invalid}"
             );
         }
+    }
+
+    #[test]
+    fn a_value_in_double_quotes_may_hold_spaces_quotes_and_backslashes() {
+        let sha = "b".repeat(40);
+        let record = parsed(&format!(
+            r#"mergelint-verdict sha={sha} verdict="PASS" evidence="the \"notes\" for C:\\head.md" by=verifier"#
+        ))
+        .unwrap()
+        .unwrap();
+        assert_eq!(record.kind, RecordKind::Verdict(Verdict::Pass));
+        assert_eq!(
+            record.fields.get("evidence").map(String::as_str),
+            Some(r#"the "notes" for C:\head.md"#)
+        );
+        assert_eq!(record.by, Actor::Agent("verifier".to_owned()));
+        let plain = parsed(&format!(r#"mergelint-submit sha={sha} note=a"b"#))
+            .unwrap()
+            .unwrap();
+        assert_eq!(plain.fields.get("note").map(String::as_str), Some(r#"a"b"#));
     }
 
     fn assembled(comments: &[(&str, String)]) -> Change {
