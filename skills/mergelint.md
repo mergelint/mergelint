@@ -381,6 +381,7 @@ the merge. It does not mean you may skip a step the user asked for.
 | `mergelint init --check <name>=<command>` | writes a first `mergelint.toml` |
 | `mergelint update [--check]` | installs the newest release in place of this one; only when the user asks |
 | `mergelint skill` | prints this skill as the installed version has it |
+| `mergelint <command> --help` | prints how that command is used; `mergelint help` prints every command |
 | `mergelint doctor` | says what is set up here and what to fix; run it first when a command fails to reach the forge or a check is not found |
 | `mergelint rules` | lists the rules and presets that exist |
 
