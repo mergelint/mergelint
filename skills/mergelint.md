@@ -280,7 +280,9 @@ and mergelint adds the records as trailers. When you checked and had the
 change verified at a head you know, pass it with `--head <full hash>`:
 nothing lands, with exit code `3`, when the change's head is another. After
 the rules' commands run, `land` reads the change again, so a verdict or a
-label that arrives meanwhile counts, and a head that moved lands nothing.
+label that arrives meanwhile counts, and a head that moved lands nothing; so
+does a default branch that gained commits the head lacks meanwhile, and then
+you run `land` again.
 
 When its last line begins `landed`, the change is in. Lines above it that
 begin `warn` are what it was landed with; say so when you report the landing.
