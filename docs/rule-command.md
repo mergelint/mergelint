@@ -92,9 +92,9 @@ The change, as JSON on standard input:
 It also carries `draft`, `labels`, `into`, the branch a pull request merges
 into, and `default_branch`, the last two `null` when unknown; `number`, the
 change's number, such as a pull request's, `null` for a commit on GitHub,
-and whatever a `[forge] command` gives; and `state`,
-`open`, `closed` or `merged`, which is `merged` for each change `audit`
-reads, so a command can leave alone what has already landed.
+and through a `[forge] command` the whole number it gives, or `null`; and
+`state`, `open`, `closed` or `merged`, which is `merged` for each change
+`audit` reads, so a command can leave alone what has already landed.
 
 `title` and `body` come with plain newlines, a description written with
 Windows line endings included.
