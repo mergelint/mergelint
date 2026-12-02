@@ -1791,7 +1791,7 @@ fn a_pull_request_lands_with_the_message_it_is_given_and_the_records_as_trailers
     let (landed, asked) = landing(
         "land-given",
         config,
-        Some("fix: stop the flicker\r\n\r\nIt flickered.\r\n\r\nTeam-Scope: list\r\n"),
+        Some("fix: stop the flicker\r\n\r\n  $ make\r\nIt flickered.\r\n\r\nTeam-Scope: list\r\n"),
     );
     assert_eq!(landed.status.code(), Some(0), "{}", text(landed.stderr));
     let asked = asked.unwrap();
@@ -1799,7 +1799,7 @@ fn a_pull_request_lands_with_the_message_it_is_given_and_the_records_as_trailers
     assert_eq!(
         asked["commit_message"],
         format!(
-            "It flickered.\n\nTeam-Scope: list\nMergelint-Record: mergelint-checks sha={head} result=pass by=hubot\nMergelint-Record: mergelint-verdict sha={head} verdict=PASS by=hubot"
+            "  $ make\nIt flickered.\n\nTeam-Scope: list\nMergelint-Record: mergelint-checks sha={head} result=pass by=hubot\nMergelint-Record: mergelint-verdict sha={head} verdict=PASS by=hubot"
         )
     );
     for (name, config, message, said) in [
