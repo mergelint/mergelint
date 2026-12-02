@@ -160,7 +160,12 @@ pub fn render_started(started: &Started, reference: &str, by: &str) -> Result<St
     }
 }
 
-pub fn land(reference: &str, by: Option<&str>, message: Option<&str>) -> Result<Landing, String> {
+pub fn land(
+    reference: &str,
+    by: Option<&str>,
+    message: Option<&str>,
+    head: Option<&Sha>,
+) -> Result<Landing, String> {
     let message = match message {
         Some(file) => Some(
             std::fs::read_to_string(file)
@@ -174,7 +179,7 @@ pub fn land(reference: &str, by: Option<&str>, message: Option<&str>) -> Result<
         None => None,
     };
     judged_here(reference, |dock, reference, config| {
-        land_change(dock, reference, by, config, message.as_ref())
+        land_change(dock, reference, by, config, message.as_ref(), head)
     })
 }
 
