@@ -88,6 +88,8 @@ Commands:
                             whether there is one
   skill                     Print the skill that teaches an agent these commands, as
                             this version of mergelint has it
+  help [<command>]          Print this, or only how <command> is used, as
+                            <command> --help does
   --version                 Print the version
 ";
 
@@ -104,7 +106,14 @@ fn main() -> ExitCode {
             USAGE_ERROR,
         );
     }
+    if let [command, rest @ ..] = words.as_slice()
+        && rest.iter().any(|word| ["--help", "-h"].contains(word))
+    {
+        return help(command);
+    }
     match words.as_slice() {
+        ["help" | "--help" | "-h"] => say(USAGE),
+        ["help", command] => help(command),
         ["--version"] => say(&format!("mergelint {}\n", env!("CARGO_PKG_VERSION"))),
         ["skill"] => say(SKILL),
         ["update"] => told(update::run(true)),
@@ -391,6 +400,29 @@ fn main() -> ExitCode {
         }
         _ => fail(USAGE, USAGE_ERROR),
     }
+}
+
+fn help(command: &str) -> ExitCode {
+    let mut entries = String::new();
+    let mut within = false;
+    for line in USAGE.lines() {
+        let starts = line.starts_with("  ") && !line.starts_with("   ");
+        if starts {
+            within = line.trim_start().split(' ').next() == Some(command);
+        }
+        if within {
+            entries.push_str(line);
+            entries.push('\n');
+        }
+    }
+    if entries.is_empty() {
+        return fail(USAGE, USAGE_ERROR);
+    }
+    let change = match USAGE.split("\n\n").nth(1) {
+        Some(change) if entries.contains("<change>") => format!("{change}\n\n"),
+        _ => String::new(),
+    };
+    say(&format!("Usage: mergelint {command}\n\n{change}{entries}"))
 }
 
 fn full_hash(given: Option<&str>, option: &str, of: &str) -> Result<Option<Sha>, ExitCode> {

@@ -97,6 +97,42 @@ fn an_unknown_command_prints_the_usage_and_exits_2() {
 }
 
 #[test]
+fn help_prints_how_one_command_is_used_and_without_one_every_command() {
+    let said = |arguments: &[&str]| {
+        let output = mergelint(arguments);
+        assert_eq!(output.status.code(), Some(0), "{arguments:?}");
+        assert!(output.stderr.is_empty(), "{arguments:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let can_merge = said(&["can-merge", "--help"]);
+    assert!(
+        can_merge.starts_with("Usage: mergelint can-merge\n\nA <change> is a pull request"),
+        "{can_merge}"
+    );
+    assert!(can_merge.contains("  can-merge <change> [--json] [--at land]\n"));
+    assert!(
+        can_merge.ends_with("as land\n                            would, and merges nothing\n")
+    );
+    assert!(!can_merge.contains("next <change>"));
+    for arguments in [&["help", "can-merge"][..], &["can-merge", "7", "-h"]] {
+        assert_eq!(said(arguments), can_merge, "{arguments:?}");
+    }
+    let check = said(&["check", "--help"]);
+    assert!(check.contains("  check [--only <names>]"));
+    assert!(check.contains("  check <change> [--by <name>]"));
+    assert!(!check.contains("submit"));
+    assert_eq!(
+        said(&["doctor", "--help"]),
+        "Usage: mergelint doctor\n\n  doctor                    Say what is set up here and what is not: git, mergelint.toml,\n                            the commands it runs, the forge and what you may do there\n"
+    );
+    for arguments in [&["help"][..], &["--help"], &["-h"]] {
+        assert!(said(arguments).starts_with("Usage: mergelint <command>"));
+    }
+    let unknown = mergelint(&["help", "merge"]);
+    assert_eq!(unknown.status.code(), Some(2));
+}
+
+#[test]
 fn a_commit_given_to_an_option_is_named_by_its_full_hash_or_it_is_a_usage_error() {
     let asked = [
         (
