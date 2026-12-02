@@ -160,17 +160,14 @@ fn weakened(
     if approved(change, &people) {
         return Vec::new();
     }
-    let (otherwise, unread_then) = match people.as_slice() {
+    let (decided, unread_then) = match people.as_slice() {
         [] => (
-            format!(
-                "; {} is a person's decision, so otherwise a person merges the change on the forge",
-                weakening.deciding
-            ),
+            "mergelint does not land the change, and a person merges it on the forge".to_owned(),
             "a person reads them and merges the change on the forge".to_owned(),
         ),
         people => (
             format!(
-                ", or have {} approve the change on the forge at {}",
+                "mergelint lands the change only once {} approves it on the forge at {}, and otherwise a person merges it there",
                 either(people),
                 change.head
             ),
@@ -201,7 +198,12 @@ fn weakened(
         Vec::new()
     } else {
         found_in(&read)
-            .map(|message| Found::author(message, &format!("{}{otherwise}", weakening.undo)))
+            .map(|message| {
+                Found::nobody(format!(
+                    "{message}; {} is a person's decision, so {decided}; if that was not meant, {}",
+                    weakening.deciding, weakening.undo
+                ))
+            })
             .into_iter()
             .collect()
     };

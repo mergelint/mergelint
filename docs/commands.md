@@ -871,7 +871,15 @@ not counted. A focused test counts, since
 it leaves the rest out. Skipping a test is a person's decision, so the change
 is landed by a person on the forge, or, with `people = "alice, bob"`, by
 mergelint once one of them approves it at its head, read as the approvals of
-`mergelint/rules-not-loosened` are. A file in one of these languages whose
+`mergelint/rules-not-loosened` are. Its finding is owed by nobody, as that
+rule's is, so `next` says to wait and `land` refuses; the finding ends by
+saying what the author takes out if the line was not meant:
+
+```text
+error  mergelint/tests-not-skipped  the change keeps tests from running: tests/test_list.py adds `@unittest.skip("later")`; skipping a test is a person's decision, so mergelint does not land the change, and a person merges it on the forge; if that was not meant, take out what keeps them from running
+```
+
+A file in one of these languages whose
 lines the forge left out, such as one too large for GitHub to show, stops the
 change the same way, since nobody can say it skips nothing; so do lines that
 could not be read at all. While one is left out, the lines read are not
