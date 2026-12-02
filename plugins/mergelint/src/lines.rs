@@ -38,15 +38,52 @@ fn skips(extension: &str, line: &str) -> bool {
 }
 
 fn swift_disabled(line: &str) -> bool {
-    named(line, &["@Test", "@Suite"])
+    let line = unquoted(line);
+    named(&line, &["@Test", "@Suite"])
         && line.match_indices(".disabled").any(|(at, trait_name)| {
             let rest = &line[at + trait_name.len()..];
-            let conditional = rest
-                .strip_prefix('(')
-                .map(str::trim_start)
-                .is_some_and(|given| named(given, &["if"]));
-            !rest.starts_with(identifier) && !conditional
+            if rest.starts_with(identifier) {
+                return false;
+            }
+            let after = match rest.strip_prefix('(') {
+                Some(given) if named(given.trim_start(), &["if"]) => return false,
+                Some(given) => closing(given).map_or("", |end| &given[end + 1..]),
+                None => rest,
+            };
+            !after.trim_start().starts_with('{')
         })
+}
+
+fn unquoted(line: &str) -> String {
+    let mut kept = String::with_capacity(line.len());
+    let mut quoted = false;
+    let mut escaped = false;
+    for letter in line.chars() {
+        let blanked = quoted && (escaped || letter != '"');
+        escaped = blanked && !escaped && letter == '\\';
+        if letter == '"' && !blanked {
+            quoted = !quoted;
+        }
+        if blanked {
+            kept.extend(std::iter::repeat_n(' ', letter.len_utf8()));
+        } else {
+            kept.push(letter);
+        }
+    }
+    kept
+}
+
+fn closing(given: &str) -> Option<usize> {
+    let mut depth = 0_usize;
+    for (at, letter) in given.char_indices() {
+        match letter {
+            '(' => depth += 1,
+            ')' if depth == 0 => return Some(at),
+            ')' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
 }
 
 fn script_skips(line: &str) -> bool {

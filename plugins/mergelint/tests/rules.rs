@@ -1409,6 +1409,10 @@ fn a_line_that_keeps_a_test_from_running_is_found_in_the_languages_it_knows() {
         ),
         ("Tests/ListTests.swift", "@Suite(.serialized, .disabled())"),
         ("Tests/ListTests.swift", "        throw XCTSkip(\"later\")"),
+        (
+            "Tests/ListTests.swift",
+            "@Test(.disabled(\"flaky (sometimes)\")) func shows() {",
+        ),
     ] {
         assert_eq!(
             adding(vec![added(path, &[line])], Options::new())
@@ -1467,6 +1471,18 @@ fn a_line_that_keeps_a_test_from_running_is_found_in_the_languages_it_knows() {
             "    @Test(.tags(.disabledState)) func greys() {",
         ),
         ("Tests/ListTests.swift", "    // @Test(.disabled) later"),
+        (
+            "Tests/ListTests.swift",
+            "@Test(.disabled { isWindows }) func forks() {",
+        ),
+        (
+            "Tests/ListTests.swift",
+            "@Test(.disabled(\"no fork (yet)\") { isWindows }) func forks() {",
+        ),
+        (
+            "Tests/ListTests.swift",
+            "@Test(\"shows .disabled rows, \\\".disabled\\\" too\") func showsRows() {",
+        ),
         ("ui/list.test.ts", "  it.skipIf(windows)(\"forks\", () => {"),
         ("ui/list.test.ts", "  test.runIf(linux)(\"forks\", () => {"),
         ("list_test.go", "\tt.Run(\"shows\", func(t *testing.T) {"),
@@ -1834,6 +1850,14 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
         )])[0]
             .0,
         "the change takes away 1 test and adds 0: fewer in Tests/ListTests.swift"
+    );
+    assert_eq!(
+        judged(vec![mergelint_model::FileLines::left_out("Tests/Huge.swift")]),
+        [(
+            "the forge left out the lines of Tests/Huge.swift, so whether they take a test away is not known; a person reads them and merges the change on the forge".to_owned(),
+            String::new()
+        )],
+        "a Swift file whose lines are left out may hide a test taken away"
     );
 }
 
