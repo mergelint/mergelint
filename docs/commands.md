@@ -736,7 +736,10 @@ instead of the lines; the exit code is the same:
 ```
 
 `level` is `error` or `warn`; `owed_by` is `author`, `verifier` or `nobody`;
-`held_by` names the verifier who has started on the head, or is `null`. When
+`action` is the one thing that answers a finding owed by the author or a
+verifier, and `null` for one owed by nobody, which only waiting or a person
+answers; `held_by` names the verifier who has started on the head, or is
+`null`. When
 the command cannot run, it prints no JSON: the reason goes to standard error
 and the exit code is `3`, as without `--json`.
 
