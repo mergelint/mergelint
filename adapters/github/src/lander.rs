@@ -62,7 +62,7 @@ impl Lander for Github {
         match self.place(reference)? {
             Place::Pull(..) => Ok(()),
             Place::Commit(..) => Err(SourceError(format!(
-                "{reference} names a commit, which lands by moving the default branch forward to it and keeps its own message, so it takes no message; name the pull request it heads to land it with one"
+                "{reference} names a commit, which lands by moving the default branch forward to it and keeps its own message, so it takes no message; land it without one, or through a pull request that it heads"
             ))),
         }
     }

@@ -1,7 +1,8 @@
 #![cfg(unix)]
 
 use mergelint_fakes::github::{
-    Commit, Pull, check_run, comment, compared_through, own, pull_files, review,
+    Commit, Pull, check_run, comment, commit_files, compared, compared_through, own, pull_files,
+    review,
 };
 use mergelint_fakes::{fresh_folder, github_cli};
 use std::fs;
@@ -1771,19 +1772,39 @@ fn a_pull_request_lands_with_the_message_it_is_given_and_the_records_as_trailers
         if let Some(message) = message {
             fs::write(folder.join("message.txt"), message).unwrap();
         }
-        let mut pull = Pull::at(&head);
-        pull.comments = vec![
+        let comments = vec![
             comment("hubot", "MEMBER", &checks().1, "00"),
             comment("hubot", "MEMBER", &verdict("PASS"), "01"),
         ];
-        fs::write(folder.join("graphql.json"), pull.reply()).unwrap();
+        let reply = if reference == head {
+            let mut commit = Commit::at(&head);
+            commit.comments = comments;
+            fs::write(folder.join("rest.json"), commit_files(&["src/lib.rs"])).unwrap();
+            fs::write(
+                folder.join("compare.json"),
+                compared(1, &"9".repeat(40), &["src/lib.rs"]),
+            )
+            .unwrap();
+            fs::write(
+                folder.join("moved.json"),
+                format!("{{\"object\":{{\"sha\":\"{head}\"}}}}"),
+            )
+            .unwrap();
+            commit.reply()
+        } else {
+            let mut pull = Pull::at(&head);
+            pull.comments = comments;
+            pull.reply()
+        };
+        fs::write(folder.join("graphql.json"), reply).unwrap();
         let landed = at(
             &folder,
             &[],
             &["land", reference, "--message-file", "message.txt"],
         );
-        let asked = fs::read_to_string(folder.join("merged"))
-            .ok()
+        let asked = ["merged", "moved"]
+            .iter()
+            .find_map(|written| fs::read_to_string(folder.join(written)).ok())
             .map(|asked| serde_json::from_str::<serde_json::Value>(&asked).unwrap());
         (landed, asked)
     };
@@ -1832,16 +1853,19 @@ fn a_pull_request_lands_with_the_message_it_is_given_and_the_records_as_trailers
         config,
         Some("fix: stop the flicker\n"),
     );
+    assert!(
+        asked.is_none(),
+        "the default branch is not moved: {asked:?}"
+    );
     assert_eq!(
         (commit.status.code(), text(commit.stderr)),
         (
             Some(3),
             format!(
-                "mergelint: {head} names a commit, which lands by moving the default branch forward to it and keeps its own message, so it takes no message; name the pull request it heads to land it with one\n"
+                "mergelint: {head} names a commit, which lands by moving the default branch forward to it and keeps its own message, so it takes no message; land it without one, or through a pull request that it heads\n"
             )
         )
     );
-    assert!(asked.is_none(), "a commit is not moved to");
     let (missing, asked) = landing("land-given-missing", config, None);
     assert_eq!(missing.status.code(), Some(3));
     let said = text(missing.stderr);
