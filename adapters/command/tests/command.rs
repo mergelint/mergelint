@@ -330,6 +330,7 @@ fn a_change_may_say_it_is_a_draft_its_labels_and_where_it_merges() {
     said["approvals"] = json!([{ "by": "alice", "at": "b".repeat(40) }]);
     said["from_outside"] = json!(true);
     said["behind"] = json!(2);
+    said["number"] = json!(42);
     let proposed = forge(&printing("proposed", &said))
         .change("42")
         .unwrap()
@@ -337,6 +338,7 @@ fn a_change_may_say_it_is_a_draft_its_labels_and_where_it_merges() {
     assert!(proposed.draft);
     assert!(proposed.from_outside);
     assert_eq!(proposed.behind, Some(Ok(2)));
+    assert_eq!(proposed.number, Some(42));
     assert_eq!(proposed.labels, ["hold"]);
     assert_eq!(proposed.into.as_deref(), Some("feature/search"));
     assert_eq!(proposed.default_branch.as_deref(), Some("main"));
@@ -379,6 +381,17 @@ fn a_change_may_say_it_is_a_draft_its_labels_and_where_it_merges() {
             .0,
         "behind is not a whole number of commits"
     );
+    for number in [json!("42"), json!(-1), json!(4.5)] {
+        let mut unnumbered = pull(json!([]));
+        unnumbered["number"] = number;
+        assert_eq!(
+            forge(&printing("proposed-unnumbered", &unnumbered))
+                .change("42")
+                .unwrap_err()
+                .0,
+            "number is not a whole number"
+        );
+    }
 }
 
 #[test]

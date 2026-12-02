@@ -88,9 +88,9 @@ The change, as JSON on standard input:
 
 It also carries `draft`, `labels`, `into`, the branch a pull request merges
 into, and `default_branch`, the last two `null` when unknown; `number`, the
-pull request's number, `null` for a commit; and `state`, `open`, or `merged`
-for each change `audit` reads, so a command can leave alone what has already
-landed.
+change's number, such as a pull request's, `null` for a commit; and `state`,
+`open`, `closed` or `merged`, which is `merged` for each change `audit`
+reads, so a command can leave alone what has already landed.
 
 `title` and `body` come with plain newlines, a description written with
 Windows line endings included.
