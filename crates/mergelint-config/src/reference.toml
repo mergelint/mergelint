@@ -1,6 +1,7 @@
-# mergelint.toml: every key it can hold. Any table may be left out; a key
-# marked Required has to be there when its table is, and the rest may be left
-# out. A change is judged by the file on the default branch.
+# mergelint.toml: every key it can hold. Any table may be left out. A key
+# marked Required has to be there when its table is; one of a set, as the
+# comment above it says, has to be there unless another of the set is; the
+# rest may be left out. A change is judged by the file on the default branch.
 # docs/commands.md says more about each key.
 
 # Presets, applied in order; each turns rules on at a level.
@@ -31,11 +32,12 @@ reuse = "paths"
 
 # A rule of the repository's own, named <yours>/<name>.
 [rule."team/migration-needs-plan"]
-# Required: one line saying what the rule holds to.
+# Required, and not empty: what the rule holds to.
 summary = "A migration comes with a plan."
 # "error" when left out.
 level = "error"
-# Applies only to a change that touches one of these paths.
+# Applies only to a change that touches one of these paths; `paths` is
+# required in it.
 when = { paths = ["db/migrations/**"] }
 # Exactly one of require, ask and run. require is exactly one of
 # { heading = "..." }, { paths = [...] } and { approval = [...] }.
@@ -44,7 +46,7 @@ require = { heading = "Migration plan" }
 [rule."team/title-says-what"]
 # Required.
 summary = "The title says what behaviour changes."
-# A yes or no question for the [oracle].
+# One of require, ask and run: a yes or no question for the [oracle].
 ask = "Does this title say what behaviour changes?"
 # "title", "body", or "description" for both, the default.
 about = "title"
@@ -54,7 +56,8 @@ otherwise = "the title does not say what behaviour changes"
 [rule."team/merged-compiles"]
 # Required.
 summary = "The change compiles merged onto the default branch."
-# Reads the change as JSON and prints its findings; see docs/rule-command.md.
+# One of require, ask and run: a command that reads the change as JSON and
+# prints its findings; see docs/rule-command.md.
 run = "scripts/merged-compile"
 # Runs only in `land` and `can-merge --at land`.
 at = "land"
@@ -70,6 +73,7 @@ only = ["**/*.lock"]
 [[verify]]
 # Required.
 name = "light"
+# Needed on every depth but the last.
 only = ["docs/**", "**/*.md"]
 # What a verifier does at this depth.
 ask = "Read the diff without running anything."
