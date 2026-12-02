@@ -292,9 +292,15 @@ fn a_comment_may_give_its_id_and_its_records_name_it() {
         .map(|record| record.comment.as_deref())
         .collect();
     assert_eq!(ids, [Some("IC_kwDO42"), Some("1234567"), None]);
-    for (at, wrong) in [json!(-1), json!(1.5), json!(["IC_kwDO42"])]
-        .into_iter()
-        .enumerate()
+    for (at, wrong) in [
+        json!(-1),
+        json!(1.5),
+        json!(["IC_kwDO42"]),
+        json!(""),
+        json!(" "),
+    ]
+    .into_iter()
+    .enumerate()
     {
         let refused = forge(&printing(
             &format!("id-wrong-{at}"),
@@ -303,7 +309,7 @@ fn a_comment_may_give_its_id_and_its_records_name_it() {
         .change("42")
         .unwrap_err();
         assert_eq!(
-            refused.0, "a comment's id is not text or a whole number",
+            refused.0, "a comment's id is neither text with something in it nor a whole number",
             "{wrong}"
         );
     }

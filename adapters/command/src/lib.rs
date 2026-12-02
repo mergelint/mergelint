@@ -116,11 +116,12 @@ impl CommandForge {
             };
             let id = match comment.get("id") {
                 None | Some(Value::Null) => None,
-                Some(Value::String(id)) => Some(id.clone()),
+                Some(Value::String(id)) if !id.trim().is_empty() => Some(id.clone()),
                 Some(Value::Number(id)) if id.is_u64() => Some(id.to_string()),
                 Some(_) => {
                     return Err(SourceError(
-                        "a comment's id is not text or a whole number".to_owned(),
+                        "a comment's id is neither text with something in it nor a whole number"
+                            .to_owned(),
                     ));
                 }
             };
