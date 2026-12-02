@@ -2479,6 +2479,50 @@ fn a_change_lands_with_the_records_and_description_it_has_once_the_rules_left_fo
 }
 
 #[test]
+fn a_change_no_rule_command_judges_is_read_once_before_it_lands() {
+    let mut forge = forge("b");
+    forge.recorded = verified_at_head();
+    forge.readable.set(1);
+    let landed = land(dock(&forge), "7", Some("lander"), &parse("").unwrap(), None).unwrap();
+    assert!(matches!(landed, Landing::Landed { .. }), "{landed:?}");
+}
+
+#[test]
+fn land_reads_what_changed_since_the_last_verdict_as_can_merge_does() {
+    let rules = RULES.clone().building_on_verdicts(true);
+    let config = parse(BUILDING).unwrap();
+    let forge = verified_earlier();
+    let landing = land(
+        Dock {
+            rules: &rules,
+            ..dock(&forge)
+        },
+        "7",
+        None,
+        &config,
+        None,
+    )
+    .unwrap();
+    assert!(matches!(landing, Landing::Refused(_)), "{landing:?}");
+    assert_eq!(*forge.asked_since.borrow(), ["a".repeat(40)]);
+    let mut silent = verified_earlier();
+    silent.cannot_say_what_changed = true;
+    let refused = land(
+        Dock {
+            rules: &rules,
+            ..dock(&silent)
+        },
+        "7",
+        None,
+        &config,
+        None,
+    )
+    .unwrap_err();
+    assert_eq!(refused.to_string(), "the forge did not answer");
+    assert!(silent.landed.borrow().is_empty());
+}
+
+#[test]
 fn a_head_that_moves_while_the_rules_left_for_land_run_lands_nothing() {
     let forge = Forge {
         moves_to: Some(sha("c")),
