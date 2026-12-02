@@ -125,6 +125,7 @@ struct Forge {
     landed: RefCell<Vec<String>>,
     messages: RefCell<Vec<Option<String>>>,
     body: RefCell<String>,
+    behind: Option<(u64, u64)>,
     draft: bool,
     state: mergelint_model::State,
     readied: RefCell<Vec<String>>,
@@ -194,6 +195,14 @@ impl ChangeSource for Forge {
             rejected,
             lines: None,
         })
+    }
+
+    fn behind(&self, _: &str, _: &Change) -> Result<u64, SourceError> {
+        match self.behind {
+            Some((before, _)) if self.written.borrow().is_empty() => Ok(before),
+            Some((_, after)) => Ok(after),
+            None => Err(SourceError("the forge does not say".to_owned())),
+        }
     }
 
     fn since(&self, _: &str, _: &Change, earlier: &Sha) -> Result<Option<Delta>, SourceError> {
@@ -391,6 +400,7 @@ fn forge(head: &str) -> Forge {
         landed: RefCell::new(Vec::new()),
         messages: RefCell::new(Vec::new()),
         body: RefCell::new(String::new()),
+        behind: None,
         draft: false,
         state: mergelint_model::State::Open,
         readied: RefCell::new(Vec::new()),
@@ -2483,6 +2493,34 @@ fn a_head_that_moves_while_the_rules_left_for_land_run_lands_nothing() {
         }
     );
     assert!(forge.landed.borrow().is_empty());
+}
+
+#[test]
+fn a_default_branch_that_gains_commits_the_head_lacks_while_the_rules_left_for_land_run_lands_nothing()
+ {
+    let mut moved = forge("b");
+    moved.recorded = verified_at_head();
+    moved.behind = Some((2, 3));
+    let asked = Counts(RefCell::new(Vec::new()));
+    assert_eq!(
+        landed_while(&moved, "a comment", None, &asked, "").unwrap_err(),
+        CheckError::BranchMovedWhileJudged {
+            branch: "the default branch".to_owned(),
+            lacked: 2,
+            lacks: 3
+        }
+    );
+    assert!(moved.landed.borrow().is_empty());
+    for behind in [Some((2, 2)), None] {
+        let mut kept = forge("b");
+        kept.recorded = verified_at_head();
+        kept.behind = behind;
+        let landed = landed_while(&kept, "a comment", None, &asked, "").unwrap();
+        assert!(
+            matches!(landed, Landing::Landed { .. }),
+            "{behind:?}: {landed:?}"
+        );
+    }
 }
 
 #[test]

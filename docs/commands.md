@@ -1136,9 +1136,15 @@ change that can merge there may still be refused here. See
 A rule's command can take minutes, and the change can change meanwhile. So
 when the rules' commands ran and found nothing that stops the change, `land`
 reads it again before it merges. When its head has moved, nothing is landed
-and the exit code is `3`. Otherwise it is judged again as it is then, with
-the commands' answers kept, since they are about the same head, and a
-question asked again only when what it asks about changed. A `FAIL`
+and the exit code is `3`. So too when the default branch gained commits the
+head lacks, which the forge counts as it counts them for
+`mergelint/up-to-date`: a command that built the change merged built it on
+the default branch as it was, and the forge would merge it onto the one
+there is now. Run `land` again to have the commands judge that one; a forge
+that does not say how many commits the head lacks, as a `[forge] command`
+need not, leaves this unchecked. Otherwise the change is judged again as it
+is then, with the commands' answers kept, since they are about the same
+head, and a question asked again only when what it asks about changed. A `FAIL`
 recorded, a label that holds it put on, or anything else that stops it
 meanwhile then stops it, and the records it lands with, as trailers, are
 those it has then.

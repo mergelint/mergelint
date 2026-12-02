@@ -103,6 +103,13 @@ fn landing_message<'a>(
     }
 }
 
+fn lacking(changes: &dyn ChangeSource, reference: &str, change: &Change) -> Option<u64> {
+    match &change.proposed.behind {
+        Some(known) => known.as_ref().ok().copied(),
+        None => changes.behind(reference, change).ok(),
+    }
+}
+
 fn judged_for_landing(
     dock: Dock<'_>,
     reference: &str,
@@ -157,12 +164,14 @@ pub fn land(
         });
     }
     let change = crate::collected(dock.askers, dock.changes, reference, dock.rules, &change);
+    let commands = !dock.rules.commands(&change).is_empty();
+    let lacked = lacking(dock.changes, reference, &change).filter(|_| commands);
     let answers = crate::asked(dock.askers, dock.rules, &change, crate::Stage::Landing);
     let report = judged_for_landing(dock, reference, &change, &answers)?;
     if report.blocked() {
         return Ok(Landing::Refused(report));
     }
-    let (change, report) = if dock.rules.commands(&change).is_empty() {
+    let (change, report) = if !commands {
         (change, report)
     } else {
         let again = crate::proposed(dock.changes, reference).map_err(CheckError::Source)?;
@@ -173,6 +182,19 @@ pub fn land(
             });
         }
         let again = crate::collected(dock.askers, dock.changes, reference, dock.rules, &again);
+        if let (Some(lacked), Some(lacks)) = (lacked, lacking(dock.changes, reference, &again))
+            && lacks > lacked
+        {
+            return Err(CheckError::BranchMovedWhileJudged {
+                branch: again
+                    .proposed
+                    .default_branch
+                    .clone()
+                    .unwrap_or_else(|| "the default branch".to_owned()),
+                lacked,
+                lacks,
+            });
+        }
         let answers = crate::reasked(dock.askers, dock.rules, &change, &again, answers);
         let report = judged_for_landing(dock, reference, &again, &answers)?;
         if report.blocked() {
