@@ -1,5 +1,7 @@
-# mergelint.toml: every key it can hold, each optional. A change is judged by
-# the file on the default branch. docs/commands.md says more about each key.
+# mergelint.toml: every key it can hold. Any table may be left out; a key
+# marked Required has to be there when its table is, and the rest may be left
+# out. A change is judged by the file on the default branch.
+# docs/commands.md says more about each key.
 
 # Presets, applied in order; each turns rules on at a level.
 extends = ["mergelint/recommended", "pstack/recommended"]
@@ -15,11 +17,13 @@ protect = [".github/workflows/**"]
 # A level with the rule's options.
 "mergelint/not-held" = ["error", { labels = "hold, rebasing" }]
 
-# A check `mergelint check` runs and records; a pass is remembered for the
-# files it ran on.
+# A check `mergelint check` runs, and `mergelint check <change>` records; a
+# pass is remembered for the files it ran on.
 [checks.test]
+# Required: the command.
 run = "cargo test"
-# Runs only for a change that touches one of these paths.
+# Runs only for a change that touches one of these paths. Required with
+# `reuse`, and `paths` is required in it.
 when = { paths = ["src/**"] }
 # Remembers a pass for the files under `when.paths` alone, so it holds across
 # a rebase that brings nothing under them.
@@ -27,6 +31,7 @@ reuse = "paths"
 
 # A rule of the repository's own, named <yours>/<name>.
 [rule."team/migration-needs-plan"]
+# Required: one line saying what the rule holds to.
 summary = "A migration comes with a plan."
 # "error" when left out.
 level = "error"
@@ -37,6 +42,7 @@ when = { paths = ["db/migrations/**"] }
 require = { heading = "Migration plan" }
 
 [rule."team/title-says-what"]
+# Required.
 summary = "The title says what behaviour changes."
 # A yes or no question for the [oracle].
 ask = "Does this title say what behaviour changes?"
@@ -46,6 +52,7 @@ about = "title"
 otherwise = "the title does not say what behaviour changes"
 
 [rule."team/merged-compiles"]
+# Required.
 summary = "The change compiles merged onto the default branch."
 # Reads the change as JSON and prints its findings; see docs/rule-command.md.
 run = "scripts/merged-compile"
@@ -55,18 +62,20 @@ at = "land"
 # The depths a change is verified at, lightest first. Each path goes to the
 # first depth whose `only` takes it, and the change gets the deepest of those.
 [[verify]]
-# "none" asks for no verdict; it comes first, with `only` and without `ask`.
+# Required: lowercase words joined by hyphens. "none" asks for no verdict; it
+# comes first, with `only` and without `ask`.
 name = "none"
 only = ["**/*.lock"]
 
 [[verify]]
+# Required.
 name = "light"
 only = ["docs/**", "**/*.md"]
 # What a verifier does at this depth.
 ask = "Read the diff without running anything."
 
 [[verify]]
-# The last depth may leave `only` out and take whatever is left.
+# Required. The last depth may leave `only` out and take whatever is left.
 name = "full"
 ask = "Try the change for real, in a checkout of the head."
 
@@ -90,11 +99,13 @@ message = "pull-request"
 # A forge other than GitHub, reached through a command; see
 # docs/forge-command.md.
 [forge]
+# Required.
 command = "mergelint-gitlab"
 
 # What answers the rules that ask. The key is TYPESAFE_API_KEY in the
 # environment, never here.
 [oracle]
+# Required: the oracle. This build has one, "jev".
 use = "jev"
 # "jev-latest" when left out.
 model = "jev-latest"

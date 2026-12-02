@@ -38,3 +38,56 @@ fn the_reference_is_a_file_that_parses_and_names_every_key_one_can_hold() {
         }
     }
 }
+
+fn marked_required(key: &str) -> bool {
+    let lines: Vec<&str> = REFERENCE.lines().collect();
+    let named = lines.iter().position(|line| {
+        line.trim_start().starts_with(&format!("{key} =")) || line.contains(&format!("{{ {key} ="))
+    });
+    let Some(named) = named else {
+        return false;
+    };
+    lines[..named]
+        .iter()
+        .rev()
+        .take_while(|line| line.starts_with('#'))
+        .any(|line| line.contains("Required"))
+}
+
+#[test]
+fn the_reference_marks_every_key_the_file_cannot_do_without_and_no_other() {
+    let empty_in = [
+        "[checks.test]\n",
+        "[checks.test]\nrun = \"x\"\nwhen = {}\n",
+        "[rule.\"team/x\"]\n",
+        "[[verify]]\n",
+        "[forge]\n",
+        "[oracle]\n",
+    ];
+    for text in empty_in {
+        let refused = parse(text).unwrap_err().to_string();
+        let (_, missing) = refused
+            .split_once("missing field `")
+            .unwrap_or_else(|| panic!("{refused}"));
+        let key = missing.split('`').next().unwrap_or_default();
+        assert!(marked_required(key), "the reference does not mark {key}");
+    }
+    let lines: Vec<&str> = REFERENCE.lines().collect();
+    for (at, line) in lines.iter().enumerate() {
+        let marked = lines[..at]
+            .iter()
+            .rev()
+            .take_while(|line| line.starts_with('#'))
+            .any(|line| line.contains("Required"));
+        if !marked || line.starts_with('#') || line.starts_with('[') || line.is_empty() {
+            continue;
+        }
+        let without: String = lines
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| *other != at)
+            .map(|(_, line)| format!("{line}\n"))
+            .collect();
+        assert!(parse(&without).is_err(), "the file does without {line}");
+    }
+}
