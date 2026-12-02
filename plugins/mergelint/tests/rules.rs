@@ -1399,6 +1399,20 @@ fn a_line_that_keeps_a_test_from_running_is_found_in_the_languages_it_knows() {
         ("ui/list.test.cts", "fcontext(\"when empty\", () => {"),
         ("ui/list.test.ts", "xdescribe(\"list\", () => {"),
         ("ui/list.test.ts", "it.only`shows ${1}`"),
+        (
+            "Tests/ListTests.swift",
+            "    @Test(.disabled(\"flaky\")) func showsTheCount() {",
+        ),
+        (
+            "Tests/ListTests.swift",
+            "@Test(\"shows the count\", .disabled)",
+        ),
+        ("Tests/ListTests.swift", "@Suite(.serialized, .disabled())"),
+        ("Tests/ListTests.swift", "        throw XCTSkip(\"later\")"),
+        (
+            "Tests/ListTests.swift",
+            "@Test(.disabled(\"flaky (sometimes)\")) func shows() {",
+        ),
     ] {
         assert_eq!(
             adding(vec![added(path, &[line])], Options::new())
@@ -1431,6 +1445,43 @@ fn a_line_that_keeps_a_test_from_running_is_found_in_the_languages_it_knows() {
         (
             "tests/test_list.py",
             "    @unittest.skipUnless(hasattr(os, \"fork\"), \"no fork\")",
+        ),
+        (
+            "Tests/ListTests.swift",
+            "@Test(.disabled(if: isWindows)) func forks() {",
+        ),
+        (
+            "Tests/ListTests.swift",
+            "@Test(.enabled(if: hasFork)) func forks() {",
+        ),
+        (
+            "Tests/ListTests.swift",
+            "        try XCTSkipIf(isWindows, \"no fork\")",
+        ),
+        (
+            "Tests/ListTests.swift",
+            "        try XCTSkipUnless(hasFork)",
+        ),
+        (
+            "Tests/ListTests.swift",
+            "    @Test func disabledRowsAreGrey() {",
+        ),
+        (
+            "Tests/ListTests.swift",
+            "    @Test(.tags(.disabledState)) func greys() {",
+        ),
+        ("Tests/ListTests.swift", "    // @Test(.disabled) later"),
+        (
+            "Tests/ListTests.swift",
+            "@Test(.disabled { isWindows }) func forks() {",
+        ),
+        (
+            "Tests/ListTests.swift",
+            "@Test(.disabled(\"no fork (yet)\") { isWindows }) func forks() {",
+        ),
+        (
+            "Tests/ListTests.swift",
+            "@Test(\"shows .disabled rows, \\\".disabled\\\" too\") func showsRows() {",
         ),
         ("ui/list.test.ts", "  it.skipIf(windows)(\"forks\", () => {"),
         ("ui/list.test.ts", "  test.runIf(linux)(\"forks\", () => {"),
@@ -1769,6 +1820,45 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
         .is_empty(),
         "an attribute with its function right after it"
     );
+    assert!(
+        judged(vec![
+            changed(
+                "Tests/ListTests.swift",
+                &[],
+                &["    func testShowsTheCount() {", "    @Test func hides() {"]
+            ),
+            changed(
+                "Tests/ListSuite.swift",
+                &[
+                    "    @Test(\"shows the count\") func showsTheCount() {",
+                    "@Test"
+                ],
+                &[]
+            ),
+        ])
+        .is_empty(),
+        "an XCTest test moved to Swift Testing, and a test moved to another file"
+    );
+    assert_eq!(
+        judged(vec![changed(
+            "Tests/ListTests.swift",
+            &[
+                "    func showsTheCount() {",
+                "    @Testable func helper() {"
+            ],
+            &["    func testShowsTheCount() {"]
+        )])[0]
+            .0,
+        "the change takes away 1 test and adds 0: fewer in Tests/ListTests.swift"
+    );
+    assert_eq!(
+        judged(vec![mergelint_model::FileLines::left_out("Tests/Huge.swift")]),
+        [(
+            "the forge left out the lines of Tests/Huge.swift, so whether they take a test away is not known; a person reads them and merges the change on the forge".to_owned(),
+            String::new()
+        )],
+        "a Swift file whose lines are left out may hide a test taken away"
+    );
 }
 
 #[test]
@@ -1860,6 +1950,15 @@ fn a_line_that_silences_a_linter_is_found_in_the_languages_it_knows() {
             "tools/list.py",
             "shown = items  # pyright: ignore[reportGeneralTypeIssues]",
         ),
+        ("Sources/List.swift", "// swiftlint:disable force_cast"),
+        (
+            "Sources/List.swift",
+            "    let shown = items as! [Row] // swiftlint:disable:this force_cast",
+        ),
+        (
+            "Sources/List.swift",
+            "/* swiftlint:disable:next line_length */",
+        ),
     ] {
         assert_eq!(
             adding(path, line),
@@ -1879,6 +1978,8 @@ fn a_line_that_silences_a_linter_is_found_in_the_languages_it_knows() {
         ("tools/list.py", "noqa = True"),
         ("list.go", "\t// nolint is not a directive with a space"),
         ("docs/lint.md", "// eslint-disable"),
+        ("Sources/List.swift", "    // swiftlint:enable force_cast"),
+        ("Sources/List.swift", "    let rule = swiftlintDisable"),
     ] {
         assert!(adding(path, line).is_empty(), "{path}: {line}");
     }

@@ -856,14 +856,18 @@ knows, by what the line begins with:
 | `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs`, `.cjs`, `.mts`, `.cts` | `it`, `test`, `describe`, `context` or `suite` with `.skip` or `.only`; `xit`, `xtest`, `xdescribe`, `xcontext`, `fit`, `fdescribe`, `fcontext` |
 | `.py` | `@pytest.mark.skip` and `@unittest.skip`, with or without arguments; `pytest.skip(`, `self.skipTest(` |
 | `.go` | `t.Skip`, `b.Skip`, `f.Skip` |
+| `.swift` | `@Test` or `@Suite` with the trait `.disabled` on the same line, outside a quoted name; `throw XCTSkip(` |
 
 A line counts whatever spaces come before it, and nowhere else: one that
 quotes such a line, or comments it out, does not. A skip that carries its own
 condition, such as `@pytest.mark.skipif`, `@unittest.skipIf` and
-`@unittest.skipUnless` in Python or `.skipIf` and `.runIf` in the scripts, is
-not counted: the condition says where the test applies, such as on one
-system or one version only, and the test still runs everywhere else. One the change also
-removes, as when a skipped test moves or is indented anew, is not counted. A focused test counts, since
+`@unittest.skipUnless` in Python, `.skipIf` and `.runIf` in the scripts, and
+`.disabled(if:`, `.disabled { ... }`, `.enabled(if:`, `XCTSkipIf` and
+`XCTSkipUnless` in Swift, is not counted when the condition begins on the
+same line: the condition says where the test applies, such as on one system
+or one version only, and the test still runs everywhere else. A line the
+change also removes, as when a skipped test moves or is indented anew, is
+not counted. A focused test counts, since
 it leaves the rest out. Skipping a test is a person's decision, so the change
 is landed by a person on the forge, or, with `people = "alice, bob"`, by
 mergelint once one of them approves it at its head, read as the approvals of
@@ -877,7 +881,8 @@ does not judge it.
 `mergelint/tests-not-removed`, off unless the repository turns it on, stops a
 change that takes away more tests than it adds, counting the lines that
 begin a test: `#[test]` or `#[tokio::test` in `.rs`, `def test` or
-`async def test` in `.py`, `func Test` in `.go`, and `it(` or `test(` in the
+`async def test` in `.py`, `func Test` in `.go`, `@Test` or `func test` in
+`.swift`, and `it(` or `test(` in the
 scripts above, with any chain of `.each`, `.concurrent`, `.sequential` and
 `.for` between the name and the call. In the scripts, what keeps a test or
 the others from running is in the call itself, so a chain with anything else,
@@ -889,8 +894,12 @@ one takes it away, and deleting one takes nothing away. Options given in the
 call are not read, so `test("x", { skip: true }, ...)` counts as a test; a
 type argument ends the chain, so `test.each<T>(` does not count. Tests are counted in every file of those languages, test
 files or not, so `func TestMain` counts, and Go's benchmarks, fuzz tests and
-examples do not. A test moved from one file to another, or renamed, takes
-nothing away. In Rust, Python and Go a test skipped is still there, for
+examples do not. In Swift, a test written as `@Test` on the line above
+`func testShows()` counts twice, as two lines that begin one, whether it is
+taken away or added; renaming one so that its name no longer begins with
+`test`, under an `@Test` line the change leaves alone, takes a test away, as
+it does in XCTest. A test moved from one file to another, or renamed, takes
+nothing away. In Rust, Python, Go and Swift a test skipped is still there, for
 `mergelint/tests-not-skipped` to find. Its `people`, lines left out and
 `audit` are as for `mergelint/tests-not-skipped`: while a file's lines are
 left out, no count is made, since a test may have moved there.
@@ -901,7 +910,8 @@ begins with `#[allow(`, `#![allow(`, `#[expect(` or `#![expect(` in `.rs`; a
 comment, from `#` on, with `noqa`, `type: ignore`, `pylint: disable` or
 `pyright: ignore`, with or without the space, in `.py`; `//nolint` in `.go`; a comment, from `//` or
 `/*` on, with `eslint-disable`, `@ts-ignore`, `@ts-expect-error`,
-`@ts-nocheck`, `biome-ignore` or `oxlint-disable` in the scripts above. A
+`@ts-nocheck`, `biome-ignore` or `oxlint-disable` in the scripts above; a
+comment, from `//` or `/*` on, with `swiftlint:disable` in `.swift`. A
 comment is found from where its mark first appears on the line, so one
 inside a string can be taken for a comment. As for
 `mergelint/tests-not-skipped`, a line the change also removes is not counted,
