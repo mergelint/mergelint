@@ -277,9 +277,10 @@ request it moves the default branch forward to that commit, never by force.
 When the repository's own tools write the commit message, pass it with
 `--message-file <file>`: the first line is the title, the rest the message,
 and mergelint adds the records as trailers. On GitHub it is refused for a
-change named by a commit's hash, which lands with its own message. When you checked and
-had the change verified at a head you know, pass it with `--head <full
-hash>`: nothing lands, with exit code `3`, when the change's head is another.
+change named by a commit's hash, which lands with its own message. When you
+checked and had the change verified at a head you know, pass it with
+`--head <full hash>`: nothing lands, with exit code `3`, when the change's
+head is another.
 After the rules' commands run, `land` reads the change again, so a verdict or
 a label that arrives meanwhile counts, and a head that moved lands nothing; so
 does a default branch that gained commits the head lacks meanwhile, and then
