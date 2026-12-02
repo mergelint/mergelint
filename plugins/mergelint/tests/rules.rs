@@ -1368,6 +1368,9 @@ fn a_line_that_keeps_a_test_from_running_is_found_in_the_languages_it_knows() {
         shaped_found("mergelint/tests-not-skipped", options, |change| {
             change.lines = Some(Ok(files));
         })
+        .into_iter()
+        .map(before_the_decision)
+        .collect::<Vec<_>>()
     };
     for (path, line) in [
         ("src/list.rs", "    #[ignore]"),
@@ -1535,14 +1538,17 @@ fn skipping_a_test_is_a_persons_decision_and_lines_left_out_are_not_taken_as_cle
     };
     let ignoring = || vec![added("src/list.rs", &["#[ignore]"])];
     assert_eq!(
-        judged(ignoring(), Options::new(), Some("alice"))[0].1,
-        "take out what keeps them from running; skipping a test is a person's decision, so otherwise a person merges the change on the forge"
+        judged(ignoring(), Options::new(), Some("alice")),
+        [(
+            "the change keeps tests from running: src/list.rs adds `#[ignore]`; skipping a test is a person's decision, so mergelint does not land the change, and a person merges it on the forge; if that was not meant, take out what keeps them from running".to_owned(),
+            String::new()
+        )]
     );
     let people = set(&[("people", text("alice, bob"))]);
     assert_eq!(
-        judged(ignoring(), people.clone(), None)[0].1,
+        judged(ignoring(), people.clone(), None)[0].0,
         format!(
-            "take out what keeps them from running, or have alice or bob approve the change on the forge at {head}"
+            "the change keeps tests from running: src/list.rs adds `#[ignore]`; skipping a test is a person's decision, so mergelint lands the change only once alice or bob approves it on the forge at {head}, and otherwise a person merges it there; if that was not meant, take out what keeps them from running"
         )
     );
     assert!(judged(ignoring(), people.clone(), Some("Bob")).is_empty());
@@ -1578,7 +1584,7 @@ fn skipping_a_test_is_a_persons_decision_and_lines_left_out_are_not_taken_as_cle
             change.lines = Some(Ok(files));
         })
     };
-    assert_eq!(owed_for(ignoring()), [mergelint_model::Role::Author]);
+    assert_eq!(owed_for(ignoring()), [mergelint_model::Role::Nobody]);
     assert_eq!(
         owed_for(vec![FileLines::left_out("src/huge.rs")]),
         [mergelint_model::Role::Nobody]
@@ -1600,6 +1606,19 @@ fn skipping_a_test_is_a_persons_decision_and_lines_left_out_are_not_taken_as_cle
     );
 }
 
+fn before_the_decision((message, action): (String, String)) -> (String, String) {
+    let found = [
+        "skipping a test",
+        "taking a test away",
+        "silencing a linter",
+    ]
+    .iter()
+    .find_map(|deciding| message.split_once(&format!("; {deciding} is a person's decision")))
+    .map_or(message.as_str(), |(found, _)| found)
+    .to_owned();
+    (found, action)
+}
+
 fn changed(path: &str, added: &[&str], removed: &[&str]) -> mergelint_model::FileLines {
     mergelint_model::FileLines {
         path: path.to_owned(),
@@ -1615,6 +1634,9 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
         shaped_found("mergelint/tests-not-removed", Options::new(), |change| {
             change.lines = Some(Ok(files));
         })
+        .into_iter()
+        .map(before_the_decision)
+        .collect::<Vec<_>>()
     };
     assert!(
         judged(vec![
@@ -1650,7 +1672,11 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
                 &["#[tokio::test]"],
                 &["    #[test]", "    #[test]  ", "    // #[test]"]
             ),
-            changed("ui/list.test.ts", &[], &["  test(`shows`, () => {", "  xit(\"hides\")"]),
+            changed(
+                "ui/list.test.ts",
+                &[],
+                &["  test(`shows`, () => {", "  xit(\"hides\")"]
+            ),
             changed("list_test.go", &["func TestShows(t *testing.T) {"], &[]),
             changed("docs/testing.md", &[], &["#[test]"]),
             changed(
@@ -1658,14 +1684,28 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
                 &["async def test_shows():"],
                 &["def test_shows():"]
             ),
-            changed("ui/list.spec.js", &["fit(\"shows\", () => {"], &["xtest(\"shows\")"]),
+            changed(
+                "ui/list.spec.js",
+                &["fit(\"shows\", () => {"],
+                &["xtest(\"shows\")"]
+            ),
         ]),
         [(
             "the change takes away 4 tests and adds 3: fewer in src/list.rs, ui/list.test.ts"
                 .to_owned(),
-            "put the tests back; taking a test away is a person's decision, so otherwise a person merges the change on the forge"
-                .to_owned()
+            String::new()
         )]
+    );
+    assert_eq!(
+        shaped_found("mergelint/tests-not-removed", Options::new(), |change| {
+            change.lines = Some(Ok(vec![changed(
+                "list_test.go",
+                &[],
+                &["func TestShows(t *testing.T) {"],
+            )]));
+        })[0]
+            .0,
+        "the change takes away 1 test and adds 0: fewer in list_test.go; taking a test away is a person's decision, so mergelint does not land the change, and a person merges it on the forge; if that was not meant, put the tests back"
     );
     assert_eq!(
         judged(vec![changed(
@@ -1691,7 +1731,7 @@ fn a_change_takes_away_no_more_tests_than_it_adds_wherever_they_move() {
                 &["func TestShows(t *testing.T) {"],
             )]));
         }),
-        [mergelint_model::Role::Author]
+        [mergelint_model::Role::Nobody]
     );
     assert_eq!(
         judged(vec![
@@ -1893,7 +1933,7 @@ fn a_line_that_silences_a_linter_is_found_in_the_languages_it_knows() {
             change.lines = Some(Ok(vec![added(path, &[line])]));
         })
         .into_iter()
-        .map(|(message, _)| message)
+        .map(|found| before_the_decision(found).0)
         .collect::<Vec<_>>()
     };
     for (path, line) in [
@@ -1963,14 +2003,14 @@ fn a_line_that_silences_a_linter_is_found_in_the_languages_it_knows() {
         shaped_found("mergelint/lints-not-silenced", Options::new(), |change| {
             change.lines = Some(Ok(vec![added("src/list.rs", &["#[allow(dead_code)]"])]));
         })[0]
-            .1,
-        "take it out and fix what the linter found; silencing a linter is a person's decision, so otherwise a person merges the change on the forge"
+            .0,
+        "the change silences linters: src/list.rs adds `#[allow(dead_code)]`; silencing a linter is a person's decision, so mergelint does not land the change, and a person merges it on the forge; if that was not meant, take it out and fix what the linter found"
     );
     assert_eq!(
         owed("mergelint/lints-not-silenced", Options::new(), |change| {
             change.lines = Some(Ok(vec![added("src/list.rs", &["#[allow(dead_code)]"])]));
         }),
-        [mergelint_model::Role::Author]
+        [mergelint_model::Role::Nobody]
     );
     assert!(
         shaped_found("mergelint/lints-not-silenced", Options::new(), |change| {

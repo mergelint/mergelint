@@ -343,9 +343,12 @@ the merge. It does not mean you may skip a step the user asked for.
 - Never pass `--outside` unless the user has said to run that pull request.
 - Never skip, ignore, focus or delete a test to get a check to pass. When
   `mergelint/tests-not-skipped` names a line, or `mergelint/tests-not-removed`
-  says tests were taken away, put them back, or tell the user why they
-  cannot stay and let them decide. The same goes for a linter silenced, which
-  `mergelint/lints-not-silenced` finds: fix what the linter found instead.
+  says tests were taken away, the finding is owed by nobody: it is a
+  person's decision. If you did not mean it, put them back. If the task
+  needs it, leave it, tell the user why, and let them merge the change or
+  approve it. The same goes for a linter silenced, which
+  `mergelint/lints-not-silenced` finds: fix what the linter found instead,
+  unless the user asked for it.
 - Never approve a pull request on the forge, even when the account you work
   through may. An approval is a person's decision, and one of the `people`
   of `mergelint/rules-not-loosened`, or of a rule that requires `approval`,
