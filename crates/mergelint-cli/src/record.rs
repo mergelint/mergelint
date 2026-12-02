@@ -3,7 +3,7 @@ use crate::forge::Forge;
 use crate::oracle;
 use mergelint_adapter_local::Local;
 use mergelint_config::Config;
-use mergelint_model::{Sha, Verdict};
+use mergelint_model::{Message, Sha, Verdict};
 use mergelint_runtime::{
     Askers, Bench, CheckError, Dock, Hold, How, Landing, Readying, Started, land as land_change,
     ready as ready_change, submit as submit_change, verdict as record_verdict, verify_start,
@@ -160,9 +160,21 @@ pub fn render_started(started: &Started, reference: &str, by: &str) -> Result<St
     }
 }
 
-pub fn land(reference: &str, by: Option<&str>) -> Result<Landing, String> {
+pub fn land(reference: &str, by: Option<&str>, message: Option<&str>) -> Result<Landing, String> {
+    let message = match message {
+        Some(file) => Some(
+            std::fs::read_to_string(file)
+                .map_err(|error| format!("the message in {file} could not be read: {error}"))
+                .and_then(|text| {
+                    Message::parse(&text).map_err(|reason| {
+                        format!("the message in {file} cannot be landed with: {reason}")
+                    })
+                })?,
+        ),
+        None => None,
+    };
     judged_here(reference, |dock, reference, config| {
-        land_change(dock, reference, by, config)
+        land_change(dock, reference, by, config, message.as_ref())
     })
 }
 

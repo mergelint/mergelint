@@ -2,8 +2,8 @@ use crate::Askers;
 use crate::card;
 use mergelint_config::{Config, LandMessage};
 use mergelint_engine::{Report, Ruleset, evaluate};
-use mergelint_model::{Change, Record, RecordKind, Role, Scope, Severity, Sha};
-use mergelint_ports::{ChangeSource, Lander, Merging, RecordWriter};
+use mergelint_model::{Change, Message, Record, RecordKind, Role, Scope, Severity, Sha};
+use mergelint_ports::{ChangeSource, Lander, Merging, RecordWriter, Title};
 
 use crate::check::*;
 
@@ -55,7 +55,11 @@ pub fn ready(dock: Dock<'_>, reference: &str) -> Result<Readying, CheckError> {
     Ok(Readying::Marked(change.head))
 }
 
-fn landing_message(change: &Change, config: &Config) -> (Option<String>, Option<String>) {
+fn landing_message<'a>(
+    change: &'a Change,
+    config: &Config,
+    given: Option<&'a Message>,
+) -> (Option<Title<'a>>, Option<String>) {
     let evidence = change.evidence(config.carries);
     let trailers: Vec<String> = evidence
         .checks
@@ -83,12 +87,21 @@ fn landing_message(change: &Change, config: &Config) -> (Option<String>, Option<
         (text, false) if ends_in_trailers(text) => Some(format!("{text}\n{trailers}")),
         (text, false) => Some(format!("{text}\n\n{trailers}")),
     };
+    if rebases(config) {
+        return (None, None);
+    }
+    if let Some(given) = given {
+        return (Some(Title::Given(&given.title)), joined(&given.body));
+    }
     match config.land_message {
-        _ if config.land_method.as_deref() == Some("rebase") => (None, None),
         LandMessage::ForgeDefault => (None, None),
         LandMessage::Records => (None, joined("")),
-        LandMessage::PullRequest => (Some(change.title.clone()), joined(&change.body)),
+        LandMessage::PullRequest => (Some(Title::Change(&change.title)), joined(&change.body)),
     }
+}
+
+fn rebases(config: &Config) -> bool {
+    config.land_method.as_deref() == Some("rebase")
 }
 
 fn ends_in_trailers(text: &str) -> bool {
@@ -112,8 +125,12 @@ pub fn land(
     reference: &str,
     by: Option<&str>,
     config: &Config,
+    message: Option<&Message>,
 ) -> Result<Landing, CheckError> {
     let by = named(by)?;
+    if message.is_some() && rebases(config) {
+        return Err(CheckError::MessageWithRebase);
+    }
     dock.lander.admits(reference).map_err(CheckError::Source)?;
     let change = crate::proposed(dock.changes, reference).map_err(CheckError::Source)?;
     let change = crate::collected(dock.askers, dock.changes, reference, dock.rules, &change);
@@ -122,13 +139,13 @@ pub fn land(
     if report.blocked() {
         return Ok(Landing::Refused(report));
     }
-    let (title, message) = landing_message(&change, config);
+    let (title, message) = landing_message(&change, config, message);
     let merging = Merging {
         method: config.land_method.as_deref(),
-        title: title.as_deref(),
+        title,
         message: message.as_deref(),
     };
-    let head = change.head;
+    let head = change.head.clone();
     let landed_as = dock
         .lander
         .land(reference, &head, &merging)

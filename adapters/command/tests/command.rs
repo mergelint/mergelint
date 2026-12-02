@@ -469,7 +469,9 @@ fn the_command_is_given_the_title_and_message_of_the_landing_commit_on_standard_
             &head,
             &mergelint_ports::Merging {
                 method: Some("squash"),
-                title: Some("fix(list): stop the flicker"),
+                title: Some(mergelint_ports::Title::Change(
+                    "fix(list): stop the flicker",
+                )),
                 message: Some("Mergelint-Record: mergelint-checks sha=b result=pass"),
             },
         )

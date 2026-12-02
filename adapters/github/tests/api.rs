@@ -1852,21 +1852,31 @@ fn a_read_back_that_finds_another_head_merged_or_cannot_say_where_the_branch_is_
 
 #[test]
 fn a_pull_request_lands_with_the_title_and_message_it_is_given() {
+    use mergelint_ports::Title;
     let merged = json!({ "merged": true, "sha": "e".repeat(40) });
-    let (url, heard) = http(vec![("200 OK", merged.to_string())]).unwrap();
-    api(&url)
-        .land(
-            "7",
-            &at_head(),
-            &mergelint_ports::Merging {
-                method: Some("squash"),
-                title: Some("fix(list): stop the flicker"),
-                message: Some(
-                    "It flickered.\n\nMergelint-Record: mergelint-checks sha=b result=pass",
-                ),
-            },
-        )
-        .unwrap();
+    let (url, heard) = http(vec![
+        ("200 OK", merged.to_string()),
+        ("200 OK", merged.to_string()),
+    ])
+    .unwrap();
+    for title in [
+        Title::Change("fix(list): stop the flicker"),
+        Title::Given("fix: stop the flicker"),
+    ] {
+        api(&url)
+            .land(
+                "7",
+                &at_head(),
+                &mergelint_ports::Merging {
+                    method: Some("squash"),
+                    title: Some(title),
+                    message: Some(
+                        "It flickered.\n\nMergelint-Record: mergelint-checks sha=b result=pass",
+                    ),
+                },
+            )
+            .unwrap();
+    }
     let heard = heard.join().unwrap();
     assert_eq!(
         sent(&heard[0]),
@@ -1876,6 +1886,11 @@ fn a_pull_request_lands_with_the_title_and_message_it_is_given() {
             "commit_title": "fix(list): stop the flicker (#7)",
             "commit_message": "It flickered.\n\nMergelint-Record: mergelint-checks sha=b result=pass"
         })
+    );
+    assert_eq!(
+        sent(&heard[1])["commit_title"],
+        "fix: stop the flicker",
+        "a title given is sent as it is, without the number"
     );
 }
 

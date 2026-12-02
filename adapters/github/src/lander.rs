@@ -1,4 +1,5 @@
 use super::*;
+use mergelint_ports::Title;
 
 const DRAFT: &str = "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { id isDraft headRefOid } } }";
 const READY: &str = "mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { pullRequest { isDraft } } }";
@@ -65,8 +66,12 @@ impl Lander for Github {
                 if let Some(method) = merging.method {
                     asked["merge_method"] = json!(method);
                 }
-                if let Some(title) = merging.title {
-                    asked["commit_title"] = json!(format!("{title} (#{number})"));
+                match merging.title {
+                    Some(Title::Change(title)) => {
+                        asked["commit_title"] = json!(format!("{title} (#{number})"));
+                    }
+                    Some(Title::Given(title)) => asked["commit_title"] = json!(title),
+                    None => {}
                 }
                 if let Some(message) = merging.message {
                     asked["commit_message"] = json!(message);
