@@ -815,6 +815,7 @@ pub(crate) fn shaped(node: &Value, head: Head) -> Value {
         "files": nodes(&node["files"]),
         "statusCheckRollup": head.checks,
         "isDraft": node["isDraft"],
+        "state": node["state"],
         "baseRefName": node["baseRefName"],
         "defaultBranch": node["baseRepository"]["defaultBranchRef"]["name"],
         "labels": nodes(&node["labels"])

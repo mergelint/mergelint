@@ -1337,6 +1337,65 @@ fn a_draft_a_held_pull_request_and_one_stacked_on_another_branch_are_stopped_whe
 }
 
 #[test]
+fn a_closed_or_merged_pull_request_is_not_judged() {
+    let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "closed").unwrap();
+    github_cli(&folder.join("tools"), &folder).unwrap();
+    fs::write(
+        folder.join("mergelint.toml"),
+        "extends = [\"mergelint/recommended\"]\n",
+    )
+    .unwrap();
+    let mut pull = Pull::at(&"b".repeat(40));
+    pull.comments = vec![
+        comment("hubot", "MEMBER", &checks().1, "00"),
+        comment("hubot", "MEMBER", &verdict("PASS"), "01"),
+    ];
+    for (state, said) in [
+        (
+            "MERGED",
+            "mergelint: the change 7 is merged already: nothing is left to judge, record or land\n",
+        ),
+        (
+            "CLOSED",
+            "mergelint: the change 7 is closed: reopen it to judge, record or land it\n",
+        ),
+    ] {
+        pull.state = state.to_owned();
+        fs::write(folder.join("graphql.json"), pull.reply()).unwrap();
+        let head = "b".repeat(40);
+        let commands: [&[&str]; 7] = [
+            &["can-merge", "7"],
+            &["next", "7"],
+            &["land", "7"],
+            &["ready", "7"],
+            &["submit", "7", "--by", "worker"],
+            &["verify-start", "7", "--by", "verifier"],
+            &["verdict", "7", "PASS", "--by", "verifier", "--head", &head],
+        ];
+        for command in commands {
+            let output = at(&folder, &[], command);
+            assert_eq!(
+                (
+                    output.status.code(),
+                    text(output.stdout),
+                    text(output.stderr)
+                ),
+                (Some(3), String::new(), said.to_owned()),
+                "{command:?} {state}"
+            );
+        }
+        assert!(!folder.join("posted").exists());
+        assert!(!folder.join("merged").exists());
+    }
+    pull.state = "OPEN".to_owned();
+    fs::write(folder.join("graphql.json"), pull.reply()).unwrap();
+    assert_eq!(
+        text(at(&folder, &[], &["can-merge", "7"]).stdout),
+        "can merge\n"
+    );
+}
+
+#[test]
 fn a_draft_is_verified_first_and_marked_ready_last_and_never_while_something_is_owed() {
     let config = "extends = [\"mergelint/recommended\"]\n\n[rules]\n\"mergelint/not-draft\" = \"error\"\n\"mergelint/ci-passes\" = \"error\"\n";
     let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "ready").unwrap();

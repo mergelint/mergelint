@@ -114,6 +114,7 @@ struct Forge {
     takes_records: bool,
     landed: RefCell<Vec<String>>,
     draft: bool,
+    state: mergelint_model::State,
     readied: RefCell<Vec<String>>,
     written: RefCell<Vec<String>>,
     amended: RefCell<Vec<String>>,
@@ -173,6 +174,7 @@ impl ChangeSource for Forge {
             span: self.span.clone(),
             proposed: mergelint_model::Proposed {
                 draft: self.draft,
+                state: self.state,
                 ..mergelint_model::Proposed::default()
             },
             loosens: Vec::new(),
@@ -373,6 +375,7 @@ fn forge(head: &str) -> Forge {
         takes_records: true,
         landed: RefCell::new(Vec::new()),
         draft: false,
+        state: mergelint_model::State::Open,
         readied: RefCell::new(Vec::new()),
         written: RefCell::new(Vec::new()),
         amended: RefCell::new(Vec::new()),
@@ -421,6 +424,27 @@ fn bench<'a>(forge: &'a Forge, desk: &'a Desk) -> Bench<'a> {
 
 const PASSING: &str = "[checks.lint]\nrun = \"lint .\"\n\n[checks.test]\nrun = \"test all\"\n";
 const FAILING: &str = "[checks.lint]\nrun = \"broken lint\"\n\n[checks.test]\nrun = \"test all\"\n\n[checks.types]\nrun = \"broken types\"\n";
+
+#[test]
+fn a_merged_pull_request_is_not_checked_and_nothing_is_run_or_written() {
+    let mut forge = forge("b");
+    forge.state = mergelint_model::State::Merged;
+    let desk = desk("b", true);
+    let refused = check(
+        bench(&forge, &desk),
+        "7",
+        &parse(PASSING).unwrap(),
+        false,
+        Told::default(),
+    )
+    .unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "the change 7 is merged already: nothing is left to judge, record or land"
+    );
+    assert!(desk.ran.borrow().is_empty());
+    assert!(forge.written.borrow().is_empty());
+}
 
 #[test]
 fn every_declared_check_runs_and_a_pass_is_recorded_at_the_head() {

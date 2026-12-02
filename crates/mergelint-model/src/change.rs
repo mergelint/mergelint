@@ -134,6 +134,15 @@ pub struct Proposed {
     pub approvals: Vec<Approval>,
     pub from_outside: bool,
     pub behind: Option<Result<u64, String>>,
+    pub state: State,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum State {
+    #[default]
+    Open,
+    Closed,
+    Merged,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

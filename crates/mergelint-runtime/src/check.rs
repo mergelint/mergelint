@@ -575,10 +575,7 @@ pub(crate) fn at_head(bench: Bench<'_>, reference: &str) -> Result<Change, Check
     if !bench.machine.checkout.clean().map_err(CheckError::Local)? {
         return Err(CheckError::Dirty(checkout));
     }
-    let change = bench
-        .changes
-        .change(reference)
-        .map_err(CheckError::Source)?;
+    let change = crate::proposed(bench.changes, reference).map_err(CheckError::Source)?;
     if change.head != checkout {
         return Err(CheckError::NotAtHead {
             head: change.head,
@@ -593,10 +590,7 @@ pub(crate) fn verified_head(
     reference: &str,
     verified: &Sha,
 ) -> Result<Change, CheckError> {
-    let change = bench
-        .changes
-        .change(reference)
-        .map_err(CheckError::Source)?;
+    let change = crate::proposed(bench.changes, reference).map_err(CheckError::Source)?;
     if &change.head != verified {
         return Err(CheckError::NotTheHeadVerified {
             head: change.head,

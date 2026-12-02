@@ -19,6 +19,7 @@ pub struct Pull {
     pub commits: u64,
     pub merged_at: Option<String>,
     pub draft: bool,
+    pub state: String,
     pub labels: Vec<String>,
     pub into: String,
     pub reviews: Vec<Value>,
@@ -49,6 +50,7 @@ impl Pull {
             commits: 1,
             merged_at: None,
             draft: false,
+            state: "OPEN".to_owned(),
             labels: Vec::new(),
             into: "main".to_owned(),
             reviews: Vec::new(),
@@ -72,6 +74,7 @@ impl Pull {
             "title": self.title,
             "body": self.body,
             "isDraft": self.draft,
+            "state": self.state,
             "baseRefName": self.into,
             "baseRepository": { "defaultBranchRef": { "name": "main" } },
             "labels": {

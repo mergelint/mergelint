@@ -70,7 +70,9 @@ commits were pushed to a branch, naming the last one names all three. When that
 is 300 files or more, mergelint refuses and asks for a pull request.
 
 A pull request opened from a fork is named by its number or URL, never by its
-branch. A branch name has to match exactly, letter case included.
+branch. A branch name has to match exactly, letter case included. A pull
+request that is closed or merged is not judged, recorded on or landed: the
+command exits `3` and says which it is.
 
 The commands read and write on the repository the `origin` remote points at,
 or the one `GITHUB_REPOSITORY` names as `owner/name`, with the token in

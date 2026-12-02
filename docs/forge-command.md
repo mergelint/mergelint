@@ -66,6 +66,10 @@ the approval of one of its `people` at the head. `"from_outside"` is optional,
 false when left out: true when the change was proposed by an account that may
 not write to the repository, so that `mergelint check` runs its checks only
 with `--outside`. Leave it out only where nobody else can propose a change.
+`"state"` is optional, `"open"` when left out: `"closed"` or `"merged"` for a
+change that was closed or merged, which mergelint then neither judges nor
+records on nor lands; `audit` reads the changes `merged` gives as merged
+whatever they say.
 `"behind"` is optional: how many commits of the default branch the head
 does not have, a whole number. `mergelint/up-to-date` reads it, and stops
 the change when it is left out, since nobody can say the head is current.
