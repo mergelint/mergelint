@@ -1568,11 +1568,26 @@ fn a_rule_whose_command_runs_at_land_is_left_until_then_and_judges_the_change_as
     assert_eq!(
         text(judged.stdout),
         format!(
-            "warn   team/merged  not judged here: `{}` runs only in `mergelint land`\ncan merge\n",
+            "warn   team/merged  not judged here: `{}` runs only in `mergelint land` and `mergelint can-merge --at land`\ncan merge\n",
             finds.display()
         )
     );
     assert_eq!(ran(), 0);
+    let rehearsed = asked_where_prepared(
+        "rule-at-land",
+        Some(&config(&finds)),
+        &records,
+        &["can-merge", "7", "--at", "land"],
+    );
+    assert_eq!(
+        (rehearsed.status.code(), text(rehearsed.stdout)),
+        (
+            Some(1),
+            "error  team/merged  it does not compile merged\ncannot merge\n".to_owned()
+        )
+    );
+    assert!(!folder.join("merged").exists());
+    assert_eq!(ran(), 1);
     let refused = asked_where_prepared(
         "rule-at-land",
         Some(&config(&finds)),
@@ -1585,7 +1600,7 @@ fn a_rule_whose_command_runs_at_land_is_left_until_then_and_judges_the_change_as
         "error  team/merged  it does not compile merged\ncannot merge\nnothing was landed\n"
     );
     assert!(!folder.join("merged").exists());
-    assert_eq!(ran(), 1);
+    assert_eq!(ran(), 2);
     let landed = asked_where_prepared(
         "rule-at-land",
         Some(&config(&clean)),
@@ -1595,7 +1610,14 @@ fn a_rule_whose_command_runs_at_land_is_left_until_then_and_judges_the_change_as
     let said = text(landed.stdout);
     assert!(said.starts_with("landed "), "{said}");
     assert!(folder.join("merged").exists());
-    assert_eq!(ran(), 2);
+    assert_eq!(ran(), 3);
+    let elsewhere = asked_where_prepared(
+        "rule-at-land",
+        Some(&config(&clean)),
+        &records,
+        &["can-merge", "7", "--at", "merge"],
+    );
+    assert_eq!(elsewhere.status.code(), Some(2));
 }
 
 #[test]

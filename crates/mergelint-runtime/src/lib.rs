@@ -253,6 +253,25 @@ pub fn judge(
     registry: &Registry,
     config: &Config,
 ) -> Result<Judged, JudgeError> {
+    judged(outside, reference, registry, config, Stage::Judging)
+}
+
+pub fn judge_as_landing(
+    outside: Outside<'_>,
+    reference: &str,
+    registry: &Registry,
+    config: &Config,
+) -> Result<Judged, JudgeError> {
+    judged(outside, reference, registry, config, Stage::Landing)
+}
+
+fn judged(
+    outside: Outside<'_>,
+    reference: &str,
+    registry: &Registry,
+    config: &Config,
+    stage: Stage,
+) -> Result<Judged, JudgeError> {
     let ruleset = resolve(registry, config)?;
     let change = proposed(outside.changes, reference).map_err(JudgeError::Source)?;
     let change = collected(
@@ -262,7 +281,7 @@ pub fn judge(
         &ruleset,
         &change,
     );
-    let answers = asked(outside.askers, &ruleset, &change, Stage::Judging);
+    let answers = asked(outside.askers, &ruleset, &change, stage);
     let since = since_last_verdict(
         outside.changes,
         reference,

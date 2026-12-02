@@ -55,9 +55,11 @@ Commands:
                             Record that <name> has started verifying the head,
                             so that another verifier waits; says no when someone
                             else already has
-  can-merge <change> [--json]
+  can-merge <change> [--json] [--at land]
                             Judge a change by the rules in the default branch's
-                            mergelint.toml; --json prints the findings as JSON
+                            mergelint.toml; --json prints the findings as JSON,
+                            --at land runs the rules left for land too, as land
+                            would, and merges nothing
   ready <change>            Mark a draft pull request ready for review once nothing
                             the author or a verifier owes stops it
   land <change> [--by <name>]
@@ -116,13 +118,18 @@ fn main() -> ExitCode {
             Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
         },
         ["can-merge", rest @ ..] => {
-            let Some((given, plain)) = options(rest, &[], &["--json"]) else {
+            let Some((given, plain)) = options(rest, &["--at"], &["--json"]) else {
                 return fail(USAGE, USAGE_ERROR);
             };
             let [reference] = plain.as_slice() else {
                 return fail(USAGE, USAGE_ERROR);
             };
-            match can_merge::judge(reference) {
+            let landing = match given.value("--at") {
+                None => false,
+                Some("land") => true,
+                Some(_) => return fail(USAGE, USAGE_ERROR),
+            };
+            match can_merge::judge_at(reference, landing) {
                 Ok(judged) => {
                     let text = if given.has("--json") {
                         can_merge::render_json(&judged)
