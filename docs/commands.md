@@ -265,7 +265,8 @@ reverify = "since-last-verdict"
   verified as a change to the docs.
 - `verdict` writes `after=<that commit>` and the depth of what changed since,
   and says which it recorded: `recorded <verdict> at <sha> by <name>, about
-  what changed since <commit>` or `…, about the whole change`. `--whole`
+  what changed since <commit>` or `…, about the whole change`, without
+  ` by <name>` when no name is given. `--whole`
   records a verdict about the whole change all the same. When the forge does not answer what
   changed since that commit, `verdict` records nothing rather than a verdict
   about the whole change.

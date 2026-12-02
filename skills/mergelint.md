@@ -289,7 +289,7 @@ land it another way, and do not split the change to get past it. A finding
 that says a rule `keeps the change for a person to decide` is the same: tell
 the user who may approve it, and wait. So is one that says skipping a test,
 taking a test away or silencing a linter `is a person's decision`, unless
-you did not mean it: then take it out.
+you did not mean it: then undo it as the finding says.
 A warning `not judged here: ... runs only in mergelint land and mergelint
 can-merge --at land` names a rule left for `land`: `can merge` without
 `--at land` does not promise that one, and `land` refuses with its findings
