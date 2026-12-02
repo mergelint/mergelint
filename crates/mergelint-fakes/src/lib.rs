@@ -6,13 +6,12 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::ThreadId;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-const NOTHING_MORE_IS_COMING: Duration = Duration::from_secs(20);
+const A_CALLER_THAT_STALLS: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Heard {
@@ -21,7 +20,7 @@ pub struct Heard {
 }
 
 fn answer(mut stream: TcpStream, status: &str, reply: &str) -> io::Result<Heard> {
-    stream.set_read_timeout(Some(NOTHING_MORE_IS_COMING))?;
+    stream.set_read_timeout(Some(A_CALLER_THAT_STALLS))?;
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut head = String::new();
     let mut length = 0;
@@ -50,34 +49,33 @@ fn answer(mut stream: TcpStream, status: &str, reply: &str) -> io::Result<Heard>
     })
 }
 
-fn wakes_when_nobody_calls(address: SocketAddr, called: Receiver<()>, given_up: Arc<AtomicBool>) {
-    loop {
-        match called.recv_timeout(NOTHING_MORE_IS_COMING) {
-            Ok(()) => {}
-            Err(RecvTimeoutError::Disconnected) => return,
-            Err(RecvTimeoutError::Timeout) => {
-                given_up.store(true, Ordering::SeqCst);
-                let _ = TcpStream::connect(address);
-                return;
-            }
-        }
+#[derive(Debug)]
+pub struct Listening {
+    address: SocketAddr,
+    done: Arc<AtomicBool>,
+    serving: JoinHandle<Vec<Heard>>,
+}
+
+impl Listening {
+    pub fn join(self) -> thread::Result<Vec<Heard>> {
+        self.done.store(true, Ordering::SeqCst);
+        let _ = TcpStream::connect(self.address);
+        self.serving.join()
     }
 }
 
-pub fn http(replies: Vec<(&'static str, String)>) -> io::Result<(String, JoinHandle<Vec<Heard>>)> {
+pub fn http(replies: Vec<(&'static str, String)>) -> io::Result<(String, Listening)> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = listener.local_addr()?;
-    let (calls, called) = mpsc::channel();
-    let given_up = Arc::new(AtomicBool::new(false));
-    let giving_up = Arc::clone(&given_up);
-    thread::spawn(move || wakes_when_nobody_calls(address, called, giving_up));
-    let heard = thread::spawn(move || {
+    let done = Arc::new(AtomicBool::new(false));
+    let told = Arc::clone(&done);
+    let serving = thread::spawn(move || {
         let mut heard = Vec::new();
         for (status, reply) in replies {
             let Ok((stream, _)) = listener.accept() else {
                 break;
             };
-            if given_up.load(Ordering::SeqCst) || calls.send(()).is_err() {
+            if told.load(Ordering::SeqCst) {
                 break;
             }
             match answer(stream, status, &reply) {
@@ -87,7 +85,14 @@ pub fn http(replies: Vec<(&'static str, String)>) -> io::Result<(String, JoinHan
         }
         heard
     });
-    Ok((format!("http://{address}"), heard))
+    Ok((
+        format!("http://{address}"),
+        Listening {
+            address,
+            done,
+            serving,
+        },
+    ))
 }
 
 static CLAIMED: Mutex<BTreeMap<PathBuf, ThreadId>> = Mutex::new(BTreeMap::new());

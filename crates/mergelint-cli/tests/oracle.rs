@@ -1,15 +1,14 @@
 #![cfg(unix)]
 
 use mergelint_fakes::github::Pull;
-use mergelint_fakes::{Heard, fresh_folder, github_cli, http};
+use mergelint_fakes::{Listening, fresh_folder, github_cli, http};
 use std::fs;
 use std::net::TcpListener;
 use std::process::{Command, Output};
-use std::thread::JoinHandle;
 
 const RULE: &str = "[rule.\"team/says-why\"]\nsummary = \"The description says why.\"\nask = \"Does this say why the change is needed?\"\notherwise = \"the description does not say why\"\n";
 
-fn jev(probability: &str) -> (String, JoinHandle<Vec<Heard>>) {
+fn jev(probability: &str) -> (String, Listening) {
     let reply =
         format!("{{\"answers\":{{\"answer\":{{\"type\":\"noul\",\"noul\":{probability}}}}}}}");
     let (url, heard) = http(vec![("200 OK", reply)]).unwrap();
