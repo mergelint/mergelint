@@ -5,8 +5,8 @@
 | `mergelint audit [--limit <n>]` | judges the last changes that reached the default branch, with or without a pull request, by today's rules and counts what stops them | built |
 | `mergelint stats [--limit <n>] [--json] [--compare <commit> \| --check]` | how the last changes that reached the default branch went: verdicts that failed first, how long from the first checks to landing, the files most touched, what the checks cost and catch, reverts, CI that failed after landing; split at a commit, or weighed against a budget | built |
 | `mergelint can-merge <change> [--json] [--at land]` | judges one change by the rules in the default branch's `mergelint.toml` | built |
-| `mergelint check` | runs the checks in `mergelint.toml` on this checkout as it is; records nothing | built |
-| `mergelint check <change> [--by <name>] [--replaces <commit>]` | runs them on the change's head and records the result, and with `--by` who the author is | built |
+| `mergelint check [--only <names>] [--fresh] [--show]` | runs the checks in `mergelint.toml` on this checkout as it is; records nothing | built |
+| `mergelint check <change> [--by <name>] [--replaces <commit>] [--only <names>] [--fresh] [--show] [--outside]` | runs them on the change's head and records the result, and with `--by` who the author is | built |
 | `mergelint submit <change> --by <name>` | records who the author of the change is | built |
 | `mergelint verdict <change> <verdict> [--by <name>] [--notes <file>] [--whole] [--head <commit>]` | records a verdict at the change's head, with what was verified | built |
 | `mergelint verify-start <change> --by <name> [--take-over]` | records that a verifier has started on the change's head, so that another one waits | built |
@@ -23,7 +23,7 @@
 | `mergelint why <change>` | explains each finding | planned |
 | `mergelint status` | where every open change stands | planned |
 | `mergelint answer` | records a verifier's answer to a question a rule asks | planned |
-| `mergelint approve` / `reject` | a person's decision where the forge has no review to give it, through a path only a person has; see [open-questions.md](open-questions.md) | planned |
+| `mergelint approve` / `reject` | a person's decision where the forge has no review to give it, through a path only a person has; see [open-questions.md](open-questions.md) | undecided |
 | `mergelint dashboard` | the same facts in a terminal UI | planned |
 
 ## What a change is
@@ -264,9 +264,9 @@ reverify = "since-last-verdict"
   paths that changed since, so a fix to the docs after a full verification is
   verified as a change to the docs.
 - `verdict` writes `after=<that commit>` and the depth of what changed since,
-  and says which it recorded: `recorded <verdict> at <sha>, about what changed
-  since <commit>` or `…, about the whole change`. `--whole` records a verdict
-  about the whole change all the same. When the forge does not answer what
+  and says which it recorded: `recorded <verdict> at <sha> by <name>, about
+  what changed since <commit>` or `…, about the whole change`. `--whole`
+  records a verdict about the whole change all the same. When the forge does not answer what
   changed since that commit, `verdict` records nothing rather than a verdict
   about the whole change.
 - On a pull request the earlier verdict is in the same thread. For a commit
@@ -454,7 +454,7 @@ Rules that ask, each off until a repository turns it on:
 | Code | Meaning |
 | --- | --- |
 | `0` | done; for `can-merge`, the change can merge; for `check`, every check passed, or with `--only` none of those named is for the change; for `land`, the change is landed |
-| `1` | the change cannot merge, and `land` landed nothing; for `check`, a check failed; for `verify-start`, another verifier has the head |
+| `1` | the change cannot merge, and `land` landed nothing; for `check`, a check failed; for `verify-start`, another verifier has the head; for `ready`, something is still owed; for `stats --check`, a line of the budget is over; for `doctor`, something is to fix |
 | `2` | the command line was not understood, a verdict that is not one of the five included |
 | `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the change could not be read or is a pull request closed or merged, the checkout is not clean or not at the head |
 
@@ -573,10 +573,11 @@ or `1`, so a script or an agent's loop can stop on it. Without a `[budget]`
 the exit code is `3`. `--check` and `--compare` do not go together.
 
 With `--json`, the same as one object: `changes`, `unread`, `failed_first`,
-`carried`; `spans` with `to_land`, `to_verdict` and `verdict_to_land`, each
-`{"median", "longest", "of"}` in seconds or `null`; `depths` and `hotspots` as
-lists; and `rounds`, one entry for each change read, with its `verdicts`,
-`fails`, `depth`, `carried` and its three times in seconds or `null`;
+`carried`; `spans` with `to_land`, `to_verdict`, `verdict_to_land` and
+`checks`, each `{"median", "longest", "of"}` in seconds or `null`; `depths`
+and `hotspots` as lists; and `rounds`, one entry for each change read, with
+its `change`, `title`, `verdicts`, `fails`, `depth`, `carried` and its three
+times in seconds or `null`;
 `checks`, one entry for each check with a time recorded: `check`, `runs`,
 `total_ms`, `median_ms`, `ninetieth_ms`, `slowest_ms`, `failed`,
 `changes_failed` and `unproven`; `verdicts` and `built_on`; and `reverts`,
@@ -709,7 +710,7 @@ instead of the lines; the exit code is the same:
         "kind": "checks",
         "sha": "4f0c...",
         "passed": true,
-        "by": "worker",
+        "by": "octo",
         "account": "octo",
         "comment": "IC_kwDO...",
         "check": null,
@@ -719,7 +720,6 @@ instead of the lines; the exit code is the same:
         "replaces": null,
         "ms": 81234,
         "fields": {
-          "by": "worker",
           "ms": "81234",
           "result": "pass",
           "sha": "4f0c...",
@@ -773,8 +773,9 @@ worth building on, `after`, the commit of that verdict, `commits`, how many
 came since, and the `depth` and `ask` for what changed since, or `null`.
 
 Each record gives its `kind`, the `sha` it is about, `passed` for checks,
-`verdict` for a verdict, `from` for a start and `as` for a landing, `by`, the
-account that wrote it, the forge's id of the comment it is in, and what it
+`verdict` for a verdict, `from` for a start and `as` for a landing; `by`, the
+agent it names, or the account that wrote it when it names none; `account`,
+that account; `comment`, the forge's id of the comment it is in; and what it
 says of `check`, `depth`, `since`, `after`, `replaces` and `ms`, `null` when
 it says nothing. `fields` holds every `key=value` of its line as written,
 keys mergelint does not know included, such as `evidence=`, and a value in
@@ -821,10 +822,10 @@ and a summary, as in `fix(list): stop the flicker`. The type is one of
 `chore` and `revert`, or of those `types = "feat, fix, docs"` names, joined
 by commas, in any case; a `types` that names none leaves the usual ones.
 `scope = false` refuses a scope and `breaking = false` refuses the `!`, for a
-repository whose titles are only `type: summary`. A
-commit without a pull request is titled by the first line of its message as
-GitHub gives it, cut at about seventy characters, which leaves a type and
-scope of the usual length whole.
+repository whose titles are only `type: summary`. A commit without a pull
+request is titled by the first line of its message as GitHub gives it, cut
+at about seventy characters, which leaves a type and scope of the usual
+length whole.
 
 `mergelint/small-change`, off unless the repository turns it on, stops a
 change that touches more than 30 paths, or than `max_paths = 12` says. A
@@ -894,7 +895,7 @@ change the same way, since nobody can say it skips nothing; so do lines that
 could not be read at all. While one is left out, the lines read are not
 judged on their own, since a skip in them may have moved from it. `audit`
 judges it too: while it is on, the lines of each change `audit` lists are
-asked of the forge, one more request a change.
+asked of the forge, a request or more a change.
 
 `mergelint/tests-not-removed`, off unless the repository turns it on, stops a
 change that takes away more tests than it adds, counting the lines that
@@ -1190,17 +1191,15 @@ last line then lacks `; recorded` and standard error says why.
 Anything else is exit code `3`: the rules could not be resolved, the change
 could not be read, or the forge refused, and nothing is landed. When GitHub
 refuses the merge, or its answer is lost, as a timeout loses it, `land` reads
-back whether the change is in: a pull request merged at the head that was
-judged, or a default branch now at that commit, counts as landed, and is
-recorded as one, unless GitHub does not say which commit it landed as; then
-the message says so and nothing is recorded. Otherwise the message says the
-change is not in, and where it stands; when even that cannot be read, it says
-the change may be landed,
-to look before landing it again. One case is different: a forge that takes
-the request and does not say which commit the change landed as. The change
-may then be in, nothing is recorded on it, and the message says so. `land` needs an
-account that may merge, or push to the default branch, as the repository's own
-protections allow; mergelint asks for no more than the forge gives.
+back whether the change is in. A pull request merged at the head that was
+judged, or a default branch now at that commit, counts as landed and is
+recorded as one. If the change is not in, the message says where it stands;
+if even that cannot be read, it says the change may be landed: look before
+landing it again. When the forge, GitHub or a command, does not say which
+commit the change landed as, it may be in, nothing is recorded on it, and the
+message says so. `land` needs an account that may merge, or push to the
+default branch, as the repository's own protections allow; mergelint asks
+for no more than the forge gives.
 
 ## `mergelint ready <change>`
 
@@ -1315,8 +1314,9 @@ with it.
 Prints how every command is used, as a command line that is not understood
 does, but to standard output and with exit code `0`. With a command, prints
 only how that command is used: its options and what they do. `mergelint
-<command> --help`, or `-h` anywhere after the command, does the same. A
-command it does not know is a usage error.
+<command> --help`, or `-h` anywhere after the command, does the same, and so
+do `mergelint --help <command>` and `mergelint -h <command>`. A command it
+does not know is a usage error.
 
 `mergelint help config` prints every key `mergelint.toml` can hold, as a
 `mergelint.toml` that holds them all, each with a line on what it does. It
@@ -1427,15 +1427,16 @@ verified, in one of two ways:
   checkout of the repository; a verification that only reads the change needs
   no checkout of its head. It refuses when the change's head is any other
   commit by then, and does not ask the checkout to be clean or at the head;
-  `HEAD` as the change still names the commit checked out. The
-  `mergelint.toml` it reads is the one in the checkout it runs in, as for
-  every command.
+  `HEAD` as the change still names the commit checked out. The rules it
+  reads are those of the default branch's `mergelint.toml`, as for every
+  command that judges.
 
 Writes `mergelint-verdict sha=<head> verdict=<verdict>`, with `by=<name>` when
 given, as a comment on the pull request or the commit, and prints
-`recorded <verdict> at <sha>`. A name is letters, digits, hyphens, underscores
-and dots, and does not begin with a hyphen. When the repository names depths, the record also carries the depth
-this change is asked for, `depth=<name>`, and the comment says what that depth
+`recorded <verdict> at <sha>`, followed by ` by <name>` when one is given.
+A name is letters, digits, hyphens, underscores and dots, and does not begin
+with a hyphen. When the repository names depths, the record also carries the
+depth this change is asked for, `depth=<name>`, and the comment says what that depth
 asks. Where the repository lets a verdict build on an earlier one and one is
 there to build on, the record says `after=<commit>` and the verdict is about
 what changed since; `--whole` says the whole change was verified instead. See

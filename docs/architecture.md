@@ -219,12 +219,13 @@ it there, so a change that edits `mergelint.toml` is judged by the rules it
 would replace, and its own count once it lands. Only `[checks]` come from the
 checkout, because `mergelint check` runs the checks the change brings; a
 change that weakens a check still passes it, and `mergelint/rules-not-loosened`
-keeps it from landing until a person merges it or approves it. The forge is
-first reached as the default branch's `mergelint.toml` says as git has it
-here, at `refs/remotes/origin/HEAD`, and as the one in the directory says only
-when git shows the default branch has none; then as the default branch's says,
-as the forge has it. Where git cannot say, because `refs/remotes/origin/HEAD`
-is not set or mergelint runs below the top of the checkout, a
+keeps it from landing until a person merges it or approves it. To find the
+forge, mergelint first reads `[forge]` from the default branch's
+`mergelint.toml` as git has it here, at `refs/remotes/origin/HEAD`, or from
+the directory's file only when git shows the default branch has none. It then
+reads the default branch's file from that forge, and that file decides.
+Where git cannot say, because `refs/remotes/origin/HEAD` is not set or
+mergelint runs below the top of the checkout, a
 `mergelint.toml` that names a `[forge] command` is refused rather than run, and
 one that names none reaches GitHub. So a change that names a `[forge] command`
 of its own is not answered by it, nor runs it, until it lands. Until the default branch has a

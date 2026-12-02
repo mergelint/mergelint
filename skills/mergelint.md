@@ -74,8 +74,8 @@ branch. A branch name has to match exactly, letter case included. A pull
 request that is closed or merged is not judged, recorded on or landed: the
 command exits `3` and says which it is.
 
-The commands read and write on the repository the `origin` remote points at,
-or the one `GITHUB_REPOSITORY` names as `owner/name`, with the token in
+The commands read and write on the repository `GITHUB_REPOSITORY` names as
+`owner/name`, or else the one the `origin` remote points at, with the token in
 `GITHUB_TOKEN` or `GH_TOKEN` and otherwise through the GitHub CLI's login. A
 record you write goes there.
 
@@ -89,7 +89,7 @@ Every command ends with one line that is the answer, and an exit code:
 | Exit | Meaning |
 | --- | --- |
 | `0` | yes: checks passed, the record was written, the change can merge |
-| `1` | no: a check failed, the change cannot merge |
+| `1` | no: a check failed, the change cannot merge, `ready` found something still owed, `doctor` found something to fix |
 | `2` | you wrote the command wrong; read the usage it printed |
 | `3` | it could not run; the message says what to fix. This is never a yes |
 
@@ -287,7 +287,9 @@ the finding names people, approves the pull request at its head, after which
 `land` lands it. Tell the user what it loosens and who may approve it; do not
 land it another way, and do not split the change to get past it. A finding
 that says a rule `keeps the change for a person to decide` is the same: tell
-the user who may approve it, and wait.
+the user who may approve it, and wait. So is one that says skipping a test,
+taking a test away or silencing a linter `is a person's decision`, unless
+you did not mean it: then take it out.
 A warning `not judged here: ... runs only in mergelint land and mergelint
 can-merge --at land` names a rule left for `land`: `can merge` without
 `--at land` does not promise that one, and `land` refuses with its findings

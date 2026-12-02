@@ -189,4 +189,7 @@ Only `PASS` and `PASS+NOTES` pass. A verdict that could not run is never a pass.
 
 ## Covering the head
 
-A record covers the head when its `sha` is the head.
+A record covers the head when its `sha` is the head. Where `carry =
+"same-patch"` lets a verdict carry across a rebase, a verdict at the commit
+the head replaces, by the head's `replaces=`, covers it too; see "Carrying a
+verdict across a rebase" in [commands.md](commands.md).
