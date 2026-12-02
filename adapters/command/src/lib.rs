@@ -202,6 +202,14 @@ impl CommandForge {
                     ));
                 }
             },
+            number: match &pull["number"] {
+                Value::Null => None,
+                number => Some(
+                    number
+                        .as_u64()
+                        .ok_or_else(|| SourceError("number is not a whole number".to_owned()))?,
+                ),
+            },
         };
         let lines = given_lines(&pull["lines"])?;
         let pull = Pull {

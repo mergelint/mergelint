@@ -1282,8 +1282,18 @@ fn a_rule_the_repository_names_a_command_for_judges_with_what_the_command_finds(
     let heard: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(folder.join("heard.json")).unwrap()).unwrap();
     assert_eq!(
-        (heard["rule"].as_str(), heard["paths"][0].as_str()),
-        (Some("team/merged"), Some("db/migrations/001.sql"))
+        (
+            heard["rule"].as_str(),
+            heard["paths"][0].as_str(),
+            heard["number"].as_u64(),
+            heard["state"].as_str()
+        ),
+        (
+            Some("team/merged"),
+            Some("db/migrations/001.sql"),
+            Some(7),
+            Some("open")
+        )
     );
     let failed = asked_where_prepared(
         "rule-command",

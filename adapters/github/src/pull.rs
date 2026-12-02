@@ -170,6 +170,7 @@ pub fn read(
             Some("MERGED") => State::Merged,
             Some(other) => return Err(SourceError(format!("GitHub gave the state {other}"))),
         },
+        number: pull["number"].as_u64(),
     };
     let pull = Pull {
         head,

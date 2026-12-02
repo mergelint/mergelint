@@ -135,6 +135,7 @@ pub struct Proposed {
     pub from_outside: bool,
     pub behind: Option<Result<u64, String>>,
     pub state: State,
+    pub number: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -143,6 +144,16 @@ pub enum State {
     Open,
     Closed,
     Merged,
+}
+
+impl State {
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Closed => "closed",
+            Self::Merged => "merged",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

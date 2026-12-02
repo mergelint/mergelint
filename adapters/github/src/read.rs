@@ -800,6 +800,7 @@ fn continued(connection: &Value, what: &str) -> Result<Option<String>, SourceErr
 pub(crate) fn shaped(node: &Value, head: Head) -> Value {
     let comments = said(&node["comments"]);
     json!({
+        "number": node["number"],
         "headRefOid": node["headRefOid"],
         "title": node["title"],
         "body": node["body"],
