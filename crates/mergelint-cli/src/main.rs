@@ -117,8 +117,8 @@ fn main() -> ExitCode {
     }
     match words.as_slice() {
         ["help" | "--help" | "-h"] => say(USAGE),
-        ["help", "config"] => say(mergelint_config::REFERENCE),
-        ["help", command] => help(command),
+        ["help" | "--help" | "-h", "config"] => say(mergelint_config::REFERENCE),
+        ["help" | "--help" | "-h", command] => help(command),
         ["--version"] => say(&format!("mergelint {}\n", env!("CARGO_PKG_VERSION"))),
         ["skill"] => say(SKILL),
         ["update"] => told(update::run(true)),
