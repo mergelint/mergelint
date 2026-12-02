@@ -3,8 +3,8 @@ use mergelint_engine::{
     evaluate, next,
 };
 use mergelint_model::{
-    Actor, Answer, Answers, Approval, Change, DeclaredRule, Demand, Found, Level, Likelihood,
-    Options, Part, RuleId, Runs, Setting, SettingKind, Severity, Sha, Wanted,
+    Actor, Answer, Answers, Approval, Change, DeclaredRule, Demand, Found, Leeway, Level,
+    Likelihood, Options, Part, RuleId, Runs, Setting, SettingKind, Severity, Sha, Wanted,
 };
 
 fn change() -> Change {
@@ -46,7 +46,7 @@ fn sample() -> Plugin {
             RuleDefinition {
                 name: "always",
                 summary: "Always finds something.",
-                options: &[("word", SettingKind::Text)],
+                options: &[("word", Leeway::Lets("always"))],
                 reads: &[],
                 judgment: Judgment::Facts(always),
             },
@@ -144,6 +144,17 @@ fn a_rule_receives_the_options_the_repository_gave_it() {
     let ruleset = registry().ruleset(&recommended(), &levels).unwrap();
     let report = evaluate(&change(), &ruleset, &Answers::new());
     assert_eq!(report.findings[0].message, "ours");
+}
+
+#[test]
+fn an_option_left_out_or_naming_nothing_is_the_one_the_rule_declares() {
+    for given in [&[][..], &[("word", Setting::Text(" , ".to_owned()))]] {
+        let levels = [level("sample/always", Severity::Error, given)];
+        let ruleset = registry().ruleset(&[], &levels).unwrap();
+        let report = evaluate(&change(), &ruleset, &Answers::new());
+        assert_eq!(report.findings[0].message, "always", "{given:?}");
+        assert_eq!(report.findings[0].action, "say it", "{given:?}");
+    }
 }
 
 #[test]

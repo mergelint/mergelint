@@ -4,9 +4,9 @@ mod next;
 pub use next::{Next, next};
 
 use mergelint_model::{
-    Actor, Answer, Answers, Change, DeclaredRule, Delta, Demand, Depth, Finding, Found, Level,
-    Options, Part, Question, Record, RecordKind, RuleId, Runs, Scope, SettingKind, Severity, Sha,
-    Since, Verdict, Wanted, is_name,
+    Actor, Answer, Answers, Change, DeclaredRule, Delta, Demand, Depth, Finding, Found, Leeway,
+    Level, Options, Part, Question, Record, RecordKind, RuleId, Runs, Scope, Setting, SettingKind,
+    Severity, Sha, Since, Verdict, Wanted, is_name, names,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
@@ -40,7 +40,7 @@ pub enum Fact {
 pub struct RuleDefinition {
     pub name: &'static str,
     pub summary: &'static str,
-    pub options: &'static [(&'static str, SettingKind)],
+    pub options: &'static [(&'static str, Leeway)],
     pub reads: &'static [Fact],
     pub judgment: Judgment,
 }
@@ -80,7 +80,7 @@ enum Judge {
 pub struct Rule {
     pub id: RuleId,
     pub summary: String,
-    pub options: &'static [(&'static str, SettingKind)],
+    pub options: &'static [(&'static str, Leeway)],
     reads: &'static [Fact],
     when: Vec<String>,
     judge: Judge,
@@ -295,17 +295,17 @@ impl Registry {
             let rule = self.known(&level.rule.to_string())?;
             for (option, setting) in &level.options {
                 let declared = rule.options.iter().find(|(name, _)| name == option);
-                let Some((_, wants)) = declared else {
+                let Some((_, leeway)) = declared else {
                     return Err(RegistryError::UnknownOption {
                         rule: rule.id.clone(),
                         option: option.clone(),
                     });
                 };
-                if setting.kind() != *wants {
+                if setting.kind() != leeway.kind() {
                     return Err(RegistryError::WrongOption {
                         rule: rule.id.clone(),
                         option: option.clone(),
-                        wants: *wants,
+                        wants: leeway.kind(),
                     });
                 }
             }
@@ -317,7 +317,7 @@ impl Registry {
         let rules = chosen
             .into_values()
             .filter(|(_, severity, _)| *severity != Severity::Off)
-            .map(|(rule, severity, options)| (rule.clone(), severity, options))
+            .map(|(rule, severity, options)| (rule.clone(), severity, filled(rule, options)))
             .collect();
         Ok(Ruleset {
             rules,
@@ -335,6 +335,19 @@ impl Registry {
             .and_then(|id| self.rules.get(&id))
             .ok_or_else(|| RegistryError::UnknownRule(text.to_owned()))
     }
+}
+
+fn filled(rule: &Rule, mut options: Options) -> Options {
+    for (name, leeway) in rule.options {
+        let named = match options.get(*name) {
+            Some(Setting::Text(text)) => !names(text).is_empty(),
+            given => given.is_some(),
+        };
+        if !named {
+            options.insert((*name).to_owned(), leeway.unset());
+        }
+    }
+    options
 }
 
 fn title(change: &Change) -> String {
@@ -470,10 +483,10 @@ impl Ruleset {
         wanted
     }
 
-    pub fn levels(&self) -> impl Iterator<Item = (&RuleId, Severity, &Options)> {
+    pub fn levels(&self) -> impl Iterator<Item = (&Rule, Severity, &Options)> {
         self.rules
             .iter()
-            .map(|(rule, severity, options)| (&rule.id, *severity, options))
+            .map(|(rule, severity, options)| (rule, *severity, options))
     }
 
     pub fn rules(&self) -> impl Iterator<Item = (&Rule, Severity)> {

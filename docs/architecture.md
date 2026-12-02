@@ -70,8 +70,16 @@ pub fn plugin() -> Plugin {
   question about a part of the change; the engine turns the answer into a
   finding by fixed thresholds (yes at 0.7 or more, no at 0.3 or less, a warning
   in between, or when no oracle is configured or it gave no answer).
-- A rule declares its options and their kinds. An option a rule does not
-  declare, or of the wrong kind, is refused when the rules are resolved.
+- A rule declares each of its options as a `Leeway`, which gives its kind,
+  its value when left out, and which way of changing it loosens the rule:
+  `AtMost`, a number that loosens as it rises; `Allows`, a flag that loosens
+  when it turns `true`; `Lets`, names joined by commas, each one more letting
+  more through; `Holds`, names each holding a change, so that one taken out
+  loosens. An option a rule does not declare, or of the wrong kind, is
+  refused when the rules are resolved. One left out, or a list naming
+  nothing, reaches the rule as its declared value, and
+  `mergelint/rules-not-loosened` compares an option before and after only
+  the way its `Leeway` says.
 - A rule names in `reads` the facts beyond the change it reads:
   `Fact::Behind`, how many commits of the default branch its head lacks;
   `Fact::Lines`, the lines it adds and removes; and `Fact::Loosening`, what

@@ -191,8 +191,8 @@ the head commit. An approval of an earlier commit counts for nothing, nor one
 from an account not named or that may not write to the repository; a commit
 without a pull request has no approvals. The finding names the people while
 none has. They are read from the default branch's `mergelint.toml`, and
-naming another one changes the rule's options, which loosens the rules, so a
-name is added with the approval of someone already named.
+naming another one loosens the rules, so a name is added with the approval of
+someone already named; taking one out loosens nothing.
 
 An approval tells a person from an agent only when the agent cannot give it.
 On GitHub the account that opened a pull request cannot approve it, and an
@@ -208,8 +208,11 @@ may not bypass it, keeps one from doing so.
 What counts as loosening, each named as above:
 
 - a rule's level lowered, or the rule turned off, a preset left out of
-  `extends` among them; a rule's options changed; what a declared rule judges
-  changed;
+  `extends` among them; a rule's option changed the way that lets more
+  through: a limit such as `max_paths` raised, a flag such as `scope` turned
+  back to `true`, a name added to a list that lets changes through, such as
+  `types` or `people`, or taken out of one that holds them, such as
+  `labels`; what a declared rule judges changed;
 - a check removed, or what it runs changed, or the paths it runs for given up
   (a pattern it no longer has, or patterns given to one that had none), or
   `reuse = "paths"` given to it;
@@ -225,7 +228,10 @@ What counts as loosening, each named as above:
 A pattern is compared as written, so one narrower than the one it replaces
 counts too: mergelint cannot tell `docs/guides/**` from a wider pattern
 without reading every path. Adding the first `mergelint.toml`, tightening a
-rule, adding a check or protecting more loosens nothing. The change's own
+rule or its options, adding a check or protecting more loosens nothing. An
+option left out counts as its usual value, so `{ scope = false }` added to
+`mergelint/conventional-title` tightens it, and taking it out again loosens
+it. The change's own
 `mergelint.toml` is read from the forge at its head, and only when the change
 touches it; when it cannot be read, or does not read as rules, the change is
 stopped as if it loosened them, since nobody can say it does not. `audit` does
@@ -805,7 +811,8 @@ repository turns them on:
   request is ready.
 - `mergelint/not-held` stops a change carrying a label that holds it: `hold`,
   or the labels `labels = "hold,rebasing"` names, joined by commas, in any
-  case, as GitHub takes label names. It is owed by nobody here: whoever put
+  case, as GitHub takes label names; a `labels` that names none leaves
+  `hold`. It is owed by nobody here: whoever put
   the label on takes it off.
 - `mergelint/targets-default-branch` stops a pull request that merges into
   another branch than the default one, such as one stacked on another.

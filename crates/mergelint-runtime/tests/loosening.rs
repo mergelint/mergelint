@@ -1,13 +1,13 @@
 use mergelint_config::parse;
 use mergelint_engine::{Judgment, Plugin, PresetDefinition, Registry, RuleDefinition};
-use mergelint_model::{Change, Found, Options, SettingKind, Severity, Wanted};
+use mergelint_model::{Change, Found, Leeway, Options, Severity, Wanted};
 use mergelint_runtime::loosened;
 
 fn nothing(_: &Change, _: &Options, _: &Wanted) -> Vec<Found> {
     Vec::new()
 }
 
-fn rule(name: &'static str, options: &'static [(&'static str, SettingKind)]) -> RuleDefinition {
+fn rule(name: &'static str, options: &'static [(&'static str, Leeway)]) -> RuleDefinition {
     RuleDefinition {
         name,
         summary: "A rule.",
@@ -24,7 +24,17 @@ fn registry() -> Registry {
             rule("verdict-covers-head", &[]),
             rule("ci-passes", &[]),
             rule("not-draft", &[]),
-            rule("not-held", &[("labels", SettingKind::Text)]),
+            rule("not-held", &[("labels", Leeway::Holds("hold"))]),
+            rule(
+                "conventional-title",
+                &[
+                    ("types", Leeway::Lets("feat, fix, docs")),
+                    ("scope", Leeway::Allows(true)),
+                    ("breaking", Leeway::Allows(true)),
+                ],
+            ),
+            rule("small-change", &[("max_paths", Leeway::AtMost(30))]),
+            rule("rules-not-loosened", &[("people", Leeway::Lets(""))]),
         ],
         presets: vec![PresetDefinition {
             name: "recommended",
@@ -124,7 +134,7 @@ fn each_way_of_loosening_the_rules_is_named() {
         (
             "{ labels = \"hold\" }",
             "{ labels = \"wip\" }",
-            "it changes the options of mergelint/not-held",
+            "it takes hold out of the option labels of mergelint/not-held",
         ),
         (
             "require = { heading = \"Plan\" }",
@@ -205,6 +215,43 @@ fn each_way_of_loosening_the_rules_is_named() {
             "",
         )])),
         ["it removes the depth light"]
+    );
+}
+
+#[test]
+fn an_option_changed_the_strict_way_loosens_nothing_and_one_changed_back_is_named() {
+    let looser = parse(
+        r#"[rules]
+"mergelint/conventional-title" = ["error", { types = "feat, fix" }]
+"mergelint/small-change" = "error"
+"mergelint/rules-not-loosened" = ["error", { people = "alice, bob" }]
+"mergelint/not-held" = "error"
+"#,
+    )
+    .unwrap();
+    let stricter = parse(
+        r#"[rules]
+"mergelint/conventional-title" = ["error", { types = "fix", scope = false, breaking = false }]
+"mergelint/small-change" = ["error", { max_paths = 12 }]
+"mergelint/rules-not-loosened" = ["error", { people = "Alice" }]
+"mergelint/not-held" = ["error", { labels = "HOLD, rebasing" }]
+"#,
+    )
+    .unwrap();
+    assert_eq!(
+        loosened(&registry(), Some(&looser), Some(&stricter)),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        loosened(&registry(), Some(&stricter), Some(&looser)),
+        [
+            "it adds feat to the option types of mergelint/conventional-title",
+            "it turns the option scope of mergelint/conventional-title from false to true",
+            "it turns the option breaking of mergelint/conventional-title from false to true",
+            "it takes rebasing out of the option labels of mergelint/not-held",
+            "it adds bob to the option people of mergelint/rules-not-loosened",
+            "it raises the option max_paths of mergelint/small-change from 12 to 30",
+        ]
     );
 }
 

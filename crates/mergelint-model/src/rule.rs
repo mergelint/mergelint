@@ -114,6 +114,39 @@ impl Setting {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leeway {
+    AtMost(i64),
+    Allows(bool),
+    Lets(&'static str),
+    Holds(&'static str),
+}
+
+impl Leeway {
+    pub fn kind(self) -> SettingKind {
+        match self {
+            Self::AtMost(_) => SettingKind::Number,
+            Self::Allows(_) => SettingKind::Flag,
+            Self::Lets(_) | Self::Holds(_) => SettingKind::Text,
+        }
+    }
+
+    pub fn unset(self) -> Setting {
+        match self {
+            Self::AtMost(most) => Setting::Number(most),
+            Self::Allows(allows) => Setting::Flag(allows),
+            Self::Lets(names) | Self::Holds(names) => Setting::Text(names.to_owned()),
+        }
+    }
+}
+
+pub fn names(text: &str) -> Vec<&str> {
+    text.split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .collect()
+}
+
 impl fmt::Display for SettingKind {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {

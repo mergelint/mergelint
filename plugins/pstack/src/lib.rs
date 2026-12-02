@@ -1,6 +1,6 @@
 use mergelint_engine::{Asked, Judgment, Plugin, PresetDefinition, RuleDefinition};
 use mergelint_model::{
-    Actor, Change, Found, Options, Record, RecordKind, Setting, SettingKind, Severity, Wanted,
+    Actor, Change, Found, Leeway, Options, Record, RecordKind, Setting, Severity, Wanted,
 };
 
 const HEADINGS: [&str; 6] = [
@@ -28,7 +28,7 @@ pub fn plugin() -> Plugin {
             RuleDefinition {
                 name: "pr-body-format",
                 summary: "The description is short and its headings are pstack's, in pstack's order.",
-                options: &[("max_lines", SettingKind::Number)],
+                options: &[("max_lines", Leeway::AtMost(LINES))],
                 reads: &[],
                 judgment: Judgment::Facts(pr_body_format),
             },

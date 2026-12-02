@@ -1,6 +1,6 @@
 use mergelint_config::{CheckCommand, Config, Reuse};
 use mergelint_engine::Registry;
-use mergelint_model::{Options, RuleId, Severity};
+use mergelint_model::{Leeway, Options, RuleId, Setting, Severity, names};
 use std::collections::BTreeMap;
 
 fn added<'a>(then: &[String], now: &'a [String]) -> Vec<&'a str> {
@@ -72,9 +72,10 @@ fn rules(registry: &Registry, before: &Config, after: &Config, said: &mut Vec<St
     };
     let kept: BTreeMap<&RuleId, (Severity, &Options)> = now
         .levels()
-        .map(|(id, severity, options)| (id, (severity, options)))
+        .map(|(rule, severity, options)| (&rule.id, (severity, options)))
         .collect();
-    for (id, severity, options) in then.levels() {
+    for (rule, severity, options) in then.levels() {
+        let id = &rule.id;
         match kept.get(id) {
             None => said.push(format!("it turns {id} off, from {}", severity.word())),
             Some((lower, _)) if *lower < severity => said.push(format!(
@@ -82,10 +83,13 @@ fn rules(registry: &Registry, before: &Config, after: &Config, said: &mut Vec<St
                 severity.word(),
                 lower.word()
             )),
-            Some((_, changed)) if *changed != options => {
-                said.push(format!("it changes the options of {id}"));
+            Some((_, changed)) => {
+                for (name, leeway) in rule.options {
+                    if let (Some(was), Some(is)) = (options.get(*name), changed.get(*name)) {
+                        said.extend(widened(id, name, *leeway, was, is));
+                    }
+                }
             }
-            Some(_) => {}
         }
     }
     for rule in &before.declared {
@@ -95,6 +99,35 @@ fn rules(registry: &Registry, before: &Config, after: &Config, said: &mut Vec<St
             said.push(format!("it changes what {} judges", rule.id));
         }
     }
+}
+
+fn widened(id: &RuleId, name: &str, leeway: Leeway, was: &Setting, is: &Setting) -> Option<String> {
+    let option = format!("the option {name} of {id}");
+    match (leeway, was, is) {
+        (Leeway::AtMost(_), Setting::Number(was), Setting::Number(is)) if is > was => {
+            Some(format!("it raises {option} from {was} to {is}"))
+        }
+        (Leeway::Allows(_), Setting::Flag(false), Setting::Flag(true)) => {
+            Some(format!("it turns {option} from false to true"))
+        }
+        (Leeway::Lets(_), Setting::Text(was), Setting::Text(is)) => {
+            let added = beyond(is, was);
+            (!added.is_empty()).then(|| format!("it adds {} to {option}", added.join(", ")))
+        }
+        (Leeway::Holds(_), Setting::Text(was), Setting::Text(is)) => {
+            let taken = beyond(was, is);
+            (!taken.is_empty()).then(|| format!("it takes {} out of {option}", taken.join(", ")))
+        }
+        _ => None,
+    }
+}
+
+fn beyond<'a>(listed: &'a str, than: &str) -> Vec<&'a str> {
+    let than = names(than);
+    names(listed)
+        .into_iter()
+        .filter(|name| !than.iter().any(|other| other.eq_ignore_ascii_case(name)))
+        .collect()
 }
 
 fn checks(before: &[CheckCommand], after: &[CheckCommand], said: &mut Vec<String>) {
