@@ -1140,9 +1140,14 @@ and the exit code is `3`. So too when the default branch gained commits the
 head lacks, which the forge counts as it counts them for
 `mergelint/up-to-date`: a command that built the change merged built it on
 the default branch as it was, and the forge would merge it onto the one
-there is now. Run `land` again to have the commands judge that one; a forge
-that does not say how many commits the head lacks, as a `[forge] command`
-need not, leaves this unchecked. Otherwise the change is judged again as it
+there is now. Run `land` again to have the commands judge that one. A count
+read before the commands that cannot be read again after them lands nothing
+either, since nobody can say the branch held still; a forge that does not
+say how many commits the head lacks at all, as a `[forge] command` need not,
+leaves this unchecked. It is the default branch that is counted, for a pull
+request into another branch too, as for `mergelint/up-to-date`, and a branch
+that only moves forward, as one protected from force pushes does, is taken
+for granted. Otherwise the change is judged again as it
 is then, with the commands' answers kept, since they are about the same
 head, and a question asked again only when what it asks about changed. A `FAIL`
 recorded, a label that holds it put on, or anything else that stops it

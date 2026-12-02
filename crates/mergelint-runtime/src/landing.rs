@@ -118,28 +118,35 @@ fn judged_again(
         });
     }
     let again = crate::collected(dock.askers, dock.changes, reference, dock.rules, &again);
-    if let (Some(lacked), Some(lacks)) = (lacked, lacking(dock.changes, reference, &again))
-        && lacks > lacked
-    {
-        return Err(CheckError::BranchMovedWhileJudged {
-            branch: again
-                .proposed
-                .default_branch
-                .clone()
-                .unwrap_or_else(|| "the default branch".to_owned()),
-            lacked,
-            lacks,
-        });
+    if let Some(lacked) = lacked {
+        let branch = again
+            .proposed
+            .default_branch
+            .clone()
+            .unwrap_or_else(|| "the default branch".to_owned());
+        match lacking(dock.changes, reference, &again) {
+            Ok(lacks) if lacks > lacked => {
+                return Err(CheckError::BranchMovedWhileJudged {
+                    branch,
+                    lacked,
+                    lacks,
+                });
+            }
+            Ok(_) => {}
+            Err(reason) => return Err(CheckError::BranchUnknownWhileJudged { branch, reason }),
+        }
     }
     let answers = crate::reasked(dock.askers, dock.rules, judged, &again, answers);
     let report = judged_for_landing(dock, reference, &again, &answers)?;
     Ok((again, report))
 }
 
-fn lacking(changes: &dyn ChangeSource, reference: &str, change: &Change) -> Option<u64> {
+fn lacking(changes: &dyn ChangeSource, reference: &str, change: &Change) -> Result<u64, String> {
     match &change.proposed.behind {
-        Some(known) => known.as_ref().ok().copied(),
-        None => changes.behind(reference, change).ok(),
+        Some(known) => known.clone(),
+        None => changes
+            .behind(reference, change)
+            .map_err(|error| error.to_string()),
     }
 }
 
@@ -199,7 +206,7 @@ pub fn land(
     let change = crate::collected(dock.askers, dock.changes, reference, dock.rules, &change);
     let commands = !dock.rules.commands(&change).is_empty();
     let lacked = if commands {
-        lacking(dock.changes, reference, &change)
+        lacking(dock.changes, reference, &change).ok()
     } else {
         None
     };

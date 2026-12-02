@@ -79,6 +79,8 @@ three is reported as not judged.
 `"behind"` is optional: how many commits of the default branch the head
 does not have, a whole number. `mergelint/up-to-date` reads it, and stops
 the change when it is left out, since nobody can say the head is current.
+`land` reads it too, before and after the rules' commands run, and lands
+nothing when it grew; left out, that goes unchecked.
 `"lines"` is optional too: for each file the change touches, `"path"`, the
 lines it adds as `"added"` and the lines it removes as `"removed"`, each
 without its leading `+` or `-`, or `"left_out": true` where they cannot be

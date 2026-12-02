@@ -97,6 +97,10 @@ pub enum CheckError {
         lacked: u64,
         lacks: u64,
     },
+    BranchUnknownWhileJudged {
+        branch: String,
+        reason: String,
+    },
     InvalidName(String),
     NotesTooLong(usize),
     MessageWithRebase,
@@ -141,6 +145,10 @@ impl fmt::Display for CheckError {
             } => write!(
                 formatter,
                 "{branch} gained commits the head lacks while the rules' commands ran: it lacked {lacked} and lacks {lacks}, so what they judged is not what would land; nothing was landed, so run land again"
+            ),
+            Self::BranchUnknownWhileJudged { branch, reason } => write!(
+                formatter,
+                "how many commits of {branch} the head lacks could not be read again once the rules' commands ran, so whether {branch} gained any meanwhile is not known: {reason}; nothing was landed, so run land again"
             ),
             Self::InvalidName(name) => write!(
                 formatter,
