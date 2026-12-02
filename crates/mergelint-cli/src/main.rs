@@ -88,8 +88,9 @@ Commands:
                             whether there is one
   skill                     Print the skill that teaches an agent these commands, as
                             this version of mergelint has it
-  help [<command>]          Print this, or only how <command> is used, as
-                            <command> --help does
+  help [<command> | config] Print this, or only how <command> is used, as
+                            <command> --help does; config prints every key
+                            mergelint.toml can hold, with what it does
   --version                 Print the version
 ";
 
@@ -113,6 +114,7 @@ fn main() -> ExitCode {
     }
     match words.as_slice() {
         ["help" | "--help" | "-h"] => say(USAGE),
+        ["help", "config"] => say(mergelint_config::REFERENCE),
         ["help", command] => help(command),
         ["--version"] => say(&format!("mergelint {}\n", env!("CARGO_PKG_VERSION"))),
         ["skill"] => say(SKILL),
