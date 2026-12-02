@@ -71,7 +71,11 @@ pub fn plugin() -> Plugin {
             RuleDefinition {
                 name: "conventional-title",
                 summary: "The title is a type, an optional scope and a summary, as in Conventional Commits: `fix(list): stop the flicker`.",
-                options: &[("types", SettingKind::Text)],
+                options: &[
+                    ("types", SettingKind::Text),
+                    ("scope", SettingKind::Flag),
+                    ("breaking", SettingKind::Flag),
+                ],
                 reads: &[],
                 judgment: Judgment::Facts(conventional_title),
             },
@@ -462,7 +466,17 @@ fn conventional_title(change: &Change, options: &Options, _: &Wanted) -> Vec<Fou
     } else {
         named
     };
+    let allowed = |option: &str| !matches!(options.get(option), Some(Setting::Flag(false)));
+    let (scopes, breaks) = (allowed("scope"), allowed("breaking"));
     let known = |kind: &str| types.iter().any(|known| known.eq_ignore_ascii_case(kind));
+    let untyped = |title: &str| {
+        let example = if scopes && breaks {
+            "\"fix: stop the flicker\" or \"fix(list)!: stop the flicker\""
+        } else {
+            "\"fix: stop the flicker\""
+        };
+        format!("the title \"{title}\" does not begin with a type, as in {example}")
+    };
     let title = change.title.as_str();
     let problem = match title.split_once(": ") {
         None => match title.split_once(':') {
@@ -472,16 +486,19 @@ fn conventional_title(change: &Change, options: &Options, _: &Wanted) -> Vec<Fou
             _ => Some(untyped(title)),
         },
         Some((header, summary)) => {
-            let header = header.strip_suffix('!').unwrap_or(header);
-            let (kind, scoped) = match header.split_once('(') {
-                None => (header, true),
-                Some((kind, scope)) => (
-                    kind,
-                    scope
-                        .strip_suffix(')')
-                        .is_some_and(|scope| !scope.is_empty() && !scope.contains(['(', ')'])),
-                ),
+            let (header, breaking) = match header.strip_suffix('!') {
+                Some(header) => (header, true),
+                None => (header, false),
             };
+            let (kind, scope) = match header.split_once('(') {
+                None => (header, None),
+                Some((kind, scope)) => (kind, Some(scope)),
+            };
+            let scoped = scope.is_none_or(|scope| {
+                scope
+                    .strip_suffix(')')
+                    .is_some_and(|scope| !scope.is_empty() && !scope.contains(['(', ')']))
+            });
             let word = !kind.is_empty()
                 && !kind.contains(|letter: char| letter.is_whitespace() || letter == '!');
             if !known(kind) && !word {
@@ -491,6 +508,10 @@ fn conventional_title(change: &Change, options: &Options, _: &Wanted) -> Vec<Fou
                     "the title's type \"{kind}\" is not one of {}",
                     types.join(", ")
                 ))
+            } else if scope.is_some() && !scopes {
+                Some(format!(
+                    "the title \"{title}\" has a scope, which titles here do not take"
+                ))
             } else if !scoped {
                 Some(format!(
                     "the scope in the title \"{title}\" is not in one pair of parentheses after the type, as in \"fix(list): stop the flicker\""
@@ -498,6 +519,10 @@ fn conventional_title(change: &Change, options: &Options, _: &Wanted) -> Vec<Fou
             } else if summary.trim().is_empty() {
                 Some(format!(
                     "the title \"{title}\" has no summary after its type"
+                ))
+            } else if breaking && !breaks {
+                Some(format!(
+                    "the title \"{title}\" marks a breaking change with `!`, which titles here do not take"
                 ))
             } else {
                 None
@@ -523,12 +548,6 @@ fn listed(text: &str) -> Vec<&str> {
         .map(str::trim)
         .filter(|item| !item.is_empty())
         .collect()
-}
-
-fn untyped(title: &str) -> String {
-    format!(
-        "the title \"{title}\" does not begin with a type, as in \"fix: stop the flicker\" or \"fix(list)!: stop the flicker\""
-    )
 }
 
 const PATHS: i64 = 30;

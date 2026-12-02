@@ -1215,6 +1215,53 @@ fn a_title_is_a_type_an_optional_scope_and_a_summary() {
                 .to_owned()
         )]
     );
+    use mergelint_model::Setting;
+    let plain = set(&[
+        ("scope", Setting::Flag(false)),
+        ("breaking", Setting::Flag(false)),
+    ]);
+    assert!(titled("fix: stop the flicker", plain.clone()).is_empty());
+    for (title, problem) in [
+        ("feat(list): show the count", "has a scope"),
+        ("fix(): stop", "has a scope"),
+        (
+            "refactor!: drop the old reader",
+            "marks a breaking change with `!`",
+        ),
+    ] {
+        assert_eq!(
+            titled(title, plain.clone()),
+            [format!(
+                "the title \"{title}\" {problem}, which titles here do not take"
+            )],
+            "{title}"
+        );
+    }
+    assert_eq!(
+        titled(
+            "chore(deps)!: raise it",
+            set(&[("breaking", Setting::Flag(false))])
+        ),
+        [
+            "the title \"chore(deps)!: raise it\" marks a breaking change with `!`, which titles here do not take"
+        ]
+    );
+    assert!(
+        titled(
+            "feat(list): show the count",
+            set(&[
+                ("scope", Setting::Flag(true)),
+                ("breaking", Setting::Flag(false))
+            ])
+        )
+        .is_empty()
+    );
+    assert_eq!(
+        titled("Stop the flicker", set(&[("scope", Setting::Flag(false))])),
+        [
+            "the title \"Stop the flicker\" does not begin with a type, as in \"fix: stop the flicker\""
+        ]
+    );
 }
 
 #[test]
