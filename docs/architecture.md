@@ -316,7 +316,7 @@ denied, the tests, then `cargo xtask rules`:
 
 - dependency directions and outside libraries, per the table above
 - purity of the pure crates
-- no comments in Rust other than doc comments and `// SAFETY:`
+- no comments in Rust other than `// SAFETY:`
 - no lint levels set in code
 - every workflow under `.github/workflows`, `.yml` or `.yaml`, runs its steps
   in bash with `pipefail`: read as YAML, however it is spelled, it sets

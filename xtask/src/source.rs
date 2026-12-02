@@ -139,10 +139,7 @@ pub fn problems(file: &str, source: &str, pure: bool) -> Vec<String> {
     let scanned = scan(source);
     let mut problems = Vec::new();
     for (line, comment) in &scanned.comments {
-        let kept = ["///", "//!", "// SAFETY:"]
-            .iter()
-            .any(|start| comment.starts_with(start));
-        if !kept {
+        if !comment.starts_with("// SAFETY:") {
             problems.push(format!(
                 "{file}:{line} has a comment; say it in a name, a type, a test or docs/"
             ));
@@ -185,9 +182,13 @@ mod tests {
     }
 
     #[test]
-    fn doc_comments_and_safety_notes_stay() {
+    fn only_safety_notes_stay() {
         let source = "//! A crate.\n/// A function.\nfn a() {\n    // SAFETY: checked above\n}\n";
-        assert!(found(source, false).is_empty());
+        let lines: Vec<String> = found(source, false)
+            .iter()
+            .map(|problem| problem.split(' ').next().unwrap().to_owned())
+            .collect();
+        assert_eq!(lines, ["lib.rs:1", "lib.rs:2"]);
     }
 
     #[test]
