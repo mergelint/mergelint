@@ -10,7 +10,7 @@ use mergelint_ports::{
 };
 use mergelint_runtime::{
     Askers, Bench, CheckError, Checked, Checking, Dock, Hold, How, Landing, Machine, Recorded,
-    Started, Told, land, rehearse, submit, verify_start,
+    Started, Told, rehearse, submit, verify_start,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -36,6 +36,16 @@ fn verdict(
         },
         config,
     )
+}
+
+fn land(
+    dock: Dock<'_>,
+    reference: &str,
+    by: Option<&str>,
+    config: &mergelint_config::Config,
+    message: Option<&mergelint_model::Message>,
+) -> Result<Landing, CheckError> {
+    mergelint_runtime::land(dock, reference, by, config, message, None)
 }
 
 fn sha(letter: &str) -> Sha {
@@ -1729,6 +1739,45 @@ fn a_change_that_can_merge_is_landed_at_the_head_that_was_judged_and_says_so() {
 }
 
 #[test]
+fn a_change_whose_head_is_not_the_one_given_is_neither_judged_nor_landed() {
+    let mut forge = forge("b");
+    forge.recorded = verified_at_head();
+    let counted = Judges(Vec::new(), RefCell::new(0));
+    let askers = Askers {
+        oracle: None,
+        commands: Some(&counted),
+        process: None,
+    };
+    let rules = landing_rules();
+    let at = |head: &str| {
+        mergelint_runtime::land(
+            Dock {
+                askers,
+                rules: &rules,
+                ..dock(&forge)
+            },
+            "7",
+            Some("lander"),
+            &parse("").unwrap(),
+            None,
+            Some(&sha(head)),
+        )
+    };
+    assert_eq!(
+        at("c").unwrap_err(),
+        CheckError::NotTheHeadJudged {
+            head: sha("b"),
+            judged: sha("c")
+        }
+    );
+    assert_eq!(*counted.1.borrow(), 0);
+    assert!(forge.landed.borrow().is_empty());
+    assert!(forge.written.borrow().is_empty());
+    assert!(matches!(at("b").unwrap(), Landing::Landed { head, .. } if head == sha("b")));
+    assert_eq!(*counted.1.borrow(), 1);
+}
+
+#[test]
 fn a_landing_the_forge_refuses_is_an_error_and_one_it_took_stands_without_its_record() {
     let mut refused = forge("b");
     refused.recorded = verified_at_head();
@@ -2187,8 +2236,7 @@ impl mergelint_ports::RuleCommand for Judges {
     }
 }
 
-#[test]
-fn land_runs_the_commands_rules_name_and_lands_nothing_they_stop() {
+fn landing_rules() -> Ruleset {
     let mut registry = Registry::with([Plugin {
         name: "sample",
         rules: vec![RuleDefinition {
@@ -2218,9 +2266,14 @@ fn land_runs_the_commands_rules_name_and_lands_nothing_they_stop() {
         severity: Severity::Error,
         options: Options::new(),
     };
-    let rules = registry
+    registry
         .ruleset(&[], &[on("sample/verified"), on("team/merged")])
-        .unwrap();
+        .unwrap()
+}
+
+#[test]
+fn land_runs_the_commands_rules_name_and_lands_nothing_they_stop() {
+    let rules = landing_rules();
     let mut forge = forge("b");
     forge.recorded = verified_at_head();
     let stops = Judges(

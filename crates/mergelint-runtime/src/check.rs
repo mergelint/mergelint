@@ -78,6 +78,7 @@ pub enum CheckError {
     Dirty(Sha),
     NotAtHead { head: Sha, checkout: Sha },
     NotTheHeadVerified { head: Sha, verified: Sha },
+    NotTheHeadJudged { head: Sha, judged: Sha },
     InvalidName(String),
     NotesTooLong(usize),
     MessageWithRebase,
@@ -106,6 +107,10 @@ impl fmt::Display for CheckError {
             Self::NotTheHeadVerified { head, verified } => write!(
                 formatter,
                 "the change's head is {head}, not {verified}; a verdict is about the commit that was verified, so verify {head}"
+            ),
+            Self::NotTheHeadJudged { head, judged } => write!(
+                formatter,
+                "the change's head is {head}, not {judged}, which --head names; nothing was landed, since the head that was checked and verified is not the one that would land"
             ),
             Self::InvalidName(name) => write!(
                 formatter,
