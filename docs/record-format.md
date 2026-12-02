@@ -61,7 +61,10 @@ mergelint-landed sha=<sha> as=<sha> by=<name>
   empty, has no spaces and appears once. A value is not empty. One that holds
   a space, or begins with a double quote, is written in double quotes, inside
   which `\"` stands for a quote and `\\` for a backslash:
-  `evidence="notes for the head.md"`. The values mergelint writes need none.
+  `evidence="notes for the head.md"`. A value that begins with a quote and
+  does not close it, goes on after its closing quote, or has a backslash
+  before anything else makes the line one that does not hold together, as
+  does an empty `""`. The values mergelint writes need no quotes.
   mergelint 0.2.3 and older do not read quotes: there, a quoted value that
   holds a space makes the line one that does not hold together.
 - `sha` is required: the full commit hash, 40 or 64 lowercase hex digits. An

@@ -47,7 +47,8 @@ An empty argument, or a name that cannot be a branch, is refused before the
 forge is asked anything. It is never read as "whichever change is newest".
 An option a command does not know, with one hyphen or two, is a usage error,
 and so is an option that takes a value and is followed by another option:
-`--by --whole` names nobody.
+`--by --whole` names nobody. `--help` or `-h` anywhere after a command is
+the exception: it prints how that command is used and runs nothing.
 
 The paths of a change are every path it touches. A file that was renamed counts
 under both names, the one it has and the one it had, so moving a file out of
@@ -740,9 +741,8 @@ instead of the lines; the exit code is the same:
 `action` is the one thing that answers a finding owed by the author or a
 verifier, and `null` for one owed by nobody, which only waiting or a person
 answers; `held_by` names the verifier who has started on the head, or is
-`null`. When
-the command cannot run, it prints no JSON: the reason goes to standard error
-and the exit code is `3`, as without `--json`.
+`null`. When the command cannot run, it prints no JSON: the reason goes to
+standard error and the exit code is `3`, as without `--json`.
 
 `records` are the records the rules read, so that a program need
 not read the comments again:
@@ -769,7 +769,8 @@ Each record gives its `kind`, the `sha` it is about, `passed` for checks,
 account that wrote it, the forge's id of the comment it is in, and what it
 says of `check`, `depth`, `since`, `after`, `replaces` and `ms`, `null` when
 it says nothing. `fields` holds every `key=value` of its line as written,
-keys mergelint does not know included, such as `evidence=`: a tool that
+keys mergelint does not know included, such as `evidence=`, and a value in
+quotes without them, its `\"` and `\\` read as `"` and `\`: a tool that
 writes records of its own reads its keys back there.
 
 The CI checks the forge reports for the head are read with the change.
@@ -1082,9 +1083,10 @@ printed above the last line, as `can-merge` prints them, and counted in the
 comment it writes.
 
 A rule whose command runs `at = "land"` is judged here, and by `can-merge
---at land`, and nowhere else: `can-merge` and `next` show it as `not judged
-here`, and `land` runs it before it merges, so a change that can merge there
-may still be refused here. See [rule-command.md](rule-command.md).
+--at land`, and nowhere else: `can-merge` without `--at land` and `next`
+show it as `not judged here`, and `land` runs it before it merges, so a
+change that can merge there may still be refused here. See
+[rule-command.md](rule-command.md).
 
 - **A pull request** is merged through the forge at the head that was judged.
   When the head has moved since, the forge refuses and nothing is merged.

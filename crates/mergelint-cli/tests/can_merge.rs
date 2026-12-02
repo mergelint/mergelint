@@ -1067,6 +1067,27 @@ fn where_only_the_change_can_say_which_repository_it_is_in_naming_it_by_its_url_
 }
 
 #[test]
+fn a_finding_owed_by_the_author_keeps_its_action_in_json() {
+    let failed = asked(
+        "json-author",
+        Some("extends = [\"mergelint/recommended\"]\n"),
+        &[checks(), ("hubot", verdict("FAIL"))],
+        &["can-merge", "7", "--json"],
+    );
+    let failed: serde_json::Value = serde_json::from_slice(&failed.stdout).unwrap();
+    assert_eq!(
+        (
+            &failed["findings"][0]["owed_by"],
+            &failed["findings"][0]["action"]
+        ),
+        (
+            &serde_json::json!("author"),
+            &serde_json::json!("address what the verifier found and push a new commit")
+        )
+    );
+}
+
+#[test]
 fn can_merge_and_next_say_the_same_in_json() {
     let head = "b".repeat(40);
     let config = "extends = [\"mergelint/recommended\"]\n";
