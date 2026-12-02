@@ -1187,23 +1187,65 @@ fn can_merge_and_next_say_the_same_in_json() {
     let deep = format!(
         "{config}\n[[verify]]\nname = \"light\"\nonly = [\"docs/**\"]\nask = \"Read it.\"\n\n[[verify]]\nname = \"full\"\nask = \"Try it.\"\n"
     );
+    let started_here_and_before = [
+        checks(),
+        (
+            "octo",
+            format!(
+                "mergelint-verify-start sha={} by=verifier-a",
+                "a".repeat(40)
+            ),
+        ),
+        started("verifier-b"),
+        (
+            "octo",
+            format!(
+                "mergelint-verify-start sha={} by=verifier-c from=verifier-b",
+                "b".repeat(40)
+            ),
+        ),
+    ];
     let asked_deep = json(asked(
         "json-depth",
         Some(&deep),
-        &held,
+        &started_here_and_before,
         &["can-merge", "7", "--json"],
     ));
+    let started: Vec<(&serde_json::Value, &serde_json::Value, &serde_json::Value)> =
+        asked_deep["records"]["started"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|record| (&record["kind"], &record["by"], &record["from"]))
+            .collect();
     assert_eq!(
-        (
-            &asked_deep["verify"],
-            &asked_deep["records"]["started"][0]["by"],
-            &asked_deep["records"]["started"][0]["kind"]
-        ),
-        (
-            &serde_json::json!({ "depth": "full", "ask": "Try it.", "since": null }),
-            &serde_json::json!("verifier-b"),
-            &serde_json::json!("verify-start")
-        )
+        started,
+        [
+            (
+                &serde_json::json!("verify-start"),
+                &serde_json::json!("verifier-b"),
+                &serde_json::Value::Null
+            ),
+            (
+                &serde_json::json!("verify-start"),
+                &serde_json::json!("verifier-c"),
+                &serde_json::json!("verifier-b")
+            )
+        ]
+    );
+    assert_eq!(
+        asked_deep["verify"],
+        serde_json::json!({ "depth": "full", "ask": "Try it.", "since": null })
+    );
+    let unverified = format!("{config}\n[[verify]]\nname = \"none\"\nonly = [\"db/**\"]\n");
+    assert_eq!(
+        json(asked(
+            "json-depth-none",
+            Some(&unverified),
+            &[checks()],
+            &["can-merge", "7", "--json"],
+        ))["verify"],
+        serde_json::json!({ "depth": "none", "ask": null, "since": null })
     );
     let judged = asked(
         "json-held-judged",
