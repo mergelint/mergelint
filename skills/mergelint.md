@@ -285,9 +285,10 @@ the finding names people, approves the pull request at its head, after which
 land it another way, and do not split the change to get past it. A finding
 that says a rule `keeps the change for a person to decide` is the same: tell
 the user who may approve it, and wait.
-A warning `not judged here: ... runs only in mergelint land` names a rule that
-only `land` judges: `can merge` before it does not promise that one, and
-`land` refuses with its findings when it finds something.
+A warning `not judged here: ... runs only in mergelint land and mergelint
+can-merge --at land` names a rule left for `land`: `can merge` without
+`--at land` does not promise that one, and `land` refuses with its findings
+when it finds something.
 It lands only a change of the repository you are in. When it ends `nothing
 was landed`, the lines above say why: do not merge it another way; report the
 findings. Exit code `3` means it could not land for another reason, such as

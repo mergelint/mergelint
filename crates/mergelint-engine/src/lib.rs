@@ -638,7 +638,7 @@ pub fn evaluate_since(
                 Some(Ok(Answer::LeftForLanding)) => vec![(
                     Severity::Warn,
                     Found::nobody(format!(
-                        "not judged here: `{command}` runs only in `mergelint land`"
+                        "not judged here: `{command}` runs only in `mergelint land` and `mergelint can-merge --at land`"
                     )),
                 )],
                 Some(Ok(Answer::Likelihood(_))) | None => vec![(

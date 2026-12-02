@@ -1526,7 +1526,7 @@ fn a_rule_whose_command_runs_at_land_is_left_until_then_and_judges_the_change_as
     assert_eq!(
         text(judged.stdout),
         format!(
-            "warn   team/merged  not judged here: `{}` runs only in `mergelint land`\ncan merge\n",
+            "warn   team/merged  not judged here: `{}` runs only in `mergelint land` and `mergelint can-merge --at land`\ncan merge\n",
             finds.display()
         )
     );

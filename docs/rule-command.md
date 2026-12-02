@@ -14,7 +14,7 @@ The command can be written in any language. mergelint runs it through `sh`,
 in the directory mergelint was run in, before it judges, wherever rules are
 judged: `can-merge`, `next`, `land`, the `now:` line of the commands that
 record, and `audit` for each change it reads; one with `at = "land"`, below,
-only in `land`. It runs only for a change that
+only in `land` and `can-merge --at land`. It runs only for a change that
 `when.paths` takes, and its findings stand at the rule's level. Nothing stops
 a command that does not finish: like a check, it is waited for.
 
@@ -37,13 +37,14 @@ run     = "scripts/merged-compile"
 at      = "land"
 ```
 
-It then runs only when `land` judges the change, just before it merges, and
-its findings stand at the rule's level there: an error stops the landing.
-Everywhere else, `can-merge`, `next`, `ready`, the `now:` lines and `audit`,
-it is not run, and the rule gives a warning instead:
+It then runs when `land` judges the change, just before it merges, and its
+findings stand at the rule's level there: an error stops the landing. It
+runs too when `can-merge --at land` judges the change as `land` would.
+Everywhere else, `can-merge` without `--at land`, `next`, `ready`, the `now:`
+lines and `audit`, it is not run, and the rule gives a warning instead:
 
 ```text
-warn   team/merged-compiles  not judged here: `scripts/merged-compile` runs only in `mergelint land`
+warn   team/merged-compiles  not judged here: `scripts/merged-compile` runs only in `mergelint land` and `mergelint can-merge --at land`
 ```
 
 So `can merge` before landing means that what is judged before landing found

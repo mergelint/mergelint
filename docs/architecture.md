@@ -284,7 +284,8 @@ about   = "title"
     is `title`, `body` or `description` (both; the default). `otherwise` is the
     message when the answer is no.
   - `run = "..."`: a command that reads the change as JSON and prints its
-    findings, with `at = "land"` only when the change lands; see
+    findings, with `at = "land"` only when the change lands or
+    `can-merge --at land` judges it as `land` would; see
     [rule-command.md](rule-command.md).
 
 A declared rule with `require` or `ask` is data the engine interprets; it runs
