@@ -3,7 +3,7 @@ use crate::forge::Forge;
 use crate::oracle;
 use mergelint_adapter_local::Local;
 use mergelint_config::Config;
-use mergelint_model::Demand;
+use mergelint_model::{Demand, RuleId, Severity};
 use std::path::Path;
 
 const REMEMBERS_FROM: (u32, u32) = (2, 34);
@@ -258,32 +258,38 @@ fn read_rules(report: &mut Report, forge: &Forge) -> Option<Config> {
 }
 
 fn approvers(config: &Config) -> Vec<(String, String)> {
-    let loosening = config
+    let deciding = |rule: &RuleId| format!("a change {rule} keeps for a person to decide");
+    let named = config
         .levels
         .iter()
-        .filter(|level| {
-            level.rule.plugin() == "mergelint" && level.rule.name() == "rules-not-loosened"
-        })
-        .flat_map(|level| mergelint_plugin_mergelint::approvers(&level.options))
-        .map(|person| {
-            (
-                person.to_owned(),
-                "a change that loosens the rules".to_owned(),
-            )
+        .filter(|level| level.severity != Severity::Off)
+        .flat_map(|level| {
+            mergelint_plugin_mergelint::approvers(&level.options)
+                .into_iter()
+                .map(|person| (person.to_owned(), deciding(&level.rule)))
+                .collect::<Vec<_>>()
         });
-    let declared = config.declared.iter().flat_map(|rule| match &rule.demand {
-        Demand::Approval(people) => people
+    let on = |rule: &RuleId, own: Severity| {
+        config
+            .levels
             .iter()
-            .map(|person| {
-                (
-                    person.clone(),
-                    format!("a change {} keeps for a person to decide", rule.id),
-                )
-            })
-            .collect(),
-        _ => Vec::new(),
-    });
-    loosening.chain(declared).collect()
+            .rev()
+            .find(|level| &level.rule == rule)
+            .map_or(own, |level| level.severity)
+            != Severity::Off
+    };
+    let declared = config
+        .declared
+        .iter()
+        .filter(|rule| on(&rule.id, rule.severity))
+        .flat_map(|rule| match &rule.demand {
+            Demand::Approval(people) => people
+                .iter()
+                .map(|person| (person.clone(), deciding(&rule.id)))
+                .collect(),
+            _ => Vec::new(),
+        });
+    named.chain(declared).collect()
 }
 
 #[derive(Default)]

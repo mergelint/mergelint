@@ -256,7 +256,7 @@ fn doctor_names_an_oracle_this_build_lacks_a_missing_github_cli_and_says_when_a_
 }
 
 #[test]
-fn doctor_warns_when_the_account_it_reaches_github_as_may_approve_a_loosening() {
+fn doctor_warns_when_the_account_it_reaches_github_as_may_approve_what_a_person_decides() {
     let root = fresh_folder(env!("CARGO_TARGET_TMPDIR"), "doctor-people").unwrap();
     let tools = root.join("tools");
     github_cli(&tools, &root).unwrap();
@@ -266,7 +266,11 @@ fn doctor_warns_when_the_account_it_reaches_github_as_may_approve_a_loosening() 
     fs::write(
         folder.join("mergelint.toml"),
         concat!(
-            "extends = [\"mergelint/recommended\"]\n\n[rules]\n\"mergelint/rules-not-loosened\" = [\"error\", { people = \"alice, Octo\" }]\n\n",
+            "extends = [\"mergelint/recommended\"]\n\n[rules]\n\"mergelint/rules-not-loosened\" = [\"error\", { people = \"alice, Octo\" }]\n",
+            "\"mergelint/tests-not-skipped\" = [\"warn\", { people = \"octo\" }]\n",
+            "\"mergelint/lints-not-silenced\" = [\"off\", { people = \"octo\" }]\n\"team/silenced-by-a-person\" = \"off\"\n\n",
+            "[rule.\"team/off-by-its-level\"]\nsummary = \"A person approves it.\"\nlevel = \"off\"\nrequire = { approval = [\"octo\"] }\n\n",
+            "[rule.\"team/silenced-by-a-person\"]\nsummary = \"A person approves it.\"\nrequire = { approval = [\"octo\"] }\n\n",
             "[rule.\"team/workflows-by-a-person\"]\nsummary = \"A person approves a change to the workflows.\"\n",
             "when = { paths = [\".github/workflows/**\"] }\nrequire = { approval = [\"OCTO\", \"octo\"] }\n",
         ),
@@ -281,11 +285,27 @@ fn doctor_warns_when_the_account_it_reaches_github_as_may_approve_a_loosening() 
         text(doctor(&folder, &tools).stdout)
     };
     let warned = said("octo");
-    assert!(
-        warned.contains("warn     octo, the account GitHub is reached as here, is one of the people whose approval lands a change that loosens the rules; an agent that runs mergelint with it can approve as a person, so give agents an account of their own\n"),
-        "{warned}"
-    );
-    let declared = "warn     octo, the account GitHub is reached as here, is one of the people whose approval lands a change team/workflows-by-a-person keeps for a person to decide; an agent that runs mergelint with it can approve as a person, so give agents an account of their own\n";
-    assert_eq!(warned.matches(declared).count(), 1, "{warned}");
+    let lands = |rule: &str| {
+        format!(
+            "warn     octo, the account GitHub is reached as here, is one of the people whose approval lands a change {rule} keeps for a person to decide; an agent that runs mergelint with it can approve as a person, so give agents an account of their own\n"
+        )
+    };
+    for rule in [
+        "mergelint/rules-not-loosened",
+        "mergelint/tests-not-skipped",
+        "team/workflows-by-a-person",
+    ] {
+        assert_eq!(warned.matches(&lands(rule)).count(), 1, "{rule}: {warned}");
+    }
+    for off in [
+        "mergelint/lints-not-silenced",
+        "team/off-by-its-level",
+        "team/silenced-by-a-person",
+    ] {
+        assert!(
+            !warned.contains(off),
+            "a rule that is off lands nothing: {warned}"
+        );
+    }
     assert!(!said("worker-bot").contains("is one of the people"));
 }
