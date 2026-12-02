@@ -1,9 +1,11 @@
 use mergelint_config::parse;
 use mergelint_engine::{Asked, Fact, Judgment, Plugin, Registry, RuleDefinition};
-use mergelint_model::{Actor, Change, Found, Likelihood, Options, Question, Sha, Wanted};
-use mergelint_ports::{Merged, MergedSource, Oracle, OracleError, SourceError};
+use mergelint_model::{
+    Actor, Change, FileLines, Found, Likelihood, Options, Question, Sha, Wanted,
+};
+use mergelint_ports::{ChangeSource, Merged, MergedSource, Oracle, OracleError, SourceError};
 use mergelint_runtime::{Askers, JudgeError, audit};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 fn change(body: &str) -> Change {
     Change {
@@ -31,6 +33,29 @@ fn behind_by_five(mut change: Change) -> Change {
 #[derive(Debug)]
 struct History {
     asked: Cell<usize>,
+    lines_asked: RefCell<Vec<String>>,
+}
+
+impl History {
+    fn new() -> Self {
+        Self {
+            asked: Cell::new(0),
+            lines_asked: RefCell::new(Vec::new()),
+        }
+    }
+}
+
+impl ChangeSource for History {
+    fn change(&self, reference: &str) -> Result<Change, SourceError> {
+        Err(SourceError(format!(
+            "audit does not read {reference} again"
+        )))
+    }
+
+    fn lines(&self, reference: &str, _: &Change) -> Result<Vec<FileLines>, SourceError> {
+        self.lines_asked.borrow_mut().push(reference.to_owned());
+        Ok(vec![FileLines::left_out("huge.rs")])
+    }
 }
 
 impl MergedSource for History {
@@ -137,11 +162,17 @@ fn registry() -> Registry {
 
 #[test]
 fn each_merged_change_is_judged_by_the_rules_in_force_and_one_that_cannot_be_read_is_kept() {
-    let history = History {
-        asked: Cell::new(0),
-    };
+    let history = History::new();
     let config = parse("[rules]\n\"sample/described\" = \"error\"\n").unwrap();
-    let audited = audit(&history, Askers::default(), 3, &registry(), &config).unwrap();
+    let audited = audit(
+        &history,
+        &history,
+        Askers::default(),
+        3,
+        &registry(),
+        &config,
+    )
+    .unwrap();
     assert_eq!(history.asked.get(), 3);
     let outcomes: Vec<(&str, Option<bool>)> = audited
         .iter()
@@ -159,12 +190,18 @@ fn each_merged_change_is_judged_by_the_rules_in_force_and_one_that_cannot_be_rea
 
 #[test]
 fn a_file_naming_an_unknown_rule_is_refused_before_anything_is_listed() {
-    let history = History {
-        asked: Cell::new(0),
-    };
+    let history = History::new();
     let config = parse("[rules]\n\"sample/missing\" = \"error\"\n").unwrap();
     assert!(matches!(
-        audit(&history, Askers::default(), 3, &registry(), &config).unwrap_err(),
+        audit(
+            &history,
+            &history,
+            Askers::default(),
+            3,
+            &registry(),
+            &config
+        )
+        .unwrap_err(),
         JudgeError::Rules(_)
     ));
     assert_eq!(history.asked.get(), 0);
@@ -172,11 +209,10 @@ fn a_file_naming_an_unknown_rule_is_refused_before_anything_is_listed() {
 
 #[test]
 fn an_oracle_answers_for_every_merged_change_when_there_is_one() {
-    let history = History {
-        asked: Cell::new(0),
-    };
+    let history = History::new();
     let config = parse("[rules]\n\"sample/explained\" = \"error\"\n").unwrap();
     let audited = audit(
+        &history,
         &history,
         Askers {
             oracle: Some(&OnlyTheExplained),
@@ -218,11 +254,10 @@ fn audit_runs_the_commands_rules_name_for_each_change_it_can_read() {
     let config =
         parse("[rule.\"team/merged\"]\nsummary = \"It compiles merged.\"\nrun = \"judge\"\n")
             .unwrap();
-    let history = History {
-        asked: Cell::new(0),
-    };
+    let history = History::new();
     let counts = Counts(Cell::new(0));
     let audited = audit(
+        &history,
         &history,
         Askers {
             oracle: None,
@@ -250,20 +285,58 @@ fn audit_runs_the_commands_rules_name_for_each_change_it_can_read() {
 }
 
 #[test]
-fn a_merged_change_is_not_asked_how_far_behind_it_was_nor_for_its_lines() {
-    let history = History {
-        asked: Cell::new(0),
-    };
+fn a_merged_change_is_not_asked_how_far_behind_it_was_and_is_asked_its_lines_while_a_rule_reads_them()
+ {
+    let history = History::new();
     let config =
         parse("[rules]\n\"sample/behind\" = \"error\"\n\"sample/lines\" = \"error\"\n").unwrap();
-    let audited = audit(&history, Askers::default(), 3, &registry(), &config).unwrap();
-    let said: Vec<&str> = audited[0]
-        .outcome
-        .as_ref()
-        .unwrap()
-        .findings
-        .iter()
-        .map(|finding| finding.message.as_str())
-        .collect();
-    assert_eq!(said, ["behind None", "lines None"]);
+    let audited = audit(
+        &history,
+        &history,
+        Askers::default(),
+        3,
+        &registry(),
+        &config,
+    )
+    .unwrap();
+    let said = |at: usize| -> Vec<String> {
+        audited[at]
+            .outcome
+            .as_ref()
+            .unwrap()
+            .findings
+            .iter()
+            .map(|finding| finding.message.clone())
+            .collect()
+    };
+    assert_eq!(said(0), ["behind None", "lines Some(Ok([]))"]);
+    assert_eq!(
+        said(1),
+        [
+            "behind None".to_owned(),
+            format!(
+                "lines {:?}",
+                Some(Ok::<_, String>(vec![FileLines::left_out("huge.rs")]))
+            )
+        ]
+    );
+    assert_eq!(
+        history.lines_asked.take(),
+        ["#2"],
+        "lines the forge gave with the change are kept, and one it could not read is not asked"
+    );
+    let unread = History::new();
+    audit(
+        &unread,
+        &unread,
+        Askers::default(),
+        3,
+        &registry(),
+        &parse("[rules]\n\"sample/behind\" = \"error\"\n").unwrap(),
+    )
+    .unwrap();
+    assert!(
+        unread.lines_asked.take().is_empty(),
+        "no rule reads them, so they are not asked"
+    );
 }

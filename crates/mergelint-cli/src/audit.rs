@@ -14,6 +14,7 @@ pub fn run(limit: usize) -> Result<String, String> {
     let local = Local::new(Path::new("."));
     let audited = audit(
         forge.history(),
+        forge.changes(),
         Askers {
             oracle: oracle::port(&jev),
             commands: Some(&local),

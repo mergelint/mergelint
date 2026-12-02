@@ -203,6 +203,7 @@ pub(crate) fn asked(
 
 pub fn audit(
     history: &dyn MergedSource,
+    changes: &dyn ChangeSource,
     askers: Askers<'_>,
     limit: usize,
     registry: &Registry,
@@ -212,31 +213,46 @@ pub fn audit(
     let merged = history.merged(limit).map_err(JudgeError::Source)?;
     Ok(merged
         .into_iter()
-        .map(|merged| Audited {
-            reference: merged.reference,
-            title: merged.title,
-            commits: merged
+        .map(|merged| {
+            let commits = merged
                 .change
                 .as_ref()
                 .ok()
                 .and_then(|change| change.span.as_ref())
-                .map(|span| span.commits),
-            outcome: merged.change.map(|change| {
-                let landed = landed(change);
+                .map(|span| span.commits);
+            let outcome = merged.change.map(|change| {
+                let landed = landed(changes, &merged.reference, &ruleset, change);
                 evaluate(
                     &landed,
                     &ruleset,
                     &asked(askers, &ruleset, &landed, Stage::Judging),
                 )
-            }),
+            });
+            Audited {
+                reference: merged.reference,
+                title: merged.title,
+                commits,
+                outcome,
+            }
         })
         .collect())
 }
 
-fn landed(mut change: Change) -> Change {
+fn landed(
+    changes: &dyn ChangeSource,
+    reference: &str,
+    ruleset: &Ruleset,
+    mut change: Change,
+) -> Change {
     change.proposed.state = State::Merged;
     change.proposed.behind = None;
-    change.lines = None;
+    if change.lines.is_none() && ruleset.reads(Fact::Lines, &change) {
+        change.lines = Some(
+            changes
+                .lines(reference, &change)
+                .map_err(|error| error.to_string()),
+        );
+    }
     change
 }
 

@@ -886,7 +886,8 @@ lines the forge left out, such as one too large for GitHub to show, stops the
 change the same way, since nobody can say it skips nothing; so do lines that
 could not be read at all. While one is left out, the lines read are not
 judged on their own, since a skip in them may have moved from it. `audit`
-does not judge it.
+judges it too: while it is on, the lines of each change `audit` lists are
+asked of the forge, one more request a change.
 
 `mergelint/tests-not-removed`, off unless the repository turns it on, stops a
 change that takes away more tests than it adds, counting the lines that
