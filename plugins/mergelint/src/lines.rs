@@ -7,29 +7,46 @@ const SHOWN_AT_MOST: usize = 80;
 const SCRIPTS: [&str; 8] = ["js", "jsx", "ts", "tsx", "mjs", "cjs", "mts", "cts"];
 
 fn known(extension: &str) -> bool {
-    matches!(extension, "rs" | "py" | "go") || SCRIPTS.contains(&extension)
+    matches!(extension, "rs" | "py" | "go" | "swift") || SCRIPTS.contains(&extension)
+}
+
+fn named(line: &str, names: &[&str]) -> bool {
+    names.iter().any(|name| {
+        line.strip_prefix(name)
+            .is_some_and(|rest| !rest.starts_with(identifier))
+    })
+}
+
+fn identifier(letter: char) -> bool {
+    letter.is_alphanumeric() || letter == '_'
 }
 
 fn skips(extension: &str, line: &str) -> bool {
     let line = line.trim_start();
     let begins = |markers: &[&str]| markers.iter().any(|marker| line.starts_with(marker));
-    let named = |names: &[&str]| {
-        names.iter().any(|name| {
-            line.strip_prefix(name).is_some_and(|rest| {
-                !rest.starts_with(|letter: char| letter.is_alphanumeric() || letter == '_')
-            })
-        })
-    };
     match extension {
         "rs" => begins(&["#[ignore"]),
         "py" => {
-            named(&["@pytest.mark.skip", "@unittest.skip"])
+            named(line, &["@pytest.mark.skip", "@unittest.skip"])
                 || begins(&["pytest.skip(", "self.skipTest("])
         }
         "go" => begins(&["t.Skip", "b.Skip", "f.Skip"]),
+        "swift" => begins(&["throw XCTSkip("]) || swift_disabled(line),
         script if SCRIPTS.contains(&script) => script_skips(line),
         _ => false,
     }
+}
+
+fn swift_disabled(line: &str) -> bool {
+    named(line, &["@Test", "@Suite"])
+        && line.match_indices(".disabled").any(|(at, trait_name)| {
+            let rest = &line[at + trait_name.len()..];
+            let conditional = rest
+                .strip_prefix('(')
+                .map(str::trim_start)
+                .is_some_and(|given| named(given, &["if"]));
+            !rest.starts_with(identifier) && !conditional
+        })
 }
 
 fn script_skips(line: &str) -> bool {
@@ -228,6 +245,7 @@ fn defines_test(extension: &str, line: &str) -> bool {
         "rs" => begins(&["#[test]", "#[tokio::test"]),
         "py" => begins(&["def test", "async def test"]),
         "go" => begins(&["func Test"]),
+        "swift" => named(line, &["@Test"]) || begins(&["func test"]),
         script if SCRIPTS.contains(&script) => ["it", "test"]
             .iter()
             .any(|name| line.strip_prefix(name).is_some_and(runs_as_a_test)),
@@ -299,6 +317,9 @@ fn silences(extension: &str, line: &str) -> bool {
                 .any(|marker| comment.contains(marker))
         }),
         "go" => line.contains("//nolint"),
+        "swift" => {
+            commented("//", &["swiftlint:disable"]) || commented("/*", &["swiftlint:disable"])
+        }
         script if SCRIPTS.contains(&script) => {
             commented("//", &SCRIPT_SILENCERS) || commented("/*", &SCRIPT_SILENCERS)
         }
