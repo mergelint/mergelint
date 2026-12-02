@@ -69,7 +69,7 @@ pub fn render_json(judged: &Judged) -> String {
                 "level": level(finding.severity),
                 "message": finding.message,
                 "owed_by": named(finding.owed_by),
-                "action": finding.action,
+                "action": (finding.owed_by != Role::Nobody).then_some(&finding.action),
                 "held_by": finding.held_by.as_ref().map(ToString::to_string),
             })
         })

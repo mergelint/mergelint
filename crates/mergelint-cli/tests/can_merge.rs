@@ -1323,12 +1323,14 @@ fn can_merge_and_next_say_the_same_in_json() {
         (
             &shown["can_merge"],
             &shown["findings"][0]["level"],
-            &shown["findings"][0]["owed_by"]
+            &shown["findings"][0]["owed_by"],
+            &shown["findings"][0]["action"]
         ),
         (
             &serde_json::json!(true),
             &serde_json::json!("warn"),
-            &serde_json::json!("nobody")
+            &serde_json::json!("nobody"),
+            &serde_json::Value::Null
         )
     );
 }
