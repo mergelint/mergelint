@@ -22,7 +22,7 @@ use mergelint_config::Config;
 use mergelint_engine::{
     Fact, Registry, RegistryError, Report, Ruleset, evaluate, evaluate_since, worth_building_on,
 };
-use mergelint_model::{Answer, Answers, Change, Delta, Evidence, Level, Options, Runs};
+use mergelint_model::{Answer, Answers, Change, Delta, Evidence, Level, Options, Runs, State};
 use mergelint_ports::{ChangeSource, MergedSource, Oracle, RuleCommand, RulesSource, SourceError};
 use std::error::Error;
 use std::fmt;
@@ -101,6 +101,19 @@ pub struct Process<'a> {
     pub registry: &'a Registry,
     pub before: Option<&'a Config>,
     pub source: &'a dyn RulesSource,
+}
+
+pub(crate) fn proposed(changes: &dyn ChangeSource, reference: &str) -> Result<Change, SourceError> {
+    let change = changes.change(reference)?;
+    match change.proposed.state {
+        State::Open => Ok(change),
+        State::Merged => Err(SourceError(format!(
+            "the change {reference} is merged already: nothing is left to judge, record or land"
+        ))),
+        State::Closed => Err(SourceError(format!(
+            "the change {reference} is closed: reopen it to judge, record or land it"
+        ))),
+    }
 }
 
 pub(crate) fn collected(
@@ -219,6 +232,7 @@ pub fn audit(
 }
 
 fn landed(mut change: Change) -> Change {
+    change.proposed.state = State::Merged;
     change.proposed.behind = None;
     change.lines = None;
     change
@@ -237,10 +251,7 @@ pub fn judge(
     config: &Config,
 ) -> Result<Judged, JudgeError> {
     let ruleset = resolve(registry, config)?;
-    let change = outside
-        .changes
-        .change(reference)
-        .map_err(JudgeError::Source)?;
+    let change = proposed(outside.changes, reference).map_err(JudgeError::Source)?;
     let change = collected(
         outside.askers,
         outside.changes,

@@ -108,10 +108,7 @@ pub fn submit(
     config: &Config,
 ) -> Result<Recorded, CheckError> {
     let by = named(Some(by))?;
-    let before = bench
-        .changes
-        .change(reference)
-        .map_err(CheckError::Source)?;
+    let before = crate::proposed(bench.changes, reference).map_err(CheckError::Source)?;
     let head = before.head.clone();
     let line = Record::compose(
         &config.prefix,
@@ -138,10 +135,7 @@ pub fn verify_start(
 ) -> Result<Started, CheckError> {
     named(Some(by))?;
     let me = Actor::Agent(by.to_owned());
-    let before = bench
-        .changes
-        .change(reference)
-        .map_err(CheckError::Source)?;
+    let before = crate::proposed(bench.changes, reference).map_err(CheckError::Source)?;
     let head = before.head.clone();
     let since = crate::since_last_verdict(
         bench.changes,

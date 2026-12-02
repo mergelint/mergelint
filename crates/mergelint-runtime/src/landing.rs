@@ -36,7 +36,7 @@ pub enum Landing {
 
 pub fn ready(dock: Dock<'_>, reference: &str) -> Result<Readying, CheckError> {
     dock.lander.admits(reference).map_err(CheckError::Source)?;
-    let change = dock.changes.change(reference).map_err(CheckError::Source)?;
+    let change = crate::proposed(dock.changes, reference).map_err(CheckError::Source)?;
     if !change.proposed.draft {
         return Ok(Readying::NotDraft);
     }
@@ -115,7 +115,7 @@ pub fn land(
 ) -> Result<Landing, CheckError> {
     let by = named(by)?;
     dock.lander.admits(reference).map_err(CheckError::Source)?;
-    let change = dock.changes.change(reference).map_err(CheckError::Source)?;
+    let change = crate::proposed(dock.changes, reference).map_err(CheckError::Source)?;
     let change = crate::collected(dock.askers, dock.changes, reference, dock.rules, &change);
     let answers = crate::asked(dock.askers, dock.rules, &change, crate::Stage::Landing);
     let report = evaluate(&change, dock.rules, &answers);

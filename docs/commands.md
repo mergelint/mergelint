@@ -35,6 +35,9 @@ Every command that takes a `<change>` accepts either of:
   opened from a fork is never found by its branch: anyone can open one under
   any name. The newest thousand pull requests opened under a name are looked
   through; when the repository's own is not among them, name it by its number.
+  A pull request that is closed or merged is not judged, recorded on or
+  landed: the command says so and exits `3`. `audit` and `stats`, which read
+  what was merged, read it all the same.
 - **A commit**: its full hash, its URL, or `HEAD` for the commit checked out
   here. An abbreviated hash is not accepted. The commit has to be pushed:
   mergelint reads and writes on the forge.
@@ -445,7 +448,7 @@ Rules that ask, each off until a repository turns it on:
 | `0` | done; for `can-merge`, the change can merge; for `check`, every check passed, or with `--only` none of those named is for the change; for `land`, the change is landed |
 | `1` | the change cannot merge, and `land` landed nothing; for `check`, a check failed; for `verify-start`, another verifier has the head |
 | `2` | the command line was not understood, a verdict that is not one of the five included |
-| `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the change could not be read, the checkout is not clean or not at the head |
+| `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the change could not be read or is a pull request closed or merged, the checkout is not clean or not at the head |
 
 A change that could not be judged is never reported as one that can merge.
 

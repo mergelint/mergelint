@@ -1,5 +1,5 @@
 use mergelint_model::{
-    Actor, Approval, Change, CiCheck, Comment, Moment, Outcome, Proposed, Pull, Sha, Span,
+    Actor, Approval, Change, CiCheck, Comment, Moment, Outcome, Proposed, Pull, Sha, Span, State,
 };
 use mergelint_ports::SourceError;
 use serde_json::Value;
@@ -164,6 +164,12 @@ pub fn read(
         approvals,
         from_outside,
         behind: None,
+        state: match pull["state"].as_str() {
+            None | Some("OPEN") => State::Open,
+            Some("CLOSED") => State::Closed,
+            Some("MERGED") => State::Merged,
+            Some(other) => return Err(SourceError(format!("GitHub gave the state {other}"))),
+        },
     };
     let pull = Pull {
         head,

@@ -1,6 +1,6 @@
 use mergelint_model::{
     Actor, Approval, Change, CiCheck, Comment, FileLines, Moment, Outcome, Proposed, Pull, Sha,
-    Span,
+    Span, State,
 };
 use mergelint_ports::{
     ChangeSource, Lander, Merged, MergedSource, Merging, RecordWriter, RulesSource, SourceError,
@@ -190,6 +190,17 @@ impl CommandForge {
                 behind => Some(Ok(behind.as_u64().ok_or_else(|| {
                     SourceError("behind is not a whole number of commits".to_owned())
                 })?)),
+            },
+            state: match &pull["state"] {
+                Value::Null => State::Open,
+                Value::String(state) if state == "open" => State::Open,
+                Value::String(state) if state == "closed" => State::Closed,
+                Value::String(state) if state == "merged" => State::Merged,
+                _ => {
+                    return Err(SourceError(
+                        "state is not open, closed or merged".to_owned(),
+                    ));
+                }
             },
         };
         let lines = given_lines(&pull["lines"])?;
