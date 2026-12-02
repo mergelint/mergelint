@@ -1759,7 +1759,7 @@ fn trailers_join_those_a_description_ends_in_and_a_rebase_is_sent_no_message() {
 #[test]
 fn a_pull_request_lands_with_the_message_it_is_given_and_the_records_as_trailers() {
     let head = "b".repeat(40);
-    let landing = |name: &str, config: &str, message: Option<&str>| {
+    let landing_at = |reference: &str, name: &str, config: &str, message: Option<&str>| {
         let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), name).unwrap();
         github_cli(&folder.join("tools"), &folder).unwrap();
         fs::write(folder.join("mergelint.toml"), config).unwrap();
@@ -1780,13 +1780,15 @@ fn a_pull_request_lands_with_the_message_it_is_given_and_the_records_as_trailers
         let landed = at(
             &folder,
             &[],
-            &["land", "7", "--message-file", "message.txt"],
+            &["land", reference, "--message-file", "message.txt"],
         );
         let asked = fs::read_to_string(folder.join("merged"))
             .ok()
             .map(|asked| serde_json::from_str::<serde_json::Value>(&asked).unwrap());
         (landed, asked)
     };
+    let landing =
+        |name: &str, config: &str, message: Option<&str>| landing_at("7", name, config, message);
     let config = "extends = [\"mergelint/recommended\"]\n\n[land]\nmethod = \"squash\"\n";
     let (landed, asked) = landing(
         "land-given",
@@ -1824,6 +1826,22 @@ fn a_pull_request_lands_with_the_message_it_is_given_and_the_records_as_trailers
         );
         assert!(asked.is_none(), "{name}: nothing is merged");
     }
+    let (commit, asked) = landing_at(
+        &head,
+        "land-given-commit",
+        config,
+        Some("fix: stop the flicker\n"),
+    );
+    assert_eq!(
+        (commit.status.code(), text(commit.stderr)),
+        (
+            Some(3),
+            format!(
+                "mergelint: {head} names a commit, which lands by moving the default branch forward to it and keeps its own message, so it takes no message; name the pull request it heads to land it with one\n"
+            )
+        )
+    );
+    assert!(asked.is_none(), "a commit is not moved to");
     let (missing, asked) = landing("land-given-missing", config, None);
     assert_eq!(missing.status.code(), Some(3));
     let said = text(missing.stderr);

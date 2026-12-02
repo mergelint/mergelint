@@ -58,6 +58,15 @@ impl Lander for Github {
         )))
     }
 
+    fn takes_message(&self, reference: &str) -> Result<(), SourceError> {
+        match self.place(reference)? {
+            Place::Pull(..) => Ok(()),
+            Place::Commit(..) => Err(SourceError(format!(
+                "{reference} names a commit, which lands by moving the default branch forward to it and keeps its own message, so it takes no message; name the pull request it heads to land it with one"
+            ))),
+        }
+    }
+
     fn land(&self, reference: &str, head: &Sha, merging: &Merging<'_>) -> Result<Sha, SourceError> {
         self.admits(reference)?;
         let landed = match self.place(reference)? {

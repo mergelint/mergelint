@@ -194,6 +194,11 @@ pub fn land(
         return Err(CheckError::MessageWithRebase);
     }
     dock.lander.admits(reference).map_err(CheckError::Source)?;
+    if message.is_some() {
+        dock.lander
+            .takes_message(reference)
+            .map_err(CheckError::Source)?;
+    }
     let change = crate::proposed(dock.changes, reference).map_err(CheckError::Source)?;
     if let Some(judged) = judged
         && change.head != *judged

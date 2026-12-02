@@ -109,6 +109,10 @@ pub trait Lander: fmt::Debug {
         Ok(())
     }
 
+    fn takes_message(&self, _reference: &str) -> Result<(), SourceError> {
+        Ok(())
+    }
+
     fn land(&self, reference: &str, head: &Sha, merging: &Merging<'_>) -> Result<Sha, SourceError>;
 
     fn ready(&self, reference: &str, head: &Sha) -> Result<(), SourceError>;
