@@ -79,6 +79,7 @@ pub enum CheckError {
     NotAtHead { head: Sha, checkout: Sha },
     NotTheHeadVerified { head: Sha, verified: Sha },
     NotTheHeadJudged { head: Sha, judged: Sha },
+    MovedWhileJudged { judged: Sha, head: Sha },
     InvalidName(String),
     NotesTooLong(usize),
     MessageWithRebase,
@@ -111,6 +112,10 @@ impl fmt::Display for CheckError {
             Self::NotTheHeadJudged { head, judged } => write!(
                 formatter,
                 "the change's head is {head}, not {judged}, which --head names; nothing was landed, since the head that was checked and verified is not the one that would land"
+            ),
+            Self::MovedWhileJudged { judged, head } => write!(
+                formatter,
+                "the change's head moved from {judged} to {head} while the rules' commands ran; nothing was landed, so check and verify {head}, then land it"
             ),
             Self::InvalidName(name) => write!(
                 formatter,
