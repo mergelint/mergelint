@@ -103,6 +103,53 @@ fn landing_message<'a>(
     }
 }
 
+fn judged_again(
+    dock: Dock<'_>,
+    reference: &str,
+    judged: &Change,
+    answers: Answers,
+    lacked: Option<u64>,
+) -> Result<(Change, Report), CheckError> {
+    let again = crate::proposed(dock.changes, reference).map_err(CheckError::Source)?;
+    if again.head != judged.head {
+        return Err(CheckError::MovedWhileJudged {
+            judged: judged.head.clone(),
+            head: again.head,
+        });
+    }
+    let again = crate::collected(dock.askers, dock.changes, reference, dock.rules, &again);
+    if let Some(lacked) = lacked {
+        let branch = again
+            .proposed
+            .default_branch
+            .clone()
+            .unwrap_or_else(|| "the default branch".to_owned());
+        match lacking(dock.changes, reference, &again) {
+            Ok(lacks) if lacks > lacked => {
+                return Err(CheckError::BranchMovedWhileJudged {
+                    branch,
+                    lacked,
+                    lacks,
+                });
+            }
+            Ok(_) => {}
+            Err(reason) => return Err(CheckError::BranchUnknownWhileJudged { branch, reason }),
+        }
+    }
+    let answers = crate::reasked(dock.askers, dock.rules, judged, &again, answers);
+    let report = judged_for_landing(dock, reference, &again, &answers)?;
+    Ok((again, report))
+}
+
+fn lacking(changes: &dyn ChangeSource, reference: &str, change: &Change) -> Result<u64, String> {
+    match &change.proposed.behind {
+        Some(known) => known.clone(),
+        None => changes
+            .behind(reference, change)
+            .map_err(|error| error.to_string()),
+    }
+}
+
 fn judged_for_landing(
     dock: Dock<'_>,
     reference: &str,
@@ -162,29 +209,25 @@ pub fn land(
         });
     }
     let change = crate::collected(dock.askers, dock.changes, reference, dock.rules, &change);
+    let commands = !dock.rules.commands(&change).is_empty();
+    let lacked = if commands {
+        lacking(dock.changes, reference, &change).ok()
+    } else {
+        None
+    };
     let answers = crate::asked(dock.askers, dock.rules, &change, crate::Stage::Landing);
     let report = judged_for_landing(dock, reference, &change, &answers)?;
     if report.blocked() {
         return Ok(Landing::Refused(report));
     }
-    let (change, report) = if dock.rules.commands(&change).is_empty() {
-        (change, report)
+    let (change, report) = if commands {
+        judged_again(dock, reference, &change, answers, lacked)?
     } else {
-        let again = crate::proposed(dock.changes, reference).map_err(CheckError::Source)?;
-        if again.head != change.head {
-            return Err(CheckError::MovedWhileJudged {
-                judged: change.head,
-                head: again.head,
-            });
-        }
-        let again = crate::collected(dock.askers, dock.changes, reference, dock.rules, &again);
-        let answers = crate::reasked(dock.askers, dock.rules, &change, &again, answers);
-        let report = judged_for_landing(dock, reference, &again, &answers)?;
-        if report.blocked() {
-            return Ok(Landing::Refused(report));
-        }
-        (again, report)
+        (change, report)
     };
+    if report.blocked() {
+        return Ok(Landing::Refused(report));
+    }
     let (title, message) = landing_message(&change, config, message);
     let merging = Merging {
         method: config.land_method.as_deref(),

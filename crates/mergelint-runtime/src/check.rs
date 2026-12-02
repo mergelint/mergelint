@@ -76,10 +76,31 @@ pub enum CheckError {
     NoChecks,
     UnknownCheck(String),
     Dirty(Sha),
-    NotAtHead { head: Sha, checkout: Sha },
-    NotTheHeadVerified { head: Sha, verified: Sha },
-    NotTheHeadJudged { head: Sha, judged: Sha },
-    MovedWhileJudged { judged: Sha, head: Sha },
+    NotAtHead {
+        head: Sha,
+        checkout: Sha,
+    },
+    NotTheHeadVerified {
+        head: Sha,
+        verified: Sha,
+    },
+    NotTheHeadJudged {
+        head: Sha,
+        judged: Sha,
+    },
+    MovedWhileJudged {
+        judged: Sha,
+        head: Sha,
+    },
+    BranchMovedWhileJudged {
+        branch: String,
+        lacked: u64,
+        lacks: u64,
+    },
+    BranchUnknownWhileJudged {
+        branch: String,
+        reason: String,
+    },
     InvalidName(String),
     NotesTooLong(usize),
     MessageWithRebase,
@@ -116,6 +137,18 @@ impl fmt::Display for CheckError {
             Self::MovedWhileJudged { judged, head } => write!(
                 formatter,
                 "the change's head moved from {judged} to {head} while the rules' commands ran; nothing was landed, so check and verify {head}, then land it"
+            ),
+            Self::BranchMovedWhileJudged {
+                branch,
+                lacked,
+                lacks,
+            } => write!(
+                formatter,
+                "{branch} gained commits the head lacks while the rules' commands ran: it lacked {lacked} and lacks {lacks}, so what they judged is not what would land; nothing was landed, so run land again"
+            ),
+            Self::BranchUnknownWhileJudged { branch, reason } => write!(
+                formatter,
+                "how many commits of {branch} the head lacks could not be read again once the rules' commands ran, so whether {branch} gained any meanwhile is not known: {reason}; nothing was landed, so run land again"
             ),
             Self::InvalidName(name) => write!(
                 formatter,
