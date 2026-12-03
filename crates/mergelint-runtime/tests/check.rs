@@ -2694,6 +2694,40 @@ fn a_message_command_writes_the_message_from_the_change_as_it_lands_and_the_reco
 }
 
 #[test]
+fn a_message_command_is_not_run_for_a_change_that_cannot_merge_or_lands_by_rebase() {
+    let writes = Writes(
+        Ok("fix: stop the flicker\n".to_owned()),
+        RefCell::new(Vec::new()),
+    );
+    let order = Order {
+        by: Some("lander"),
+        message: Some(Wording::Command {
+            run: "write the message",
+            by: &writes,
+        }),
+        ..Order::default()
+    };
+    let unverified = forge("b");
+    let refused =
+        mergelint_runtime::land(dock(&unverified), "7", &parse("").unwrap(), order).unwrap();
+    assert!(matches!(refused, Landing::Refused(_)), "{refused:?}");
+    let mut verified = forge("b");
+    verified.recorded = verified_at_head();
+    assert_eq!(
+        mergelint_runtime::land(
+            dock(&verified),
+            "7",
+            &parse("[land]\nmethod = \"rebase\"\n").unwrap(),
+            order,
+        )
+        .unwrap_err(),
+        CheckError::MessageWithRebase
+    );
+    assert!(writes.1.borrow().is_empty());
+    assert!(unverified.landed.borrow().is_empty() && verified.landed.borrow().is_empty());
+}
+
+#[test]
 fn a_change_that_changes_again_while_its_commands_run_once_more_lands_nothing() {
     let mut forge = forge("b");
     forge.recorded = verified_at_head();
