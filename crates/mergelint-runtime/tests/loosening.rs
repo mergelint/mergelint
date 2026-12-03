@@ -256,6 +256,21 @@ fn an_option_changed_the_strict_way_loosens_nothing_and_one_changed_back_is_name
 }
 
 #[test]
+fn a_limit_below_zero_counts_as_zero_so_raising_it_to_zero_loosens_nothing() {
+    let below =
+        parse("[rules]\n\"mergelint/small-change\" = [\"error\", { max_paths = -5 }]\n").unwrap();
+    let zero =
+        parse("[rules]\n\"mergelint/small-change\" = [\"error\", { max_paths = 0 }]\n").unwrap();
+    let one =
+        parse("[rules]\n\"mergelint/small-change\" = [\"error\", { max_paths = 1 }]\n").unwrap();
+    assert!(loosened(&registry(), Some(&below), Some(&zero)).is_empty());
+    assert_eq!(
+        loosened(&registry(), Some(&below), Some(&one)),
+        ["it raises the option max_paths of mergelint/small-change from 0 to 1"]
+    );
+}
+
+#[test]
 fn removing_mergelint_toml_loosens_everything_and_adding_the_first_one_loosens_nothing() {
     let before = parse(BEFORE).unwrap();
     assert_eq!(

@@ -89,7 +89,7 @@ pub fn plugin() -> Plugin {
             RuleDefinition {
                 name: "up-to-date",
                 summary: "The head has every commit of the default branch, or all but as many as the repository allows.",
-                options: &[("behind_at_most", Leeway::AtMost(0))],
+                options: &[("behind_at_most", Leeway::AtMost(BEHIND))],
                 reads: &[Fact::Behind],
                 judgment: Judgment::Facts(up_to_date),
             },
@@ -547,11 +547,14 @@ fn small_change(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
     )]
 }
 
+const BEHIND: i64 = 0;
+
 fn up_to_date(change: &Change, options: &Options, _: &Wanted) -> Vec<Found> {
     let allowed = match options.get("behind_at_most") {
-        Some(Setting::Number(commits)) => u64::try_from(*commits).unwrap_or_default(),
-        _ => 0,
+        Some(Setting::Number(commits)) => *commits,
+        _ => BEHIND,
     };
+    let allowed = u64::try_from(allowed).unwrap_or_default();
     let branch = change
         .proposed
         .default_branch

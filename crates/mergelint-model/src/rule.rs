@@ -138,6 +138,13 @@ impl Leeway {
             Self::Lets(names) | Self::Holds(names) => Setting::Text(names.to_owned()),
         }
     }
+
+    pub fn settled(self, given: &Setting) -> Setting {
+        match (self, given) {
+            (Self::AtMost(_), Setting::Number(most)) => Setting::Number((*most).max(0)),
+            _ => given.clone(),
+        }
+    }
 }
 
 pub fn names(text: &str) -> Vec<&str> {

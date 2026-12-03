@@ -1295,6 +1295,12 @@ fn a_change_touches_no_more_paths_than_the_repository_allows() {
         touching(6, ours)[0].0,
         "the change touches 6 paths; the limit is 5"
     );
+    let below = set(&[("max_paths", mergelint_model::Setting::Number(-3))]);
+    assert!(touching(0, below.clone()).is_empty());
+    assert_eq!(
+        touching(1, below)[0].0,
+        "the change touches 1 paths; the limit is 0"
+    );
 }
 
 #[test]

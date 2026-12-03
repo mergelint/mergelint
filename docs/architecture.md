@@ -72,7 +72,8 @@ pub fn plugin() -> Plugin {
   in between, or when no oracle is configured or it gave no answer).
 - A rule declares each of its options as a `Leeway`, which gives its kind,
   its value when left out, and which way of changing it loosens the rule:
-  `AtMost`, a number that loosens as it rises; `Allows`, a flag that loosens
+  `AtMost`, a number that loosens as it rises, where one below 0 counts as
+  0; `Allows`, a flag that loosens
   when it turns `true`; `Lets`, names joined by commas, each one more letting
   more through; `Holds`, names each holding a change, so that one taken out
   loosens. An option a rule does not declare, or of the wrong kind, is

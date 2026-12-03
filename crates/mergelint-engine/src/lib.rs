@@ -339,13 +339,12 @@ impl Registry {
 
 fn filled(rule: &Rule, mut options: Options) -> Options {
     for (name, leeway) in rule.options {
-        let named = match options.get(*name) {
-            Some(Setting::Text(text)) => !names(text).is_empty(),
-            given => given.is_some(),
+        let settled = match options.get(*name) {
+            Some(Setting::Text(text)) if names(text).is_empty() => leeway.unset(),
+            Some(given) => leeway.settled(given),
+            None => leeway.unset(),
         };
-        if !named {
-            options.insert((*name).to_owned(), leeway.unset());
-        }
+        options.insert((*name).to_owned(), settled);
     }
     options
 }

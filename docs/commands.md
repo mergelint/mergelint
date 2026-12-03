@@ -209,7 +209,8 @@ What counts as loosening, each named as above:
 
 - a rule's level lowered, or the rule turned off, a preset left out of
   `extends` among them; a rule's option changed the way that lets more
-  through: a limit such as `max_paths` raised, a flag such as `scope` turned
+  through: a limit such as `max_paths` raised, one below 0 counting as 0, a
+  flag such as `scope` turned
   back to `true`, a name added to a list that lets changes through, such as
   `types` or `people`, or taken out of one that holds them, such as
   `labels`; what a declared rule judges changed;
