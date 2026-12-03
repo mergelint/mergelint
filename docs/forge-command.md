@@ -64,7 +64,8 @@ or unknown when left out; the rules `mergelint/not-draft`,
 `"onto"` is optional, unknown when left out: the full hash of the commit the
 branch the change lands on is at as the change is read, which a rule given as
 a command reads and `can-merge --json` gives; one that is not a full hash is
-refused.
+refused. When a rule's command judges the change, `land` reads it before and
+after the commands run, and lands nothing when it changed or is left out.
 `"approvals"` is optional too, empty when left out: the accounts whose latest
 review approves the change, each `{"by": "<account>", "at": "<commit>"}` with
 the commit it approves. Give only accounts that may write to the repository
@@ -84,9 +85,6 @@ three is reported as not judged.
 `"behind"` is optional: how many commits of the default branch the head
 does not have, a whole number. `mergelint/up-to-date` reads it, and stops
 the change when it is left out, since nobody can say the head is current.
-`land` reads it too, before and after the rules' commands run, and lands
-nothing when it grew, or when it is left out after being given before; left
-out from the start, that goes unchecked.
 `"lines"` is optional too: for each file the change touches, `"path"`, the
 lines it adds as `"added"` and the lines it removes as `"removed"`, each
 without its leading `+` or `-`, or `"left_out": true` where they cannot be
