@@ -213,6 +213,23 @@ fn read_again(
     ))
 }
 
+pub(crate) fn onto_while_commanded(
+    rules: &Ruleset,
+    change: &Change,
+) -> Result<Option<Sha>, CheckError> {
+    if rules.commands(change).is_empty() {
+        return Ok(None);
+    }
+    change
+        .proposed
+        .onto
+        .clone()
+        .map(Some)
+        .ok_or_else(|| CheckError::BranchUnknown {
+            branch: landing_on(change),
+        })
+}
+
 fn landing_on(change: &Change) -> String {
     change
         .proposed
@@ -296,19 +313,7 @@ pub fn land(
         }
     }
     let change = crate::collected(dock.askers, dock.changes, reference, dock.rules, &change);
-    let commanded = if dock.rules.commands(&change).is_empty() {
-        None
-    } else {
-        Some(
-            change
-                .proposed
-                .onto
-                .clone()
-                .ok_or_else(|| CheckError::BranchUnknown {
-                    branch: landing_on(&change),
-                })?,
-        )
-    };
+    let commanded = onto_while_commanded(dock.rules, &change)?;
     let answers = crate::asked(dock.askers, dock.rules, &change, crate::Stage::Landing);
     let report = judged_for_landing(dock, reference, &change, &answers)?;
     if report.blocked() {

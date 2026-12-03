@@ -702,7 +702,10 @@ An `error` stops the merge. A `warn` is shown and does not.
 
 With `--at land`, the change is judged as `land` would judge it just before
 merging: the rules whose commands run `at = "land"` run too, where otherwise
-they warn `not judged here`. Nothing is merged or written.
+they warn `not judged here`. Nothing is merged or written. Where a rule's
+command judges the change and the forge does not say which commit the
+branch it lands on is at, it refuses as `land` does, before any command
+runs, and the exit code is `3`.
 
 With `--json`, the same answer is one JSON object, for a program to read
 instead of the lines; the exit code is the same:
@@ -1148,9 +1151,11 @@ mergelint: main is at 77d2..., not 91be..., which --onto names; nothing was land
 ```
 
 The forge merges onto the branch as it is when it merges, and nothing holds
-the branch still in between: `--onto` and the second reading below narrow
-that gap to the moment between the last reading and the merge, and a branch
-protection that requires branches to be up to date before merging closes it.
+the branch still in between: `--onto`, and the second reading below where a
+rule's command judges the change, narrow that gap to the time between the
+last reading and the merge. A branch protection that requires branches to
+be up to date before merging closes it, unless the account that lands may
+bypass it.
 
 A rule whose command runs `at = "land"` is judged here, and by `can-merge
 --at land`, and nowhere else: `can-merge` without `--at land` and `next`
