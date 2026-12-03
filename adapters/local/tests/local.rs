@@ -784,6 +784,53 @@ fn when_git_cannot_list_the_paths_the_work_touches_none_are_given() {
 }
 
 #[test]
+fn a_message_command_gets_the_change_and_the_trailers_as_json_and_what_it_prints_is_the_message() {
+    use mergelint_model::{Actor, Change};
+    use mergelint_ports::MessageCommand;
+    let folder = repository("message-command");
+    let change = Change {
+        head: mergelint_model::Sha::parse(&"b".repeat(40)).unwrap(),
+        author: Actor::Agent("worker".to_owned()),
+        title: "fix: stop the flicker".to_owned(),
+        body: "It flickered.".to_owned(),
+        paths: Vec::new(),
+        ci: Vec::new(),
+        span: None,
+        proposed: Default::default(),
+        loosens: Vec::new(),
+        records: Vec::new(),
+        rejected: Vec::new(),
+        lines: None,
+    };
+    let trailers = vec![format!(
+        "Mergelint-Record: mergelint-verdict sha={} verdict=PASS by=verifier",
+        "b".repeat(40)
+    )];
+    let local = Local::new(&folder);
+    assert_eq!(
+        local
+            .message(
+                "cat > heard.json; printf 'fix: stop the flicker\\n\\nOne render.\\n'",
+                &change.brief(),
+                &trailers,
+            )
+            .unwrap(),
+        "fix: stop the flicker\n\nOne render.\n"
+    );
+    let heard: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(folder.join("heard.json")).unwrap()).unwrap();
+    assert_eq!(heard["trailers"], serde_json::json!(trailers));
+    assert_eq!(heard["body"], "It flickered.");
+    assert!(heard.get("rule").is_none());
+    assert_eq!(
+        local
+            .message("echo broken >&2; exit 2", &change.brief(), &trailers)
+            .unwrap_err(),
+        "it exited with 2: broken"
+    );
+}
+
+#[test]
 fn a_rule_command_gets_the_change_as_json_and_its_findings_are_read() {
     use mergelint_model::{Actor, Change, Found, RuleId};
     use mergelint_ports::RuleCommand;

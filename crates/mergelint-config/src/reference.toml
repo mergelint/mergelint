@@ -98,7 +98,8 @@ carry = "same-patch"
 method = "squash"
 # "records" puts the records the change was judged by into the commit that
 # lands as trailers; "pull-request" also takes its title and description.
-# `mergelint land --message-file <file>` gives the message for one landing.
+# `mergelint land --message-file <file>` gives the message for one landing,
+# and `--message-command <command>` has a command write it from the change.
 message = "pull-request"
 
 # A forge other than GitHub, reached through a command; see

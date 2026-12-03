@@ -1878,6 +1878,91 @@ fn a_pull_request_lands_with_the_message_it_is_given_and_the_records_as_trailers
 }
 
 #[test]
+fn a_pull_request_lands_with_the_message_its_command_prints_from_the_change_as_it_lands() {
+    let head = "b".repeat(40);
+    let landing = |name: &str, arguments: &[&str]| {
+        let folder = fresh_folder(env!("CARGO_TARGET_TMPDIR"), name).unwrap();
+        github_cli(&folder.join("tools"), &folder).unwrap();
+        fs::write(
+            folder.join("mergelint.toml"),
+            "extends = [\"mergelint/recommended\"]\n\n[land]\nmethod = \"squash\"\n",
+        )
+        .unwrap();
+        fs::write(
+            folder.join("merge.json"),
+            format!("{{\"sha\":\"{}\",\"merged\":true}}", "c".repeat(40)),
+        )
+        .unwrap();
+        fs::write(folder.join("message.txt"), "fix: given\n").unwrap();
+        let mut pull = Pull::at(&head);
+        pull.comments = vec![
+            comment("hubot", "MEMBER", &checks().1, "00"),
+            comment("hubot", "MEMBER", &verdict("PASS"), "01"),
+        ];
+        fs::write(folder.join("graphql.json"), pull.reply()).unwrap();
+        let path = format!("{}:/usr/bin:/bin", folder.join("tools").display());
+        let landed = at(
+            &folder,
+            &[("PATH", &path)],
+            &[&["land", "7"], arguments].concat(),
+        );
+        let asked = fs::read_to_string(folder.join("merged"))
+            .ok()
+            .map(|asked| serde_json::from_str::<serde_json::Value>(&asked).unwrap());
+        let heard = fs::read_to_string(folder.join("heard.json")).ok();
+        (landed, asked, heard)
+    };
+    let (landed, asked, heard) = landing(
+        "land-message-command",
+        &[
+            "--message-command",
+            "cat > heard.json; printf 'fix: stop the flicker\\n\\nOne render.\\n'",
+        ],
+    );
+    assert_eq!(landed.status.code(), Some(0), "{}", text(landed.stderr));
+    let asked = asked.unwrap();
+    let trailers = format!(
+        "Mergelint-Record: mergelint-checks sha={head} result=pass by=hubot\nMergelint-Record: mergelint-verdict sha={head} verdict=PASS by=hubot"
+    );
+    assert_eq!(asked["commit_title"], "fix: stop the flicker");
+    assert_eq!(
+        asked["commit_message"],
+        format!("One render.\n\n{trailers}")
+    );
+    let heard: serde_json::Value = serde_json::from_str(&heard.unwrap()).unwrap();
+    assert_eq!(heard["head"], head);
+    assert_eq!(
+        heard["trailers"],
+        serde_json::json!(trailers.lines().collect::<Vec<_>>())
+    );
+    let (failed, asked, _) = landing(
+        "land-message-command-fails",
+        &["--message-command", "echo broken >&2; exit 4"],
+    );
+    assert_eq!(
+        (failed.status.code(), text(failed.stderr)),
+        (
+            Some(3),
+            "mergelint: the message command gave no message to land with: it exited with 4: broken; nothing was landed\n".to_owned()
+        )
+    );
+    assert!(asked.is_none(), "nothing is merged");
+    let (both, asked, _) = landing(
+        "land-message-both",
+        &["--message-file", "message.txt", "--message-command", "true"],
+    );
+    assert_eq!(
+        (both.status.code(), text(both.stderr)),
+        (
+            Some(2),
+            "mergelint: --message-file and --message-command each give the message; give one\n"
+                .to_owned()
+        )
+    );
+    assert!(asked.is_none(), "nothing is merged");
+}
+
+#[test]
 fn a_pull_request_that_loosens_mergelint_toml_is_left_to_a_person_and_one_that_tightens_it_lands() {
     let head = "b".repeat(40);
     let strict =

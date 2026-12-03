@@ -276,8 +276,13 @@ the commit it judged, and records that it landed. For a commit without a pull
 request it moves the default branch forward to that commit, never by force.
 When the repository's own tools write the commit message, pass it with
 `--message-file <file>`: the first line is the title, the rest the message,
-and mergelint adds the records as trailers. On GitHub it is refused for a
-change named by a commit's hash, which lands with its own message. When you
+and mergelint adds the records as trailers. When the message says something
+about the records, such as the verdict, have a command write it instead with
+`--message-command <command>`: it reads the change as it lands, as JSON with
+the trailers to come, and prints the message, so a verdict recorded while
+`land` runs cannot leave the message saying another. On GitHub either is
+refused for a change named by a commit's hash, which lands with its own
+message. When you
 checked and had the change verified at a head you know, pass it with
 `--head <full hash>`: nothing lands, with exit code `3`, when the change's
 head is another. When you checked it merged onto a commit of the branch it
@@ -397,7 +402,7 @@ the merge. It does not mean you may skip a step the user asked for.
 | `mergelint verdict <change> <verdict> --by <name> --notes <file> [--head <commit>]` | records a verdict at the head, with what was verified |
 | `mergelint can-merge <change>` | judges the change by the rules |
 | `mergelint ready <change>` | marks a draft ready for review once nothing you or a verifier owes is left |
-| `mergelint land <change> --by <name> [--message-file <file>] [--head <commit>] [--onto <commit>]` | judges it and, only when it can merge, merges it at the commit it judged, which `--head` names when given, onto the commit `--onto` names when given |
+| `mergelint land <change> --by <name> [--message-file <file> \| --message-command <command>] [--head <commit>] [--onto <commit>]` | judges it and, only when it can merge, merges it at the commit it judged, which `--head` names when given, onto the commit `--onto` names when given |
 | `mergelint next <change> --as <author\|verifier> --by <name>` | the one next thing to do, for you |
 | `mergelint audit` | judges the last changes that reached the default branch, with or without a pull request, by today's rules; changes nothing |
 | `mergelint stats [--json] [--compare <commit> \| --check]` | how those changes went: verdicts that failed first, time from the first checks to landing, the files most touched, the time each check takes and what it caught, reverts, CI that failed after landing; `--compare` splits them at a commit to judge a change to the process, `--check` exits `1` when `[budget]` is overspent; changes nothing |

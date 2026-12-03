@@ -89,6 +89,7 @@ pub enum CheckError {
     InvalidName(String),
     NotesTooLong(usize),
     MessageWithRebase,
+    MessageCommand(String),
     FromOutside(Actor),
     Source(SourceError),
     Local(LocalError),
@@ -158,6 +159,10 @@ impl fmt::Display for CheckError {
             ),
             Self::MessageWithRebase => formatter.write_str(
                 "[land] method is rebase, which lands the change's commits as they are, so it takes no message",
+            ),
+            Self::MessageCommand(reason) => write!(
+                formatter,
+                "the message command gave no message to land with: {reason}; nothing was landed"
             ),
             Self::FromOutside(opener) => write!(
                 formatter,

@@ -5,7 +5,7 @@ use mergelint_adapter_local::Local;
 use mergelint_config::Config;
 use mergelint_model::{Message, Sha, Verdict};
 use mergelint_runtime::{
-    Askers, Bench, CheckError, Dock, Hold, How, Landing, Order, Readying, Started,
+    Askers, Bench, CheckError, Dock, Hold, How, Landing, Order, Readying, Started, Wording,
     land as land_change, ready as ready_change, submit as submit_change, verdict as record_verdict,
     verify_start,
 };
@@ -161,15 +161,21 @@ pub fn render_started(started: &Started, reference: &str, by: &str) -> Result<St
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum MessageFrom<'a> {
+    File(&'a str),
+    Command(&'a str),
+}
+
 pub fn land(
     reference: &str,
     by: Option<&str>,
-    message: Option<&str>,
+    message: Option<MessageFrom<'_>>,
     head: Option<&Sha>,
     onto: Option<&Sha>,
 ) -> Result<Landing, String> {
-    let message = match message {
-        Some(file) => Some(
+    let given = match message {
+        Some(MessageFrom::File(file)) => Some(
             std::fs::read_to_string(file)
                 .map_err(|error| format!("the message in {file} could not be read: {error}"))
                 .and_then(|text| {
@@ -178,6 +184,12 @@ pub fn land(
                     })
                 })?,
         ),
+        Some(MessageFrom::Command(_)) | None => None,
+    };
+    let local = Local::new(Path::new("."));
+    let message = match message {
+        Some(MessageFrom::Command(run)) => Some(Wording::Command { run, by: &local }),
+        Some(MessageFrom::File(_)) => given.as_ref().map(Wording::Given),
         None => None,
     };
     judged_here(reference, |dock, reference, config| {
@@ -187,7 +199,7 @@ pub fn land(
             config,
             Order {
                 by,
-                message: message.as_ref(),
+                message,
                 head,
                 onto,
             },

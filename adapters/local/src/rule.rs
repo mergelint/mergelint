@@ -1,6 +1,6 @@
 use crate::Local;
 use mergelint_model::{Brief, Found, Record, RecordKind, RuleId, Sha};
-use mergelint_ports::RuleCommand;
+use mergelint_ports::{MessageCommand, RuleCommand};
 use serde_json::{Value, json};
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -34,9 +34,8 @@ pub fn record_json(record: &Record) -> Value {
     said
 }
 
-fn described(rule: &RuleId, brief: &Brief<'_>) -> Value {
+fn described(brief: &Brief<'_>) -> Value {
     json!({
-        "rule": rule.to_string(),
         "head": brief.head.as_str(),
         "author": brief.author.to_string(),
         "title": brief.title,
@@ -84,8 +83,8 @@ fn found(said: &Value) -> Result<Found, String> {
     }
 }
 
-impl RuleCommand for Local {
-    fn judge(&self, rule: &RuleId, command: &str, brief: &Brief<'_>) -> Result<Vec<Found>, String> {
+impl Local {
+    fn fed(&self, command: &str, input: &Value) -> Result<Vec<u8>, String> {
         let mut child = Command::new("sh")
             .arg("-c")
             .arg(command)
@@ -95,7 +94,7 @@ impl RuleCommand for Local {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|error| format!("it did not start: {error}"))?;
-        let input = described(rule, brief).to_string().into_bytes();
+        let input = input.to_string().into_bytes();
         let feeding = child
             .stdin
             .take()
@@ -114,7 +113,15 @@ impl RuleCommand for Local {
                 (None, _) => "it was stopped by a signal".to_owned(),
             });
         }
-        let reply: Value = serde_json::from_slice(&output.stdout)
+        Ok(output.stdout)
+    }
+}
+
+impl RuleCommand for Local {
+    fn judge(&self, rule: &RuleId, command: &str, brief: &Brief<'_>) -> Result<Vec<Found>, String> {
+        let mut input = described(brief);
+        input["rule"] = json!(rule.to_string());
+        let reply: Value = serde_json::from_slice(&self.fed(command, &input)?)
             .map_err(|error| format!("it printed no JSON: {error}"))?;
         reply["findings"]
             .as_array()
@@ -122,5 +129,19 @@ impl RuleCommand for Local {
             .iter()
             .map(found)
             .collect()
+    }
+}
+
+impl MessageCommand for Local {
+    fn message(
+        &self,
+        command: &str,
+        brief: &Brief<'_>,
+        trailers: &[String],
+    ) -> Result<String, String> {
+        let mut input = described(brief);
+        input["trailers"] = json!(trailers);
+        String::from_utf8(self.fed(command, &input)?)
+            .map_err(|_| "it printed something that is not UTF-8 text".to_owned())
     }
 }
