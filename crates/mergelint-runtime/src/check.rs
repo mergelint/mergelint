@@ -134,7 +134,7 @@ impl fmt::Display for CheckError {
             ),
             Self::BranchUnknown { branch } => write!(
                 formatter,
-                "the forge does not say which commit {branch} is at, so whether it moves while the rules' commands run could not be told; nothing was run or landed, so have the forge say it, as GitHub does and a `[forge] command` does with \"onto\", then run land again"
+                "the forge does not say which commit {branch} is at, so whether it moves while the rules' commands run cannot be told; land runs none of them and lands nothing until the forge says it, as GitHub does and a `[forge] command` does with \"onto\""
             ),
             Self::BranchMovedWhileJudged { branch, was, is } => write!(
                 formatter,

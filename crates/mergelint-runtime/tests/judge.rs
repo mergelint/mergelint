@@ -286,3 +286,61 @@ fn the_lines_a_change_adds_are_asked_only_when_a_rule_in_force_reads_them() {
         ["Some(Err(\"the forge does not give the lines a change adds and removes\"))"]
     );
 }
+
+#[derive(Debug)]
+struct Onto(Option<Sha>);
+
+impl ChangeSource for Onto {
+    fn change(&self, reference: &str) -> Result<Change, SourceError> {
+        let mut change = OneChange.change(reference)?;
+        change.proposed.onto = self.0.clone();
+        Ok(change)
+    }
+}
+
+#[derive(Debug)]
+struct Runs(std::cell::Cell<usize>);
+
+impl mergelint_ports::RuleCommand for Runs {
+    fn judge(
+        &self,
+        _: &mergelint_model::RuleId,
+        _: &str,
+        _: &mergelint_model::Brief<'_>,
+    ) -> Result<Vec<Found>, String> {
+        self.0.set(self.0.get() + 1);
+        Ok(Vec::new())
+    }
+}
+
+#[test]
+fn judging_as_land_would_refuses_as_land_does_while_the_forge_does_not_say_where_the_branch_is() {
+    let config = parse(
+        "[rule.\"team/merged\"]\nsummary = \"It compiles merged.\"\nrun = \"scripts/merged\"\nat = \"land\"\n",
+    )
+    .unwrap();
+    let runs = Runs(std::cell::Cell::new(0));
+    let outside = |changes: &'static Onto| Outside {
+        changes,
+        askers: Askers {
+            oracle: None,
+            commands: Some(&runs),
+            process: None,
+        },
+    };
+    static UNKNOWN: Onto = Onto(None);
+    assert_eq!(
+        mergelint_runtime::judge_as_landing(outside(&UNKNOWN), "7", &registry(), &config)
+            .unwrap_err()
+            .to_string(),
+        "the forge does not say which commit the branch it lands on is at, so whether it moves while the rules' commands run cannot be told; land runs none of them and lands nothing until the forge says it, as GitHub does and a `[forge] command` does with \"onto\""
+    );
+    assert_eq!(runs.0.get(), 0);
+    assert!(judge(outside(&UNKNOWN), "7", &registry(), &config).is_ok());
+    static KNOWN: std::sync::LazyLock<Onto> =
+        std::sync::LazyLock::new(|| Onto(Sha::parse(&"f".repeat(40)).ok()));
+    assert!(
+        mergelint_runtime::judge_as_landing(outside(&KNOWN), "7", &registry(), &config).is_ok()
+    );
+    assert_eq!(runs.0.get(), 1);
+}

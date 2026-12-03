@@ -369,6 +369,10 @@ fn judged(
         &ruleset,
         &change,
     );
+    if stage == Stage::Landing {
+        landing::onto_while_commanded(&ruleset, &change)
+            .map_err(|error| JudgeError::Source(SourceError(error.to_string())))?;
+    }
     let answers = asked(outside.askers, &ruleset, &change, stage);
     let (report, since) = evaluated(outside.changes, reference, &ruleset, &change, &answers)
         .map_err(JudgeError::Source)?;
