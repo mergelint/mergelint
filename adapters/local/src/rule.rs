@@ -1,5 +1,5 @@
 use crate::Local;
-use mergelint_model::{Change, Found, Record, RecordKind, RuleId, Sha};
+use mergelint_model::{Brief, Found, Record, RecordKind, RuleId, Sha};
 use mergelint_ports::RuleCommand;
 use serde_json::{Value, json};
 use std::io::Write;
@@ -34,31 +34,31 @@ pub fn record_json(record: &Record) -> Value {
     said
 }
 
-fn described(rule: &RuleId, change: &Change) -> Value {
+fn described(rule: &RuleId, brief: &Brief<'_>) -> Value {
     json!({
         "rule": rule.to_string(),
-        "head": change.head.as_str(),
-        "author": change.author.to_string(),
-        "title": change.title,
-        "body": change.body,
-        "paths": change.paths,
-        "span": change.span.as_ref().map(|span| json!({
+        "head": brief.head.as_str(),
+        "author": brief.author.to_string(),
+        "title": brief.title,
+        "body": brief.body,
+        "paths": brief.paths,
+        "span": brief.span.map(|span| json!({
             "base": span.base.as_ref().map(|base| base.as_str()),
             "commits": span.commits,
         })),
-        "ci": change
+        "ci": brief
             .ci
             .iter()
             .map(|check| json!({ "name": check.name, "outcome": check.outcome.word() }))
             .collect::<Vec<_>>(),
-        "records": change.records.iter().map(record_json).collect::<Vec<_>>(),
-        "draft": change.proposed.draft,
-        "labels": change.proposed.labels,
-        "into": change.proposed.into,
-        "default_branch": change.proposed.default_branch,
-        "onto": change.proposed.onto.as_ref().map(|onto| onto.as_str()),
-        "number": change.proposed.number,
-        "state": change.proposed.state.word(),
+        "records": brief.records.iter().map(record_json).collect::<Vec<_>>(),
+        "draft": brief.draft,
+        "labels": brief.labels,
+        "into": brief.into,
+        "default_branch": brief.default_branch,
+        "onto": brief.onto.map(Sha::as_str),
+        "number": brief.number,
+        "state": brief.state.word(),
     })
 }
 
@@ -85,7 +85,7 @@ fn found(said: &Value) -> Result<Found, String> {
 }
 
 impl RuleCommand for Local {
-    fn judge(&self, rule: &RuleId, command: &str, change: &Change) -> Result<Vec<Found>, String> {
+    fn judge(&self, rule: &RuleId, command: &str, brief: &Brief<'_>) -> Result<Vec<Found>, String> {
         let mut child = Command::new("sh")
             .arg("-c")
             .arg(command)
@@ -95,7 +95,7 @@ impl RuleCommand for Local {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|error| format!("it did not start: {error}"))?;
-        let input = described(rule, change).to_string().into_bytes();
+        let input = described(rule, brief).to_string().into_bytes();
         let feeding = child
             .stdin
             .take()

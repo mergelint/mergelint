@@ -286,8 +286,11 @@ hash>`: nothing lands when the branch is at another.
 After the rules' commands run, `land` reads the change again, so a verdict or
 a label that arrives meanwhile counts, and a head that moved lands nothing; so
 does a branch it lands on that moved meanwhile, and then you run `land`
-again. Nothing runs or lands while the forge does not say which commit that
-branch is at.
+again. When what the commands read changed meanwhile, they run once more on
+the change as it then is; when it changes again, nothing lands, and you run
+`land` again once it holds still. Where a rule's command judges the change,
+nothing runs or lands while the forge does not say which commit that branch
+is at.
 
 When its last line begins `landed`, the change is in. Lines above it that
 begin `warn` are what it was landed with; say so when you report the landing.

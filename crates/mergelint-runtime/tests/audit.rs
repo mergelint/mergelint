@@ -248,7 +248,7 @@ impl mergelint_ports::RuleCommand for Counts {
         &self,
         _: &mergelint_model::RuleId,
         _: &str,
-        _: &Change,
+        _: &mergelint_model::Brief<'_>,
     ) -> Result<Vec<Found>, String> {
         self.0.set(self.0.get() + 1);
         Ok(vec![Found::author(

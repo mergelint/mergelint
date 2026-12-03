@@ -185,6 +185,54 @@ pub struct Approval {
     pub at: Sha,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Brief<'a> {
+    pub head: &'a Sha,
+    pub author: &'a Actor,
+    pub title: &'a str,
+    pub body: &'a str,
+    pub paths: &'a [String],
+    pub span: Option<&'a Span>,
+    pub ci: &'a [CiCheck],
+    pub records: &'a [Record],
+    pub draft: bool,
+    pub labels: &'a [String],
+    pub into: Option<&'a str>,
+    pub default_branch: Option<&'a str>,
+    pub onto: Option<&'a Sha>,
+    pub number: Option<u64>,
+    pub state: State,
+}
+
+impl Brief<'_> {
+    pub fn differs(&self, other: &Brief<'_>) -> Vec<&'static str> {
+        [
+            ("head", self.head == other.head),
+            ("author", self.author == other.author),
+            ("title", self.title == other.title),
+            ("body", self.body == other.body),
+            ("paths", self.paths == other.paths),
+            ("span", self.span == other.span),
+            ("ci", self.ci == other.ci),
+            ("records", self.records == other.records),
+            ("draft", self.draft == other.draft),
+            ("labels", self.labels == other.labels),
+            ("into", self.into == other.into),
+            (
+                "default_branch",
+                self.default_branch == other.default_branch,
+            ),
+            ("onto", self.onto == other.onto),
+            ("number", self.number == other.number),
+            ("state", self.state == other.state),
+        ]
+        .into_iter()
+        .filter(|(_, same)| !same)
+        .map(|(name, _)| name)
+        .collect()
+    }
+}
+
 fn record_lines(text: &str) -> Vec<&str> {
     match text.trim_start().strip_prefix("<!--") {
         Some(rest) => rest
@@ -196,6 +244,26 @@ fn record_lines(text: &str) -> Vec<&str> {
 }
 
 impl Change {
+    pub fn brief(&self) -> Brief<'_> {
+        Brief {
+            head: &self.head,
+            author: &self.author,
+            title: &self.title,
+            body: &self.body,
+            paths: &self.paths,
+            span: self.span.as_ref(),
+            ci: &self.ci,
+            records: &self.records,
+            draft: self.proposed.draft,
+            labels: &self.proposed.labels,
+            into: self.proposed.into.as_deref(),
+            default_branch: self.proposed.default_branch.as_deref(),
+            onto: self.proposed.onto.as_ref(),
+            number: self.proposed.number,
+            state: self.proposed.state,
+        }
+    }
+
     pub fn description(&self) -> String {
         format!("{}\n\n{}", self.title, self.body)
     }

@@ -111,13 +111,49 @@ fn landing_message<'a>(
     }
 }
 
+const RERUNS_AT_MOST: usize = 1;
+
 fn judged_again(
+    dock: Dock<'_>,
+    reference: &str,
+    mut judged: Change,
+    onto: &Sha,
+    mut answers: Answers,
+) -> Result<(Change, Report), CheckError> {
+    let mut reruns = 0;
+    loop {
+        let again = read_again(dock, reference, &judged, onto)?;
+        answers = crate::reasked(dock.askers, dock.rules, &judged, &again, answers);
+        let report = judged_for_landing(dock, reference, &again, &answers)?;
+        let changed = judged.brief().differs(&again.brief());
+        if report.blocked() || changed.is_empty() {
+            return Ok((again, report));
+        }
+        if reruns == RERUNS_AT_MOST {
+            return Err(CheckError::ChangedWhileJudged { changed });
+        }
+        reruns += 1;
+        crate::commanded(
+            dock.askers,
+            dock.rules,
+            &again,
+            crate::Stage::Landing,
+            &mut answers,
+        );
+        let report = judged_for_landing(dock, reference, &again, &answers)?;
+        if report.blocked() {
+            return Ok((again, report));
+        }
+        judged = again;
+    }
+}
+
+fn read_again(
     dock: Dock<'_>,
     reference: &str,
     judged: &Change,
     onto: &Sha,
-    answers: Answers,
-) -> Result<(Change, Report), CheckError> {
+) -> Result<Change, CheckError> {
     let again = crate::proposed(dock.changes, reference).map_err(CheckError::Source)?;
     if again.head != judged.head {
         return Err(CheckError::MovedWhileJudged {
@@ -140,10 +176,13 @@ fn judged_again(
             });
         }
     }
-    let again = crate::collected(dock.askers, dock.changes, reference, dock.rules, &again);
-    let answers = crate::reasked(dock.askers, dock.rules, judged, &again, answers);
-    let report = judged_for_landing(dock, reference, &again, &answers)?;
-    Ok((again, report))
+    Ok(crate::collected(
+        dock.askers,
+        dock.changes,
+        reference,
+        dock.rules,
+        &again,
+    ))
 }
 
 fn landing_on(change: &Change) -> String {
@@ -248,7 +287,7 @@ pub fn land(
         return Ok(Landing::Refused(report));
     }
     let (change, report) = match &commanded {
-        Some(onto) => judged_again(dock, reference, &change, onto, answers)?,
+        Some(onto) => judged_again(dock, reference, change, onto, answers)?,
         None => (change, report),
     };
     if report.blocked() {

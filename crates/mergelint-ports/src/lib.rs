@@ -1,5 +1,5 @@
 use mergelint_model::{
-    Change, Delta, FileLines, Found, Likelihood, Moment, Outcome, Question, RuleId, Sha,
+    Brief, Change, Delta, FileLines, Found, Likelihood, Moment, Outcome, Question, RuleId, Sha,
 };
 use std::error::Error;
 use std::fmt;
@@ -80,7 +80,7 @@ pub trait Oracle: fmt::Debug {
 }
 
 pub trait RuleCommand: fmt::Debug {
-    fn judge(&self, rule: &RuleId, command: &str, change: &Change) -> Result<Vec<Found>, String>;
+    fn judge(&self, rule: &RuleId, command: &str, brief: &Brief<'_>) -> Result<Vec<Found>, String>;
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

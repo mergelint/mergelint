@@ -85,6 +85,7 @@ pub enum CheckError {
     BranchUnknown { branch: String },
     BranchMovedWhileJudged { branch: String, was: Sha, is: Sha },
     BranchUnknownWhileJudged { branch: String },
+    ChangedWhileJudged { changed: Vec<&'static str> },
     InvalidName(String),
     NotesTooLong(usize),
     MessageWithRebase,
@@ -141,6 +142,11 @@ impl fmt::Display for CheckError {
             Self::BranchUnknownWhileJudged { branch } => write!(
                 formatter,
                 "which commit {branch} is at could not be read again once the rules' commands ran, so whether it moved meanwhile is not known; nothing was landed, so run land again"
+            ),
+            Self::ChangedWhileJudged { changed } => write!(
+                formatter,
+                "what the rules' commands read changed while they ran, and changed again while they ran once more on what it had become ({}); nothing was landed, so run land again once the change holds still",
+                changed.join(", ")
             ),
             Self::InvalidName(name) => write!(
                 formatter,
