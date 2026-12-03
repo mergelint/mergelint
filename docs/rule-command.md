@@ -104,7 +104,9 @@ unknown; `number`, the
 change's number, such as a pull request's, `null` for a commit on GitHub,
 and through a `[forge] command` the whole number it gives, or `null`; and
 `state`, `open`, `closed` or `merged`, which is `merged` for each change
-`audit` reads, so a command can leave alone what has already landed.
+`audit` reads, so a command can leave alone what has already landed. For
+those, `onto` is `null`: where the branch is now says nothing of where it
+was when the change landed.
 
 `title` and `body` come with plain newlines, a description written with
 Windows line endings included.

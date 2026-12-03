@@ -317,6 +317,7 @@ fn landed(
 ) -> Change {
     change.proposed.state = State::Merged;
     change.proposed.behind = None;
+    change.proposed.onto = None;
     if change.lines.is_none() && ruleset.reads(Fact::Lines, &change) {
         change.lines = Some(
             changes

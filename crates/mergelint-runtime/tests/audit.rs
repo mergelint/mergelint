@@ -24,8 +24,9 @@ fn change(body: &str) -> Change {
     }
 }
 
-fn behind_by_five(mut change: Change) -> Change {
+fn read_while_open(mut change: Change) -> Change {
     change.proposed.behind = Some(Ok(5));
+    change.proposed.onto = Sha::parse(&"f".repeat(40)).ok();
     change.lines = Some(Ok(Vec::new()));
     change
 }
@@ -70,7 +71,7 @@ impl MergedSource for History {
             landed_ci: None,
         };
         Ok(vec![
-            merged("#3", Ok(behind_by_five(change("explained")))),
+            merged("#3", Ok(read_while_open(change("explained")))),
             merged("#2", Ok(change(""))),
             merged("#1", Err(SourceError("too large".to_owned()))),
         ])
@@ -241,16 +242,17 @@ fn an_oracle_answers_for_every_merged_change_when_there_is_one() {
 }
 
 #[derive(Debug)]
-struct Counts(Cell<usize>);
+struct Counts(Cell<usize>, RefCell<Vec<Option<Sha>>>);
 
 impl mergelint_ports::RuleCommand for Counts {
     fn judge(
         &self,
         _: &mergelint_model::RuleId,
         _: &str,
-        _: &mergelint_model::Brief<'_>,
+        brief: &mergelint_model::Brief<'_>,
     ) -> Result<Vec<Found>, String> {
         self.0.set(self.0.get() + 1);
+        self.1.borrow_mut().push(brief.onto.cloned());
         Ok(vec![Found::author(
             "it does not compile merged".to_owned(),
             "fix it",
@@ -259,12 +261,13 @@ impl mergelint_ports::RuleCommand for Counts {
 }
 
 #[test]
-fn audit_runs_the_commands_rules_name_for_each_change_it_can_read() {
+fn audit_runs_the_commands_rules_name_for_each_change_it_can_read_and_names_no_branch_tip_to_them()
+{
     let config =
         parse("[rule.\"team/merged\"]\nsummary = \"It compiles merged.\"\nrun = \"judge\"\n")
             .unwrap();
     let history = History::new();
-    let counts = Counts(Cell::new(0));
+    let counts = Counts(Cell::new(0), RefCell::new(Vec::new()));
     let audited = audit(
         &history,
         &history,
@@ -280,6 +283,7 @@ fn audit_runs_the_commands_rules_name_for_each_change_it_can_read() {
     .unwrap()
     .audited;
     assert_eq!(counts.0.get(), 2);
+    assert_eq!(*counts.1.borrow(), [None, None]);
     let judged: Vec<bool> = audited
         .iter()
         .map(|one| {
