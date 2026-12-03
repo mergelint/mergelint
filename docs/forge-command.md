@@ -90,7 +90,8 @@ lines it adds as `"added"` and the lines it removes as `"removed"`, each
 without its leading `+` or `-`, or `"left_out": true` where they cannot be
 given. Rules that read the lines a change adds and removes, such as
 `mergelint/tests-not-skipped`, stop the change when it is left out.
-`"behind"` is not read for a merged change; `"lines"` is, since `audit`
+`"behind"` is not read for a merged change, and `"onto"` is not used for
+one, though one that is not a full hash is still refused; `"lines"` is, since `audit`
 judges those rules too, and a merged change `merged` gives without them is
 stopped by those rules as an open one is.
 
