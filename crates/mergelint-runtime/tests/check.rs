@@ -10,7 +10,7 @@ use mergelint_ports::{
 };
 use mergelint_runtime::{
     Askers, Bench, CheckError, Checked, Checking, Dock, Hold, How, Landing, Machine, Order,
-    Recorded, Started, Told, rehearse, submit, verify_start,
+    Recorded, Started, Told, Wording, rehearse, submit, verify_start,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -51,7 +51,7 @@ fn land(
         config,
         Order {
             by,
-            message,
+            message: message.map(Wording::Given),
             ..Order::default()
         },
     )
@@ -2601,6 +2601,95 @@ fn a_rule_command_whose_input_changed_while_the_commands_ran_runs_again_on_what_
             ["Implemented by one model.", "Implemented by another model."],
             "{runs:?}"
         );
+    }
+}
+
+#[derive(Debug)]
+struct Writes(Result<String, String>, RefCell<Vec<(String, Vec<String>)>>);
+
+impl mergelint_ports::MessageCommand for Writes {
+    fn message(
+        &self,
+        _: &str,
+        brief: &mergelint_model::Brief<'_>,
+        trailers: &[String],
+    ) -> Result<String, String> {
+        self.1
+            .borrow_mut()
+            .push((brief.body.to_owned(), trailers.to_vec()));
+        self.0.clone()
+    }
+}
+
+#[test]
+fn a_message_command_writes_the_message_from_the_change_as_it_lands_and_the_records_follow_it() {
+    let head = "b".repeat(40);
+    let landing = |writes: &Writes| {
+        let mut forge = Forge {
+            shows_what_was_written: true,
+            ..forge("b")
+        };
+        forge.recorded = verified_at_head();
+        *forge.body.borrow_mut() = "Before.".to_owned();
+        let asked = Counts(RefCell::new(Vec::new()));
+        let verdict =
+            format!("<!--\nmergelint-verdict sha={head} verdict=PASS+NOTES by=second\n-->");
+        let meanwhile = Meanwhile::acting(&forge, &verdict, Some("After."), 1);
+        let landed = mergelint_runtime::land(
+            Dock {
+                askers: Askers {
+                    oracle: Some(&asked),
+                    commands: Some(&meanwhile),
+                    process: None,
+                },
+                rules: &rules_left_for_landing(mergelint_model::Runs::AtLanding),
+                ..dock(&forge)
+            },
+            "7",
+            &parse("").unwrap(),
+            Order {
+                by: Some("lander"),
+                message: Some(Wording::Command {
+                    run: "write the message",
+                    by: writes,
+                }),
+                ..Order::default()
+            },
+        );
+        let messages = forge.messages.borrow().clone();
+        (landed, messages)
+    };
+    let trailer =
+        format!("Mergelint-Record: mergelint-verdict sha={head} verdict=PASS+NOTES by=second");
+    let writes = Writes(
+        Ok("fix: stop the flicker\n\nTeam-Verdict: PASS+NOTES\n".to_owned()),
+        RefCell::new(Vec::new()),
+    );
+    let (landed, messages) = landing(&writes);
+    assert!(matches!(landed, Ok(Landing::Landed { .. })), "{landed:?}");
+    assert_eq!(
+        *writes.1.borrow(),
+        [("After.".to_owned(), vec![trailer.clone()])]
+    );
+    assert_eq!(
+        messages,
+        [Some(format!("Team-Verdict: PASS+NOTES\n{trailer}"))]
+    );
+    for (wrote, reason) in [
+        (
+            Err("it exited with 1".to_owned()),
+            "it exited with 1".to_owned(),
+        ),
+        (
+            Ok("\nIt flickered.\n".to_owned()),
+            "it printed a message that cannot be landed with: its first line, the title, is empty"
+                .to_owned(),
+        ),
+    ] {
+        let fails = Writes(wrote, RefCell::new(Vec::new()));
+        let (refused, messages) = landing(&fails);
+        assert_eq!(refused.unwrap_err(), CheckError::MessageCommand(reason));
+        assert!(messages.is_empty(), "nothing is landed");
     }
 }
 

@@ -83,6 +83,15 @@ pub trait RuleCommand: fmt::Debug {
     fn judge(&self, rule: &RuleId, command: &str, brief: &Brief<'_>) -> Result<Vec<Found>, String>;
 }
 
+pub trait MessageCommand: fmt::Debug {
+    fn message(
+        &self,
+        command: &str,
+        brief: &Brief<'_>,
+        trailers: &[String],
+    ) -> Result<String, String>;
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Merging<'a> {
     pub method: Option<&'a str>,

@@ -62,15 +62,17 @@ Commands:
                             would, and merges nothing
   ready <change>            Mark a draft pull request ready for review once nothing
                             the author or a verifier owes stops it
-  land <change> [--by <name>] [--message-file <file>] [--head <commit>]
-       [--onto <commit>]
+  land <change> [--by <name>] [--message-file <file> | --message-command <command>]
+       [--head <commit>] [--onto <commit>]
                             Judge it the same way and, only when it can merge,
                             merge it: a pull request at exactly the head that
                             was judged, a commit by moving the default branch
                             forward to it. Records that it landed. The file's
                             first line is the title of the commit a pull
                             request lands as and the rest its message, followed
-                            by the records as trailers. --head names the head
+                            by the records as trailers; the command prints that
+                            text once the change is judged for the last time,
+                            given the change as JSON. --head names the head
                             to land, and nothing lands when the change's head
                             is another; --onto names the commit the branch it
                             lands on is to be at, and nothing lands when that
@@ -233,9 +235,17 @@ fn main() -> ExitCode {
             Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
         },
         ["land", rest @ ..] => {
-            let Some((given, plain)) =
-                options(rest, &["--by", "--message-file", "--head", "--onto"], &[])
-            else {
+            let Some((given, plain)) = options(
+                rest,
+                &[
+                    "--by",
+                    "--message-file",
+                    "--message-command",
+                    "--head",
+                    "--onto",
+                ],
+                &[],
+            ) else {
                 return fail(USAGE, USAGE_ERROR);
             };
             let [reference] = plain.as_slice() else {
@@ -253,10 +263,24 @@ fn main() -> ExitCode {
                 Ok(onto) => onto,
                 Err(code) => return code,
             };
+            let message = match (
+                given.value("--message-file"),
+                given.value("--message-command"),
+            ) {
+                (Some(_), Some(_)) => {
+                    return fail(
+                        "mergelint: --message-file and --message-command each give the message; give one\n",
+                        USAGE_ERROR,
+                    );
+                }
+                (Some(file), None) => Some(record::MessageFrom::File(file)),
+                (None, Some(command)) => Some(record::MessageFrom::Command(command)),
+                (None, None) => None,
+            };
             match record::land(
                 reference,
                 given.value("--by"),
-                given.value("--message-file"),
+                message,
                 head.as_ref(),
                 onto.as_ref(),
             ) {

@@ -9,7 +9,7 @@ mod update;
 mod verdict;
 
 pub use check::{Bench, CheckError, Checked, Checking, Machine, Run, Told, Tried, check, rehearse};
-pub use landing::{Dock, Landing, Order, Readying, land, ready};
+pub use landing::{Dock, Landing, Order, Readying, Wording, land, ready};
 pub use loosening::loosened;
 pub use stats::{
     Amount, Budgeted, CheckCost, Rounds, Spans, Spread, Stats, UNPROVEN_AFTER, Unsplit, budgeted,

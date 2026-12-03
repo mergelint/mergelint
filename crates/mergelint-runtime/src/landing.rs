@@ -3,7 +3,7 @@ use crate::card;
 use mergelint_config::{Config, LandMessage};
 use mergelint_engine::{Report, Ruleset, evaluate};
 use mergelint_model::{Answers, Change, Message, Record, RecordKind, Role, Scope, Severity, Sha};
-use mergelint_ports::{ChangeSource, Lander, Merging, RecordWriter, Title};
+use mergelint_ports::{ChangeSource, Lander, Merging, MessageCommand, RecordWriter, Title};
 
 use crate::check::*;
 
@@ -16,10 +16,19 @@ pub struct Dock<'a> {
     pub rules: &'a Ruleset,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum Wording<'a> {
+    Given(&'a Message),
+    Command {
+        run: &'a str,
+        by: &'a dyn MessageCommand,
+    },
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Order<'a> {
     pub by: Option<&'a str>,
-    pub message: Option<&'a Message>,
+    pub message: Option<Wording<'a>>,
     pub head: Option<&'a Sha>,
     pub onto: Option<&'a Sha>,
 }
@@ -63,13 +72,9 @@ pub fn ready(dock: Dock<'_>, reference: &str) -> Result<Readying, CheckError> {
     Ok(Readying::Marked(change.head))
 }
 
-fn landing_message<'a>(
-    change: &'a Change,
-    config: &Config,
-    given: Option<&'a Message>,
-) -> (Option<Title<'a>>, Option<String>) {
+fn trailers(change: &Change, config: &Config) -> Vec<String> {
     let evidence = change.evidence(config.carries);
-    let trailers: Vec<String> = evidence
+    evidence
         .checks
         .iter()
         .chain(&evidence.verdict)
@@ -86,8 +91,31 @@ fn landing_message<'a>(
                 )
             )
         })
-        .collect();
-    let trailers = trailers.join("\n");
+        .collect()
+}
+
+fn worded(
+    writer: &dyn MessageCommand,
+    run: &str,
+    change: &Change,
+    config: &Config,
+) -> Result<Message, CheckError> {
+    let text = writer
+        .message(run, &change.brief(), &trailers(change, config))
+        .map_err(CheckError::MessageCommand)?;
+    Message::parse(&text).map_err(|reason| {
+        CheckError::MessageCommand(format!(
+            "it printed a message that cannot be landed with: {reason}"
+        ))
+    })
+}
+
+fn landing_message<'a>(
+    change: &'a Change,
+    config: &Config,
+    given: Option<&'a Message>,
+) -> (Option<Title<'a>>, Option<String>) {
+    let trailers = trailers(change, config).join("\n");
     let joined = |text: &str| match (
         text.trim_start_matches(['\r', '\n']).trim_end(),
         trailers.is_empty(),
@@ -293,7 +321,12 @@ pub fn land(
     if report.blocked() {
         return Ok(Landing::Refused(report));
     }
-    let (title, message) = landing_message(&change, config, order.message);
+    let worded = match order.message {
+        Some(Wording::Command { run, by: writer }) => Some(worded(writer, run, &change, config)?),
+        Some(Wording::Given(given)) => Some(given.clone()),
+        None => None,
+    };
+    let (title, message) = landing_message(&change, config, worded.as_ref());
     let merging = Merging {
         method: config.land_method.as_deref(),
         title,
