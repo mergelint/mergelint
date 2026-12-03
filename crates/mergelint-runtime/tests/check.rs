@@ -9,8 +9,8 @@ use mergelint_ports::{
     Turn, Unreplayed,
 };
 use mergelint_runtime::{
-    Askers, Bench, CheckError, Checked, Checking, Dock, Hold, How, Landing, Machine, Recorded,
-    Started, Told, rehearse, submit, verify_start,
+    Askers, Bench, CheckError, Checked, Checking, Dock, Hold, How, Landing, Machine, Order,
+    Recorded, Started, Told, rehearse, submit, verify_start,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -45,7 +45,16 @@ fn land(
     config: &mergelint_config::Config,
     message: Option<&mergelint_model::Message>,
 ) -> Result<Landing, CheckError> {
-    mergelint_runtime::land(dock, reference, by, config, message, None)
+    mergelint_runtime::land(
+        dock,
+        reference,
+        config,
+        Order {
+            by,
+            message,
+            ..Order::default()
+        },
+    )
 }
 
 fn sha(letter: &str) -> Sha {
@@ -1771,10 +1780,12 @@ fn a_change_whose_head_is_not_the_one_given_is_neither_judged_nor_landed() {
                 ..dock(&forge)
             },
             "7",
-            Some("lander"),
             &parse("").unwrap(),
-            None,
-            Some(&sha(head)),
+            Order {
+                by: Some("lander"),
+                head: Some(&sha(head)),
+                ..Order::default()
+            },
         )
     };
     assert_eq!(
@@ -1788,6 +1799,53 @@ fn a_change_whose_head_is_not_the_one_given_is_neither_judged_nor_landed() {
     assert!(forge.landed.borrow().is_empty());
     assert!(forge.written.borrow().is_empty());
     assert!(matches!(at("b").unwrap(), Landing::Landed { head, .. } if head == sha("b")));
+    assert_eq!(*counted.1.borrow(), 1);
+}
+
+#[test]
+fn a_change_whose_branch_is_not_at_the_commit_given_is_neither_judged_nor_landed() {
+    let counted = Judges(Vec::new(), RefCell::new(0));
+    let rules = landing_rules();
+    let onto = |forge: &Forge, named: &str| {
+        mergelint_runtime::land(
+            Dock {
+                askers: Askers {
+                    oracle: None,
+                    commands: Some(&counted),
+                    process: None,
+                },
+                rules: &rules,
+                ..dock(forge)
+            },
+            "7",
+            &parse("").unwrap(),
+            Order {
+                by: Some("lander"),
+                onto: Some(&sha(named)),
+                ..Order::default()
+            },
+        )
+    };
+    let forge = landing_onto(Some("f"), Some("f"));
+    assert_eq!(
+        onto(&forge, "c").unwrap_err(),
+        CheckError::NotTheBranchJudged {
+            branch: "the branch it lands on".to_owned(),
+            at: sha("f"),
+            named: sha("c")
+        }
+    );
+    let unknown = landing_onto(None, None);
+    assert_eq!(
+        onto(&unknown, "f").unwrap_err(),
+        CheckError::BranchUnknownToCompare {
+            branch: "the branch it lands on".to_owned()
+        }
+    );
+    assert_eq!(*counted.1.borrow(), 0);
+    assert!(forge.landed.borrow().is_empty() && unknown.landed.borrow().is_empty());
+    assert!(forge.written.borrow().is_empty() && unknown.written.borrow().is_empty());
+    assert!(matches!(onto(&forge, "f").unwrap(), Landing::Landed { head, .. } if head == sha("b")));
     assert_eq!(*counted.1.borrow(), 1);
 }
 

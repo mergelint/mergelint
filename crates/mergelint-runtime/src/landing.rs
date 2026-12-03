@@ -16,6 +16,14 @@ pub struct Dock<'a> {
     pub rules: &'a Ruleset,
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Order<'a> {
+    pub by: Option<&'a str>,
+    pub message: Option<&'a Message>,
+    pub head: Option<&'a Sha>,
+    pub onto: Option<&'a Sha>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Readying {
     NotDraft,
@@ -181,29 +189,44 @@ fn ends_in_trailers(text: &str) -> bool {
 pub fn land(
     dock: Dock<'_>,
     reference: &str,
-    by: Option<&str>,
     config: &Config,
-    message: Option<&Message>,
-    judged: Option<&Sha>,
+    order: Order<'_>,
 ) -> Result<Landing, CheckError> {
-    let by = named(by)?;
-    if message.is_some() && rebases(config) {
+    let by = named(order.by)?;
+    if order.message.is_some() && rebases(config) {
         return Err(CheckError::MessageWithRebase);
     }
     dock.lander.admits(reference).map_err(CheckError::Source)?;
-    if message.is_some() {
+    if order.message.is_some() {
         dock.lander
             .takes_message(reference)
             .map_err(CheckError::Source)?;
     }
     let change = crate::proposed(dock.changes, reference).map_err(CheckError::Source)?;
-    if let Some(judged) = judged
+    if let Some(judged) = order.head
         && change.head != *judged
     {
         return Err(CheckError::NotTheHeadJudged {
             head: change.head,
             judged: judged.clone(),
         });
+    }
+    if let Some(named) = order.onto {
+        match &change.proposed.onto {
+            Some(at) if at == named => {}
+            Some(at) => {
+                return Err(CheckError::NotTheBranchJudged {
+                    branch: landing_on(&change),
+                    at: at.clone(),
+                    named: named.clone(),
+                });
+            }
+            None => {
+                return Err(CheckError::BranchUnknownToCompare {
+                    branch: landing_on(&change),
+                });
+            }
+        }
     }
     let change = crate::collected(dock.askers, dock.changes, reference, dock.rules, &change);
     let commanded = if dock.rules.commands(&change).is_empty() {
@@ -231,7 +254,7 @@ pub fn land(
     if report.blocked() {
         return Ok(Landing::Refused(report));
     }
-    let (title, message) = landing_message(&change, config, message);
+    let (title, message) = landing_message(&change, config, order.message);
     let merging = Merging {
         method: config.land_method.as_deref(),
         title,
