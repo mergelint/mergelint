@@ -206,25 +206,39 @@ pub struct Brief<'a> {
 
 impl Brief<'_> {
     pub fn differs(&self, other: &Brief<'_>) -> Vec<&'static str> {
+        let Brief {
+            head,
+            author,
+            title,
+            body,
+            paths,
+            span,
+            ci,
+            records,
+            draft,
+            labels,
+            into,
+            default_branch,
+            onto,
+            number,
+            state,
+        } = *self;
         [
-            ("head", self.head == other.head),
-            ("author", self.author == other.author),
-            ("title", self.title == other.title),
-            ("body", self.body == other.body),
-            ("paths", self.paths == other.paths),
-            ("span", self.span == other.span),
-            ("ci", self.ci == other.ci),
-            ("records", self.records == other.records),
-            ("draft", self.draft == other.draft),
-            ("labels", self.labels == other.labels),
-            ("into", self.into == other.into),
-            (
-                "default_branch",
-                self.default_branch == other.default_branch,
-            ),
-            ("onto", self.onto == other.onto),
-            ("number", self.number == other.number),
-            ("state", self.state == other.state),
+            ("head", head == other.head),
+            ("author", author == other.author),
+            ("title", title == other.title),
+            ("body", body == other.body),
+            ("paths", paths == other.paths),
+            ("span", span == other.span),
+            ("ci", ci == other.ci),
+            ("records", records == other.records),
+            ("draft", draft == other.draft),
+            ("labels", labels == other.labels),
+            ("into", into == other.into),
+            ("default_branch", default_branch == other.default_branch),
+            ("onto", onto == other.onto),
+            ("number", number == other.number),
+            ("state", state == other.state),
         ]
         .into_iter()
         .filter(|(_, same)| !same)
