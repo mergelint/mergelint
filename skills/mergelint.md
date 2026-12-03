@@ -324,7 +324,9 @@ again.
 
 If you only want to know, `mergelint can-merge <change>` judges without
 landing. `--at land` also runs the rules a repository leaves for `land`, as
-`land` would.
+`land` would, and refuses with exit code `3` where `land` would: when a
+rule's command judges the change and the forge does not say which commit
+the branch it lands on is at.
 
 A draft pull request is verified as a draft. Once `next` tells you to, run
 `mergelint ready <change>`: it marks the draft ready for review only when
