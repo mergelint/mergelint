@@ -1151,12 +1151,18 @@ exit code is `3`:
 mergelint: main is at 77d2..., not 91be..., which --onto names; nothing was landed, since the change was checked onto another commit than the one it would land on
 ```
 
-The forge merges onto the branch as it is when it merges, and nothing holds
-the branch still in between: `--onto`, and the second reading below where a
-rule's command judges the change, narrow that gap to the time between the
-last reading and the merge. A branch protection that requires branches to
-be up to date before merging closes it, unless the account that lands may
-bypass it.
+The forge merges a pull request onto the branch as it is when it merges, and
+nothing holds the branch still in between: `--onto`, and the second reading
+below where a rule's command judges the change, narrow that gap to the time
+between the last reading and the merge. Where no rule's command judges the
+change, the last reading is the first; a `--message-command` runs after the
+last one, so the time it takes is in the gap too. A branch protection that
+requires branches to be up to date before merging closes it, unless the
+account that lands may bypass it. A merge queue does not: GitHub's merge
+endpoint, which `land` merges a pull request through, does not merge through
+one, and a queue runs the forge's checks on the change merged, not the rules'
+commands. A commit without a pull request has no such gap, since the default
+branch is never forced to it, as below.
 
 A rule whose command runs `at = "land"` is judged here, and by `can-merge
 --at land`, and nowhere else: `can-merge` without `--at land` and `next`
