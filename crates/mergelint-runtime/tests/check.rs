@@ -125,9 +125,7 @@ struct Forge {
     landed: RefCell<Vec<String>>,
     messages: RefCell<Vec<Option<String>>>,
     body: RefCell<String>,
-    behind: Option<(u64, Result<u64, String>)>,
-    behind_on_change: bool,
-    asked_behind: Cell<usize>,
+    onto: (Option<Sha>, Option<Sha>),
     draft: bool,
     state: mergelint_model::State,
     readied: RefCell<Vec<String>>,
@@ -190,7 +188,11 @@ impl ChangeSource for Forge {
             proposed: mergelint_model::Proposed {
                 draft: self.draft,
                 state: self.state,
-                behind: self.lacks().filter(|_| self.behind_on_change),
+                onto: if written {
+                    self.onto.1.clone()
+                } else {
+                    self.onto.0.clone()
+                },
                 ..mergelint_model::Proposed::default()
             },
             loosens: Vec::new(),
@@ -198,14 +200,6 @@ impl ChangeSource for Forge {
             rejected,
             lines: None,
         })
-    }
-
-    fn behind(&self, _: &str, _: &Change) -> Result<u64, SourceError> {
-        self.asked_behind.set(self.asked_behind.get() + 1);
-        match self.lacks().filter(|_| !self.behind_on_change) {
-            Some(lacks) => lacks.map_err(SourceError),
-            None => Err(SourceError("the forge does not say".to_owned())),
-        }
     }
 
     fn since(&self, _: &str, _: &Change, earlier: &Sha) -> Result<Option<Delta>, SourceError> {
@@ -217,16 +211,6 @@ impl ChangeSource for Forge {
 }
 
 impl Forge {
-    fn lacks(&self) -> Option<Result<u64, String>> {
-        self.behind.as_ref().map(|(before, after)| {
-            if self.written.borrow().is_empty() {
-                Ok(*before)
-            } else {
-                after.clone()
-            }
-        })
-    }
-
     fn changed(&self, earlier: &Sha) -> Option<Delta> {
         self.asked_since.borrow_mut().push(earlier.to_string());
         self.changed_since
@@ -413,9 +397,7 @@ fn forge(head: &str) -> Forge {
         landed: RefCell::new(Vec::new()),
         messages: RefCell::new(Vec::new()),
         body: RefCell::new(String::new()),
-        behind: None,
-        behind_on_change: false,
-        asked_behind: Cell::new(0),
+        onto: (Some(sha("f")), Some(sha("f"))),
         draft: false,
         state: mergelint_model::State::Open,
         readied: RefCell::new(Vec::new()),
@@ -2554,59 +2536,77 @@ fn a_head_that_moves_while_the_rules_left_for_land_run_lands_nothing() {
     assert!(forge.landed.borrow().is_empty());
 }
 
-fn lacking(behind: (u64, Result<u64, String>), on_change: bool) -> Forge {
+fn landing_onto(before: Option<&str>, after: Option<&str>) -> Forge {
     let mut forge = forge("b");
     forge.recorded = verified_at_head();
-    forge.behind = Some(behind);
-    forge.behind_on_change = on_change;
+    forge.onto = (before.map(sha), after.map(sha));
     forge
 }
 
 #[test]
-fn a_default_branch_that_gains_commits_the_head_lacks_while_the_rules_left_for_land_run_lands_nothing()
- {
+fn a_branch_that_moves_or_cannot_be_read_while_the_rules_left_for_land_run_lands_nothing() {
     let asked = Counts(RefCell::new(Vec::new()));
-    for on_change in [false, true] {
-        let moved = lacking((2, Ok(3)), on_change);
-        assert_eq!(
-            landed_while(&moved, "a comment", None, &asked, "").unwrap_err(),
-            CheckError::BranchMovedWhileJudged {
-                branch: "the default branch".to_owned(),
-                lacked: 2,
-                lacks: 3
-            },
-            "{on_change}"
-        );
-        assert!(moved.landed.borrow().is_empty());
-        let unread = lacking((2, Err("the forge did not answer".to_owned())), on_change);
-        assert_eq!(
-            landed_while(&unread, "a comment", None, &asked, "").unwrap_err(),
-            CheckError::BranchUnknownWhileJudged {
-                branch: "the default branch".to_owned(),
-                reason: "the forge did not answer".to_owned()
-            },
-            "{on_change}"
-        );
-        assert!(unread.landed.borrow().is_empty());
-        let kept = lacking((2, Ok(2)), on_change);
-        let landed = landed_while(&kept, "a comment", None, &asked, "").unwrap();
-        assert!(
-            matches!(landed, Landing::Landed { .. }),
-            "{on_change}: {landed:?}"
-        );
-    }
-    let mut silent = forge("b");
-    silent.recorded = verified_at_head();
-    let landed = landed_while(&silent, "a comment", None, &asked, "").unwrap();
+    let moved = landing_onto(Some("f"), Some("c"));
+    assert_eq!(
+        landed_while(&moved, "a comment", None, &asked, "").unwrap_err(),
+        CheckError::BranchMovedWhileJudged {
+            branch: "the branch it lands on".to_owned(),
+            was: sha("f"),
+            is: sha("c")
+        }
+    );
+    assert!(moved.landed.borrow().is_empty());
+    let unread = landing_onto(Some("f"), None);
+    assert_eq!(
+        landed_while(&unread, "a comment", None, &asked, "").unwrap_err(),
+        CheckError::BranchUnknownWhileJudged {
+            branch: "the branch it lands on".to_owned()
+        }
+    );
+    assert!(unread.landed.borrow().is_empty());
+    let kept = landing_onto(Some("f"), Some("f"));
+    let landed = landed_while(&kept, "a comment", None, &asked, "").unwrap();
     assert!(matches!(landed, Landing::Landed { .. }), "{landed:?}");
 }
 
 #[test]
-fn how_far_behind_the_head_is_is_not_asked_when_no_rule_command_judges_the_change() {
-    let forge = lacking((2, Ok(3)), false);
-    let landed = land(dock(&forge), "7", Some("lander"), &parse("").unwrap(), None).unwrap();
+fn a_change_whose_branch_is_at_a_commit_the_forge_does_not_name_runs_no_rule_command_and_lands_only_without_one()
+ {
+    let unknown = landing_onto(None, None);
+    let judges = Judges(Vec::new(), RefCell::new(0));
+    let rules = landing_rules();
+    assert_eq!(
+        land(
+            Dock {
+                askers: Askers {
+                    oracle: None,
+                    commands: Some(&judges),
+                    process: None,
+                },
+                rules: &rules,
+                ..dock(&unknown)
+            },
+            "7",
+            Some("lander"),
+            &parse("").unwrap(),
+            None,
+        )
+        .unwrap_err(),
+        CheckError::BranchUnknown {
+            branch: "the branch it lands on".to_owned()
+        }
+    );
+    assert_eq!(*judges.1.borrow(), 0);
+    assert!(unknown.landed.borrow().is_empty());
+    let landed = land(
+        dock(&unknown),
+        "7",
+        Some("lander"),
+        &parse("").unwrap(),
+        None,
+    )
+    .unwrap();
     assert!(matches!(landed, Landing::Landed { .. }), "{landed:?}");
-    assert_eq!(forge.asked_behind.get(), 0);
 }
 
 #[test]

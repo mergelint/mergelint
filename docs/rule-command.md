@@ -41,8 +41,8 @@ It then runs when `land` judges the change, just before it merges, and its
 findings stand at the rule's level there: an error stops the landing. Once
 the commands have run, `land` reads the change again and judges it once
 more, keeping their answers; a head that moved meanwhile lands nothing, and
-neither does a default branch that gained commits the head lacks, since the
-command judged the merge onto the branch as it was. It
+neither does a branch it lands on that moved, since the command judged the
+merge onto the branch as it was, the commit it reads as `onto`. It
 runs too when `can-merge --at land` judges the change as `land` would.
 Everywhere else, `can-merge` without `--at land`, `next`, `ready`, the `now:`
 lines and `audit`, it is not run, and the rule gives a warning instead:

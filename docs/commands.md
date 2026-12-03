@@ -463,7 +463,7 @@ Rules that ask, each off until a repository turns it on:
 | `0` | done; for `can-merge`, the change can merge; for `check`, every check passed, or with `--only` none of those named is for the change; for `land`, the change is landed |
 | `1` | the change cannot merge, and `land` landed nothing; for `check`, a check failed; for `verify-start`, another verifier has the head; for `ready`, something is still owed; for `stats --check`, a line of the budget is over; for `doctor`, something is to fix |
 | `2` | the command line was not understood, a verdict that is not one of the five included |
-| `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the change could not be read or is a pull request closed or merged, the checkout is not clean or not at the head; for `land`, the head is not the one `--head` names, the head or the default branch moved while the rules' commands ran or the count of commits the head lacks could not be read again, or the message given cannot be taken |
+| `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the change could not be read or is a pull request closed or merged, the checkout is not clean or not at the head; for `land`, the head is not the one `--head` names, the head or the branch it lands on moved while the rules' commands ran or which commit that branch is at is not known, or the message given cannot be taken |
 
 A change that could not be judged is never reported as one that can merge.
 
@@ -1146,19 +1146,16 @@ change that can merge there may still be refused here. See
 A rule's command can take minutes, and the change can change meanwhile. So
 when the rules' commands ran and found nothing that stops the change, `land`
 reads it again before it merges. When its head has moved, nothing is landed
-and the exit code is `3`. So too when the default branch gained commits the
-head lacks, which the forge counts as it counts them for
-`mergelint/up-to-date`: a command that built the change merged built it on
-the default branch as it was, and the forge would merge it onto the one
-there is now. Run `land` again to have the commands judge that one. A count
-read before the commands that cannot be read again after them lands nothing
-either, since nobody can say the branch held still. A count that cannot be
-read before the commands, as from a forge that does not say how many commits
-the head lacks, which a `[forge] command` need not, leaves this unchecked.
-It is the default branch that is counted, for a pull request into another
-branch too, as for `mergelint/up-to-date`, and a branch
-that only moves forward, as one protected from force pushes does, is taken
-for granted. Otherwise the change is judged again as it
+and the exit code is `3`. So too when the branch it lands on moved, the one a
+pull request merges into or the default branch for a commit: a command that
+built the change merged built it onto that branch as it was, and the forge
+would merge it onto the one there is now. Run `land` again to have the
+commands judge that one. What is compared is the commit the branch is at,
+`onto`, which the forge reads with the change: GitHub reads it, and a
+`[forge] command` gives it as `"onto"`. When the forge does not say it, no
+command runs and nothing lands, and when it says it before the commands and
+not after, nothing lands either, since nobody can say the branch held
+still; both are exit code `3`. Otherwise the change is judged again as it
 is then, with the commands' answers kept, since they are about the same
 head, and a question asked again only when what it asks about changed. A `FAIL`
 recorded, a label that holds it put on, or anything else that stops it
@@ -1236,9 +1233,9 @@ last line then lacks `; recorded` and standard error says why.
 
 Anything else is exit code `3`, and nothing is landed: the rules could not
 be resolved, the change could not be read, the forge refused, the head is
-not the one `--head` names, the head or the default branch moved while the
-rules' commands ran or the count of commits the head lacks could not be read
-again, or the message given cannot be taken. When GitHub
+not the one `--head` names, the head or the branch it lands on moved while
+the rules' commands ran or which commit that branch is at is not known, or
+the message given cannot be taken. When GitHub
 refuses the merge, or its answer is lost, as a timeout loses it, `land` reads
 back whether the change is in. A pull request merged at the head that was
 judged, or a default branch now at that commit, counts as landed and is

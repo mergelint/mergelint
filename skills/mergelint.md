@@ -283,8 +283,9 @@ checked and had the change verified at a head you know, pass it with
 head is another.
 After the rules' commands run, `land` reads the change again, so a verdict or
 a label that arrives meanwhile counts, and a head that moved lands nothing; so
-does a default branch that gained commits the head lacks meanwhile, and then
-you run `land` again.
+does a branch it lands on that moved meanwhile, and then you run `land`
+again. Nothing runs or lands while the forge does not say which commit that
+branch is at.
 
 When its last line begins `landed`, the change is in. Lines above it that
 begin `warn` are what it was landed with; say so when you report the landing.
