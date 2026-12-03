@@ -1158,10 +1158,11 @@ between the last reading and the merge. Where no rule's command judges the
 change, the last reading is the first; a `--message-command` runs after the
 last one, so the time it takes is in the gap too. A branch protection that
 requires branches to be up to date before merging closes it, unless the
-account that lands may bypass it. A merge queue would close it too, but
-GitHub's merge endpoint, which `land` merges a pull request through, does not
-merge through a queue. A commit without a pull request has no such gap,
-since the default branch is never forced to it, as below.
+account that lands may bypass it. A merge queue does not: GitHub's merge
+endpoint, which `land` merges a pull request through, does not merge through
+one, and a queue runs the forge's checks on the change merged, not the rules'
+commands. A commit without a pull request has no such gap, since the default
+branch is never forced to it, as below.
 
 A rule whose command runs `at = "land"` is judged here, and by `can-merge
 --at land`, and nowhere else: `can-merge` without `--at land` and `next`
