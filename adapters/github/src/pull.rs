@@ -161,6 +161,14 @@ pub fn read(
         labels,
         into: pull["baseRefName"].as_str().map(str::to_owned),
         default_branch: pull["defaultBranch"].as_str().map(str::to_owned),
+        onto: match &pull["onto"] {
+            Value::Null => None,
+            onto => Some(
+                onto.as_str()
+                    .and_then(|onto| Sha::parse(onto).ok())
+                    .ok_or_else(|| missing("commit the branch it merges into is at"))?,
+            ),
+        },
         approvals,
         from_outside,
         behind: None,

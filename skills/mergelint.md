@@ -99,8 +99,8 @@ instead of reading lines; the exit codes are the same. `can-merge --json` also
 gives the records the rules read: the newest checks records and the newest
 verdict at the head, a carried one included, the commits it replaces and
 the `verify-start` records at the head, each record with every `key=value` of
-its line under `fields`, and under `verify` the depth the change is to be
-verified at.
+its line under `fields`, under `verify` the depth the change is to be
+verified at, and as `onto` the commit the branch it lands on is at.
 
 A command that records also prints a line starting `now:` just before the last
 one. It says whether the change can merge with that record in place and, if

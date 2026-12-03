@@ -1,5 +1,7 @@
 use serde_json::{Value, json};
 
+pub const ONTO: &str = "5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed";
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pull {
     pub number: u64,
@@ -22,6 +24,7 @@ pub struct Pull {
     pub state: String,
     pub labels: Vec<String>,
     pub into: String,
+    pub onto: Option<String>,
     pub reviews: Vec<Value>,
     pub association: String,
 }
@@ -53,6 +56,7 @@ impl Pull {
             state: "OPEN".to_owned(),
             labels: Vec::new(),
             into: "main".to_owned(),
+            onto: Some(ONTO.to_owned()),
             reviews: Vec::new(),
             association: "MEMBER".to_owned(),
         }
@@ -76,6 +80,7 @@ impl Pull {
             "isDraft": self.draft,
             "state": self.state,
             "baseRefName": self.into,
+            "baseRef": self.onto.as_ref().map(|onto| json!({ "target": { "oid": onto } })),
             "baseRepository": { "defaultBranchRef": { "name": "main" } },
             "labels": {
                 "totalCount": self.labels.len(),
@@ -261,6 +266,7 @@ pub struct Commit {
     pub changed_files: Option<u64>,
     pub pulls: Vec<(u64, String, String, String)>,
     pub default_branch: Option<String>,
+    pub onto: Option<String>,
     pub parent: Option<String>,
 }
 
@@ -279,6 +285,7 @@ impl Commit {
             changed_files: Some(1),
             pulls: Vec::new(),
             default_branch: Some("main".to_owned()),
+            onto: Some(ONTO.to_owned()),
             parent: Some("9".repeat(40)),
         }
     }
@@ -338,7 +345,7 @@ impl Commit {
         let default = self
             .default_branch
             .as_ref()
-            .map(|name| json!({ "name": name }));
+            .map(|name| json!({ "name": name, "target": self.onto.as_ref().map(|onto| json!({ "oid": onto })) }));
         json!({ "data": { "repository": { "defaultBranchRef": default, "object": object } } })
             .to_string()
     }

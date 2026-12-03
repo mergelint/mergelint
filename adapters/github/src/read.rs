@@ -243,7 +243,9 @@ impl Github {
         let head = self.head(at, sha.as_str(), object)?;
         let head = self.with_what_was_said_before(at, sha, head, &since.before)?;
         let head = self.with_replaced(at, sha, head)?;
-        Ok(commit_sheet(object, head, since))
+        let mut sheet = commit_sheet(object, head, since);
+        sheet["onto"] = data["repository"]["defaultBranchRef"]["target"]["oid"].clone();
+        Ok(sheet)
     }
 
     pub(crate) fn with_replaced(
@@ -818,6 +820,7 @@ pub(crate) fn shaped(node: &Value, head: Head) -> Value {
         "isDraft": node["isDraft"],
         "state": node["state"],
         "baseRefName": node["baseRefName"],
+        "onto": node["baseRef"]["target"]["oid"],
         "defaultBranch": node["baseRepository"]["defaultBranchRef"]["name"],
         "labels": nodes(&node["labels"])
             .iter()

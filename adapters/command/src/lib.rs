@@ -190,6 +190,14 @@ impl CommandForge {
             labels,
             into: branch("into")?,
             default_branch: branch("default_branch")?,
+            onto: match &pull["onto"] {
+                Value::Null => None,
+                onto => Some(
+                    onto.as_str()
+                        .and_then(|onto| Sha::parse(onto).ok())
+                        .ok_or_else(|| SourceError("onto is not a commit".to_owned()))?,
+                ),
+            },
             approvals,
             from_outside: match &pull["from_outside"] {
                 Value::Null => false,

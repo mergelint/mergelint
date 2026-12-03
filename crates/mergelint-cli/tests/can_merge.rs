@@ -1106,6 +1106,7 @@ fn can_merge_and_next_say_the_same_in_json() {
         serde_json::json!({
             "can_merge": false,
             "head": head,
+            "onto": mergelint_fakes::github::ONTO,
             "records": {
                 "checks": [{
                     "kind": "checks",
