@@ -23,7 +23,8 @@ use mergelint_engine::{
     Fact, Registry, RegistryError, Report, Ruleset, evaluate, evaluate_since, worth_building_on,
 };
 use mergelint_model::{
-    Answer, Answers, Change, Delta, Evidence, Level, Options, Question, RuleId, Runs, State, Wanted,
+    Answer, Answers, Change, Delta, Evidence, Level, Options, Question, RuleId, Runs, Sha, State,
+    Wanted,
 };
 use mergelint_ports::{ChangeSource, MergedSource, Oracle, RuleCommand, RulesSource, SourceError};
 use std::error::Error;
@@ -319,6 +320,7 @@ pub struct Judged {
     pub report: Report,
     pub evidence: Evidence,
     pub wanted: Wanted,
+    pub onto: Option<Sha>,
 }
 
 pub fn judge(
@@ -362,6 +364,7 @@ fn judged(
         report,
         evidence: change.evidence(config.carries),
         wanted: ruleset.wanted(&change, since.as_ref()),
+        onto: change.proposed.onto,
     })
 }
 

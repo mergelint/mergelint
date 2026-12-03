@@ -370,6 +370,7 @@ fn a_change_may_say_it_is_a_draft_its_labels_and_where_it_merges() {
     said["labels"] = json!(["hold"]);
     said["into"] = json!("feature/search");
     said["default_branch"] = json!("main");
+    said["onto"] = json!("c".repeat(40));
     said["approvals"] = json!([{ "by": "alice", "at": "b".repeat(40) }]);
     said["from_outside"] = json!(true);
     said["behind"] = json!(2);
@@ -385,6 +386,7 @@ fn a_change_may_say_it_is_a_draft_its_labels_and_where_it_merges() {
     assert_eq!(proposed.labels, ["hold"]);
     assert_eq!(proposed.into.as_deref(), Some("feature/search"));
     assert_eq!(proposed.default_branch.as_deref(), Some("main"));
+    assert_eq!(proposed.onto, Sha::parse(&"c".repeat(40)).ok());
     assert_eq!(
         proposed.approvals,
         [mergelint_model::Approval {
@@ -423,6 +425,15 @@ fn a_change_may_say_it_is_a_draft_its_labels_and_where_it_merges() {
             .unwrap_err()
             .0,
         "behind is not a whole number of commits"
+    );
+    let mut nowhere = pull(json!([]));
+    nowhere["onto"] = json!("main");
+    assert_eq!(
+        forge(&printing("proposed-nowhere", &nowhere))
+            .change("42")
+            .unwrap_err()
+            .0,
+        "onto is not a commit"
     );
     for number in [json!("42"), json!(-1), json!(4.5)] {
         let mut unnumbered = pull(json!([]));

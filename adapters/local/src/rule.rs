@@ -56,6 +56,7 @@ fn described(rule: &RuleId, change: &Change) -> Value {
         "labels": change.proposed.labels,
         "into": change.proposed.into,
         "default_branch": change.proposed.default_branch,
+        "onto": change.proposed.onto.as_ref().map(|onto| onto.as_str()),
         "number": change.proposed.number,
         "state": change.proposed.state.word(),
     })

@@ -61,6 +61,10 @@ edit or fold a comment through a command, so the id is not used otherwise.
 the change is to merge into) and `"default_branch"` are optional, false, empty
 or unknown when left out; the rules `mergelint/not-draft`,
 `mergelint/not-held` and `mergelint/targets-default-branch` read them.
+`"onto"` is optional, unknown when left out: the full hash of the commit the
+branch the change lands on is at as the change is read, which a rule given as
+a command reads and `can-merge --json` gives; one that is not a full hash is
+refused.
 `"approvals"` is optional too, empty when left out: the accounts whose latest
 review approves the change, each `{"by": "<account>", "at": "<commit>"}` with
 the commit it approves. Give only accounts that may write to the repository

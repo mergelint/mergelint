@@ -80,6 +80,7 @@ pub fn render_json(judged: &Judged) -> String {
         json!({
             "can_merge": !report.blocked(),
             "head": evidence.head.as_str(),
+            "onto": judged.onto.as_ref().map(|onto| onto.as_str()),
             "records": {
                 "checks": evidence.checks.iter().map(record_json).collect::<Vec<Value>>(),
                 "verdict": evidence.verdict.as_ref().map(record_json),

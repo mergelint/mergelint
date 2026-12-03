@@ -1,7 +1,7 @@
 use mergelint_adapter_github::{Endpoints, Github, repository_of};
 use mergelint_fakes::github::{
-    Commit, Pull, branch, branches, check_run, comment, commit_files, commit_files_moved, compared,
-    compared_moved, compared_through, no_commit, own, pull_files, rest_of_head,
+    Commit, ONTO, Pull, branch, branches, check_run, comment, commit_files, commit_files_moved,
+    compared, compared_moved, compared_through, no_commit, own, pull_files, rest_of_head,
 };
 use mergelint_fakes::{Heard, http};
 use mergelint_model::{Actor, Outcome, RecordKind, Sha, Span, Verdict};
@@ -765,6 +765,42 @@ fn a_commit_stands_for_everything_since_the_default_branch() {
         "get /repos/acme/widgets/compare/trunk...{}?per_page=1&page=1 http/1.1\r\n",
         head()
     )));
+}
+
+#[test]
+fn a_pull_request_and_a_commit_say_which_commit_the_branch_they_land_on_is_at() {
+    let onto = |change: mergelint_model::Change| change.proposed.onto.map(|onto| onto.to_string());
+    let mut gone = Pull::at(&head());
+    gone.onto = None;
+    let mut detached = Commit::at(&head());
+    detached.onto = None;
+    let (url, heard) = http(vec![
+        ("200 OK", Pull::at(&head()).reply()),
+        ("200 OK", gone.reply()),
+        ("200 OK", Commit::at(&head()).reply()),
+        ("200 OK", compared(3, &"a".repeat(40), &["src/list.rs"])),
+        ("200 OK", detached.reply()),
+        ("200 OK", compared(3, &"a".repeat(40), &["src/list.rs"])),
+    ])
+    .unwrap();
+    let github = api(&url);
+    assert_eq!(onto(github.change("7").unwrap()).as_deref(), Some(ONTO));
+    assert_eq!(onto(github.change("7").unwrap()), None);
+    assert_eq!(onto(github.change(&head()).unwrap()).as_deref(), Some(ONTO));
+    assert_eq!(onto(github.change(&head()).unwrap()), None);
+    let heard = heard.join().unwrap();
+    assert!(
+        sent(&heard[0])["query"]
+            .as_str()
+            .unwrap()
+            .contains("baseRef { target { oid } }")
+    );
+    assert!(
+        sent(&heard[2])["query"]
+            .as_str()
+            .unwrap()
+            .contains("defaultBranchRef { name target { oid } }")
+    );
 }
 
 fn numbered(index: usize) -> String {

@@ -711,6 +711,7 @@ instead of the lines; the exit code is the same:
 {
   "can_merge": false,
   "head": "4f0c...",
+  "onto": "91be...",
   "records": {
     "checks": [
       {
@@ -752,7 +753,9 @@ instead of the lines; the exit code is the same:
 }
 ```
 
-`level` is `error` or `warn`; `owed_by` is `author`, `verifier` or `nobody`;
+`onto` is the commit the branch the change lands on was at when it was
+read, `null` when the forge does not say. `level` is `error` or `warn`;
+`owed_by` is `author`, `verifier` or `nobody`;
 `action` is the one thing that answers a finding owed by the author or a
 verifier, and `null` for one owed by nobody, which only waiting or a person
 answers; `held_by` names the verifier who has started on the head, or is

@@ -94,7 +94,9 @@ The change, as JSON on standard input:
 ```
 
 It also carries `draft`, `labels`, `into`, the branch a pull request merges
-into, and `default_branch`, the last two `null` when unknown; `number`, the
+into, `default_branch`, and `onto`, the full hash of the commit the branch
+the change lands on was at when it was read, the last three `null` when
+unknown; `number`, the
 change's number, such as a pull request's, `null` for a commit on GitHub,
 and through a `[forge] command` the whole number it gives, or `null`; and
 `state`, `open`, `closed` or `merged`, which is `merged` for each change
