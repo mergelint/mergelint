@@ -5,8 +5,9 @@ use mergelint_adapter_local::Local;
 use mergelint_config::Config;
 use mergelint_model::{Message, Sha, Verdict};
 use mergelint_runtime::{
-    Askers, Bench, CheckError, Dock, Hold, How, Landing, Readying, Started, land as land_change,
-    ready as ready_change, submit as submit_change, verdict as record_verdict, verify_start,
+    Askers, Bench, CheckError, Dock, Hold, How, Landing, Order, Readying, Started,
+    land as land_change, ready as ready_change, submit as submit_change, verdict as record_verdict,
+    verify_start,
 };
 use std::path::Path;
 
@@ -165,6 +166,7 @@ pub fn land(
     by: Option<&str>,
     message: Option<&str>,
     head: Option<&Sha>,
+    onto: Option<&Sha>,
 ) -> Result<Landing, String> {
     let message = match message {
         Some(file) => Some(
@@ -179,7 +181,17 @@ pub fn land(
         None => None,
     };
     judged_here(reference, |dock, reference, config| {
-        land_change(dock, reference, by, config, message.as_ref(), head)
+        land_change(
+            dock,
+            reference,
+            config,
+            Order {
+                by,
+                message: message.as_ref(),
+                head,
+                onto,
+            },
+        )
     })
 }
 

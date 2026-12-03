@@ -11,7 +11,7 @@
 | `mergelint verdict <change> <verdict> [--by <name>] [--notes <file>] [--whole] [--head <commit>]` | records a verdict at the change's head, with what was verified | built |
 | `mergelint verify-start <change> --by <name> [--take-over]` | records that a verifier has started on the change's head, so that another one waits | built |
 | `mergelint ready <change>` | marks a draft pull request ready for review once nothing the author or a verifier owes is left | built |
-| `mergelint land <change> [--by <name>] [--message-file <file>] [--head <commit>]` | judges the change and, only when it can merge, merges it at exactly the head it judged; records that it landed | built |
+| `mergelint land <change> [--by <name>] [--message-file <file>] [--head <commit>] [--onto <commit>]` | judges the change and, only when it can merge, merges it at exactly the head it judged; records that it landed | built |
 | `mergelint init [--extends <preset>]... [--check <name>=<command>]...` | writes a first `mergelint.toml` | built |
 | `mergelint doctor` | says what is set up here and what to fix | built |
 | `mergelint next <change> [--as author\|verifier] [--by <name>] [--json]` | the one next thing to do for the change | built |
@@ -463,7 +463,7 @@ Rules that ask, each off until a repository turns it on:
 | `0` | done; for `can-merge`, the change can merge; for `check`, every check passed, or with `--only` none of those named is for the change; for `land`, the change is landed |
 | `1` | the change cannot merge, and `land` landed nothing; for `check`, a check failed; for `verify-start`, another verifier has the head; for `ready`, something is still owed; for `stats --check`, a line of the budget is over; for `doctor`, something is to fix |
 | `2` | the command line was not understood, a verdict that is not one of the five included |
-| `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the change could not be read or is a pull request closed or merged, the checkout is not clean or not at the head; for `land`, the head is not the one `--head` names, the head or the branch it lands on moved while the rules' commands ran or which commit that branch is at is not known, or the message given cannot be taken |
+| `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the change could not be read or is a pull request closed or merged, the checkout is not clean or not at the head; for `land`, the head is not the one `--head` names, the branch it lands on is not at the commit `--onto` names, the head or that branch moved while the rules' commands ran or which commit the branch is at is not known, or the message given cannot be taken |
 
 A change that could not be judged is never reported as one that can merge.
 
@@ -1113,7 +1113,7 @@ The record is written as the account the token or the GitHub CLI belongs to.
 Nothing proves that a `checks` record was written by this command rather than
 by hand; `mergelint/ci-passes` is the evidence that does not depend on that.
 
-## `mergelint land <change> [--by <name>] [--message-file <file>] [--head <commit>]`
+## `mergelint land <change> [--by <name>] [--message-file <file>] [--head <commit>] [--onto <commit>]`
 
 Run in a directory that holds `mergelint.toml`. Judges the change exactly as
 `can-merge` does and, only when it can merge, lands it.
@@ -1136,6 +1136,21 @@ mergelint: the change's head is 4f0c..., not 9a1b..., which --head names; nothin
 ```
 
 Without it, `land` lands the head it reads, as long as that head can merge.
+
+`--onto <commit>` names, by its full hash, the commit the branch the change
+lands on was at when the caller checked the change merged onto it, as
+`can-merge --json` gives it under `onto`. When that branch is at another,
+or the forge does not say where it is, nothing is judged or landed, and the
+exit code is `3`:
+
+```text
+mergelint: main is at 77d2..., not 91be..., which --onto names; nothing was landed, since the change was checked onto another commit than the one it would land on
+```
+
+The forge merges onto the branch as it is when it merges, and nothing holds
+the branch still in between: `--onto` and the second reading below narrow
+that gap to the moment between the last reading and the merge, and a branch
+protection that requires branches to be up to date before merging closes it.
 
 A rule whose command runs `at = "land"` is judged here, and by `can-merge
 --at land`, and nowhere else: `can-merge` without `--at land` and `next`
@@ -1233,9 +1248,10 @@ last line then lacks `; recorded` and standard error says why.
 
 Anything else is exit code `3`, and nothing is landed: the rules could not
 be resolved, the change could not be read, the forge refused, the head is
-not the one `--head` names, the head or the branch it lands on moved while
-the rules' commands ran or which commit that branch is at is not known, or
-the message given cannot be taken. When GitHub
+not the one `--head` names, the branch it lands on is not at the commit
+`--onto` names, the head or that branch moved while the rules' commands ran
+or which commit the branch is at is not known, or the message given cannot
+be taken. When GitHub
 refuses the merge, or its answer is lost, as a timeout loses it, `land` reads
 back whether the change is in. A pull request merged at the head that was
 judged, or a default branch now at that commit, counts as landed and is

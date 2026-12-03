@@ -156,6 +156,10 @@ fn a_commit_given_to_an_option_is_named_by_its_full_hash_or_it_is_a_usage_error(
             &["land", "7", "--head"][..],
             "--head takes the full hash of the head to land",
         ),
+        (
+            &["land", "7", "--onto"][..],
+            "--onto takes the full hash of the commit the branch it lands on is at",
+        ),
     ];
     for (arguments, says) in asked {
         for commit in ["HEAD~1", "abc1234", "HEAD"] {

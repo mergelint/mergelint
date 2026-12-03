@@ -80,6 +80,8 @@ pub enum CheckError {
     NotTheHeadVerified { head: Sha, verified: Sha },
     NotTheHeadJudged { head: Sha, judged: Sha },
     MovedWhileJudged { judged: Sha, head: Sha },
+    NotTheBranchJudged { branch: String, at: Sha, named: Sha },
+    BranchUnknownToCompare { branch: String },
     BranchUnknown { branch: String },
     BranchMovedWhileJudged { branch: String, was: Sha, is: Sha },
     BranchUnknownWhileJudged { branch: String },
@@ -119,6 +121,14 @@ impl fmt::Display for CheckError {
             Self::MovedWhileJudged { judged, head } => write!(
                 formatter,
                 "the change's head moved from {judged} to {head} while the rules' commands ran; nothing was landed, so check and verify {head}, then land it"
+            ),
+            Self::NotTheBranchJudged { branch, at, named } => write!(
+                formatter,
+                "{branch} is at {at}, not {named}, which --onto names; nothing was landed, since the change was checked onto another commit than the one it would land on"
+            ),
+            Self::BranchUnknownToCompare { branch } => write!(
+                formatter,
+                "the forge does not say which commit {branch} is at, so whether it is the one --onto names cannot be told; nothing was landed"
             ),
             Self::BranchUnknown { branch } => write!(
                 formatter,

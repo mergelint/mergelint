@@ -63,6 +63,7 @@ Commands:
   ready <change>            Mark a draft pull request ready for review once nothing
                             the author or a verifier owes stops it
   land <change> [--by <name>] [--message-file <file>] [--head <commit>]
+       [--onto <commit>]
                             Judge it the same way and, only when it can merge,
                             merge it: a pull request at exactly the head that
                             was judged, a commit by moving the default branch
@@ -71,7 +72,9 @@ Commands:
                             request lands as and the rest its message, followed
                             by the records as trailers. --head names the head
                             to land, and nothing lands when the change's head
-                            is another
+                            is another; --onto names the commit the branch it
+                            lands on is to be at, and nothing lands when that
+                            branch is at another
   next <change> [--as author|verifier] [--by <name>] [--json]
                             The one next thing to do for the change; --by is
                             who asks, for a verifier who has started; --json
@@ -230,7 +233,8 @@ fn main() -> ExitCode {
             Err(problem) => fail(&format!("mergelint: {problem}\n"), COULD_NOT_RUN),
         },
         ["land", rest @ ..] => {
-            let Some((given, plain)) = options(rest, &["--by", "--message-file", "--head"], &[])
+            let Some((given, plain)) =
+                options(rest, &["--by", "--message-file", "--head", "--onto"], &[])
             else {
                 return fail(USAGE, USAGE_ERROR);
             };
@@ -241,11 +245,20 @@ fn main() -> ExitCode {
                 Ok(head) => head,
                 Err(code) => return code,
             };
+            let onto = match full_hash(
+                given.value("--onto"),
+                "--onto",
+                "the commit the branch it lands on is at",
+            ) {
+                Ok(onto) => onto,
+                Err(code) => return code,
+            };
             match record::land(
                 reference,
                 given.value("--by"),
                 given.value("--message-file"),
                 head.as_ref(),
+                onto.as_ref(),
             ) {
                 Ok(mergelint_runtime::Landing::Refused(report)) => {
                     say(&format!(

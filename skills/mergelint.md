@@ -280,7 +280,9 @@ and mergelint adds the records as trailers. On GitHub it is refused for a
 change named by a commit's hash, which lands with its own message. When you
 checked and had the change verified at a head you know, pass it with
 `--head <full hash>`: nothing lands, with exit code `3`, when the change's
-head is another.
+head is another. When you checked it merged onto a commit of the branch it
+lands on, the `onto` of `can-merge --json`, pass that with `--onto <full
+hash>`: nothing lands when the branch is at another.
 After the rules' commands run, `land` reads the change again, so a verdict or
 a label that arrives meanwhile counts, and a head that moved lands nothing; so
 does a branch it lands on that moved meanwhile, and then you run `land`
@@ -392,7 +394,7 @@ the merge. It does not mean you may skip a step the user asked for.
 | `mergelint verdict <change> <verdict> --by <name> --notes <file> [--head <commit>]` | records a verdict at the head, with what was verified |
 | `mergelint can-merge <change>` | judges the change by the rules |
 | `mergelint ready <change>` | marks a draft ready for review once nothing you or a verifier owes is left |
-| `mergelint land <change> --by <name> [--message-file <file>] [--head <commit>]` | judges it and, only when it can merge, merges it at the commit it judged, which `--head` names when given |
+| `mergelint land <change> --by <name> [--message-file <file>] [--head <commit>] [--onto <commit>]` | judges it and, only when it can merge, merges it at the commit it judged, which `--head` names when given, onto the commit `--onto` names when given |
 | `mergelint next <change> --as <author\|verifier> --by <name>` | the one next thing to do, for you |
 | `mergelint audit` | judges the last changes that reached the default branch, with or without a pull request, by today's rules; changes nothing |
 | `mergelint stats [--json] [--compare <commit> \| --check]` | how those changes went: verdicts that failed first, time from the first checks to landing, the files most touched, the time each check takes and what it caught, reverts, CI that failed after landing; `--compare` splits them at a commit to judge a change to the process, `--check` exits `1` when `[budget]` is overspent; changes nothing |
