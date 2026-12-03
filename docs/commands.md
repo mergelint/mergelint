@@ -463,7 +463,7 @@ Rules that ask, each off until a repository turns it on:
 | `0` | done; for `can-merge`, the change can merge; for `check`, every check passed, or with `--only` none of those named is for the change; for `land`, the change is landed |
 | `1` | the change cannot merge, and `land` landed nothing; for `check`, a check failed; for `verify-start`, another verifier has the head; for `ready`, something is still owed; for `stats --check`, a line of the budget is over; for `doctor`, something is to fix |
 | `2` | the command line was not understood, a verdict that is not one of the five included |
-| `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the change could not be read or is a pull request closed or merged, the checkout is not clean or not at the head; for `land`, the head is not the one `--head` names, the branch it lands on is not at the commit `--onto` names, the head or that branch moved while the rules' commands ran or which commit the branch is at is not known, or the message given cannot be taken |
+| `3` | the command could not run: no `mergelint.toml`, a rule it names does not exist, the change could not be read or is a pull request closed or merged, the checkout is not clean or not at the head; for `land`, the head is not the one `--head` names, the branch it lands on is not at the commit `--onto` names, the head or that branch moved while the rules' commands ran or which commit the branch is at is not known, what the commands read kept changing while they ran, or the message given cannot be taken |
 
 A change that could not be judged is never reported as one that can merge.
 
@@ -1171,11 +1171,15 @@ commands judge that one. What is compared is the commit the branch is at,
 command runs and nothing lands, and when it says it before the commands and
 not after, nothing lands either, since nobody can say the branch held
 still; both are exit code `3`. Otherwise the change is judged again as it
-is then, with the commands' answers kept, since they are about the same
-head, and a question asked again only when what it asks about changed. A `FAIL`
-recorded, a label that holds it put on, or anything else that stops it
-meanwhile then stops it, and the records it lands with, as trailers, are
-those it has then.
+is then, and a question asked again only when what it asks about changed. A
+`FAIL` recorded, a label that holds it put on, or anything else that stops
+it meanwhile then stops it, and the records it lands with, as trailers, are
+those it has then. The commands' answers are kept when what they read, the
+JSON in [rule-command.md](rule-command.md), is as it was. When it changed,
+its description, labels, records or CI for instance, the commands run once
+more on the change as it is then, and `land` reads it once more after them;
+when it changed again by then, nothing lands and the exit code is `3`, naming
+what changed. Run `land` again once the change holds still.
 
 - **A pull request** is merged through the forge at the head that was judged.
   When the head has moved since, the forge refuses and nothing is merged.
@@ -1250,8 +1254,8 @@ Anything else is exit code `3`, and nothing is landed: the rules could not
 be resolved, the change could not be read, the forge refused, the head is
 not the one `--head` names, the branch it lands on is not at the commit
 `--onto` names, the head or that branch moved while the rules' commands ran
-or which commit the branch is at is not known, or the message given cannot
-be taken. When GitHub
+or which commit the branch is at is not known, what the commands read kept
+changing while they ran, or the message given cannot be taken. When GitHub
 refuses the merge, or its answer is lost, as a timeout loses it, `land` reads
 back whether the change is in. A pull request merged at the head that was
 judged, or a default branch now at that commit, counts as landed and is

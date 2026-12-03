@@ -2302,7 +2302,12 @@ fn a_head_rebased_twice_is_found_to_replace_the_commit_that_was_verified() {
 struct Judges(Vec<Found>, RefCell<usize>);
 
 impl mergelint_ports::RuleCommand for Judges {
-    fn judge(&self, _: &RuleId, _: &str, _: &Change) -> Result<Vec<Found>, String> {
+    fn judge(
+        &self,
+        _: &RuleId,
+        _: &str,
+        _: &mergelint_model::Brief<'_>,
+    ) -> Result<Vec<Found>, String> {
         *self.1.borrow_mut() += 1;
         Ok(self.0.clone())
     }
@@ -2348,10 +2353,34 @@ struct Meanwhile<'a> {
     forge: &'a Forge,
     comment: &'a str,
     body: Option<&'a str>,
+    acts: Cell<usize>,
+    seen: RefCell<Vec<String>>,
+}
+
+impl<'a> Meanwhile<'a> {
+    fn acting(forge: &'a Forge, comment: &'a str, body: Option<&'a str>, acts: usize) -> Self {
+        Self {
+            forge,
+            comment,
+            body,
+            acts: Cell::new(acts),
+            seen: RefCell::new(Vec::new()),
+        }
+    }
 }
 
 impl mergelint_ports::RuleCommand for Meanwhile<'_> {
-    fn judge(&self, _: &RuleId, _: &str, _: &Change) -> Result<Vec<Found>, String> {
+    fn judge(
+        &self,
+        _: &RuleId,
+        _: &str,
+        brief: &mergelint_model::Brief<'_>,
+    ) -> Result<Vec<Found>, String> {
+        self.seen.borrow_mut().push(brief.body.to_owned());
+        if self.acts.get() == 0 {
+            return Ok(Vec::new());
+        }
+        self.acts.set(self.acts.get() - 1);
         self.forge
             .write("7", self.comment)
             .map_err(|error| error.to_string())?;
@@ -2396,7 +2425,7 @@ impl mergelint_ports::Oracle for Counts {
     }
 }
 
-fn rules_left_for_landing() -> Ruleset {
+fn rules_left_for_landing(runs: mergelint_model::Runs) -> Ruleset {
     let mut registry = Registry::with([Plugin {
         name: "sample",
         rules: vec![
@@ -2431,7 +2460,7 @@ fn rules_left_for_landing() -> Ruleset {
             when: Vec::new(),
             demand: mergelint_model::Demand::Command {
                 run: "judge".to_owned(),
-                runs: mergelint_model::Runs::AtLanding,
+                runs,
             },
         })
         .unwrap();
@@ -2459,20 +2488,29 @@ fn landed_while(
     asked: &Counts,
     config: &str,
 ) -> Result<Landing, CheckError> {
-    let meanwhile = Meanwhile {
-        forge,
-        comment,
-        body,
-    };
+    landing_while(
+        &Meanwhile::acting(forge, comment, body, 1),
+        asked,
+        config,
+        mergelint_model::Runs::AtLanding,
+    )
+}
+
+fn landing_while(
+    meanwhile: &Meanwhile<'_>,
+    asked: &Counts,
+    config: &str,
+    runs: mergelint_model::Runs,
+) -> Result<Landing, CheckError> {
     land(
         Dock {
             askers: Askers {
                 oracle: Some(asked),
-                commands: Some(&meanwhile),
+                commands: Some(meanwhile),
                 process: None,
             },
-            rules: &rules_left_for_landing(),
-            ..dock(forge)
+            rules: &rules_left_for_landing(runs),
+            ..dock(meanwhile.forge)
         },
         "7",
         Some("lander"),
@@ -2531,6 +2569,71 @@ fn a_change_lands_with_the_records_and_description_it_has_once_the_rules_left_fo
             "Mergelint-Record: mergelint-verdict sha={head} verdict=PASS by=second"
         ))]
     );
+}
+
+#[test]
+fn a_rule_command_whose_input_changed_while_the_commands_ran_runs_again_on_what_the_change_became()
+{
+    for runs in [
+        mergelint_model::Runs::AtLanding,
+        mergelint_model::Runs::EveryJudgment,
+    ] {
+        let mut forge = Forge {
+            shows_what_was_written: true,
+            ..forge("b")
+        };
+        forge.recorded = verified_at_head();
+        *forge.body.borrow_mut() = "Implemented by one model.".to_owned();
+        let asked = Counts(RefCell::new(Vec::new()));
+        let meanwhile = Meanwhile::acting(
+            &forge,
+            "a comment",
+            Some("Implemented by another model."),
+            1,
+        );
+        let landed = landing_while(&meanwhile, &asked, "", runs).unwrap();
+        assert!(
+            matches!(landed, Landing::Landed { .. }),
+            "{runs:?}: {landed:?}"
+        );
+        assert_eq!(
+            *meanwhile.seen.borrow(),
+            ["Implemented by one model.", "Implemented by another model."],
+            "{runs:?}"
+        );
+    }
+}
+
+#[test]
+fn a_change_that_changes_again_while_its_commands_run_once_more_lands_nothing() {
+    let mut forge = forge("b");
+    forge.recorded = verified_at_head();
+    let asked = Counts(RefCell::new(Vec::new()));
+    let meanwhile = Meanwhile::acting(&forge, "a comment", None, usize::MAX);
+    assert_eq!(
+        landing_while(&meanwhile, &asked, "", mergelint_model::Runs::AtLanding).unwrap_err(),
+        CheckError::ChangedWhileJudged {
+            changed: vec!["records"]
+        }
+    );
+    assert_eq!(meanwhile.seen.borrow().len(), 2);
+    assert!(forge.landed.borrow().is_empty());
+}
+
+#[test]
+fn a_change_that_changed_into_one_that_cannot_merge_is_refused_without_running_its_commands_again()
+{
+    let head = "b".repeat(40);
+    let forge = Forge {
+        shows_what_was_written: true,
+        ..forge("b")
+    };
+    let asked = Counts(RefCell::new(Vec::new()));
+    let failed = format!("<!--\nmergelint-verdict sha={head} verdict=FAIL by=reviewer\n-->");
+    let meanwhile = Meanwhile::acting(&forge, &failed, None, 1);
+    let refused = landing_while(&meanwhile, &asked, "", mergelint_model::Runs::AtLanding).unwrap();
+    assert!(matches!(refused, Landing::Refused(_)), "{refused:?}");
+    assert_eq!(meanwhile.seen.borrow().len(), 1);
 }
 
 #[test]

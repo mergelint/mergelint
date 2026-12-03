@@ -196,15 +196,27 @@ pub(crate) fn asked(
             answers.insert(question.rule.clone(), answered(oracle, &question));
         }
     }
+    commanded(askers, ruleset, change, stage, &mut answers);
+    answers
+}
+
+pub(crate) fn commanded(
+    askers: Askers<'_>,
+    ruleset: &Ruleset,
+    change: &Change,
+    stage: Stage,
+    answers: &mut Answers,
+) {
     for (rule, command, runs) in ruleset.commands(change) {
         if runs == Runs::AtLanding && stage == Stage::Judging {
             answers.insert(rule, Ok(Answer::LeftForLanding));
         } else if let Some(commands) = askers.commands {
-            let found = commands.judge(&rule, &command, change).map(Answer::Found);
+            let found = commands
+                .judge(&rule, &command, &change.brief())
+                .map(Answer::Found);
             answers.insert(rule, found);
         }
     }
-    answers
 }
 
 fn answered(oracle: &dyn Oracle, question: &Question) -> Result<Answer, String> {

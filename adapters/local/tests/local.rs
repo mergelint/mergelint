@@ -809,7 +809,7 @@ fn a_rule_command_gets_the_change_as_json_and_its_findings_are_read() {
     let local = Local::new(&folder);
     let script = "cat > heard.json; printf '%s' '{\"findings\":[{\"message\":\"the description links an image on a disk\",\"action\":\"upload it\"},{\"message\":\"looked\",\"owed_by\":\"nobody\"},{\"message\":\"try it on a phone\",\"owed_by\":\"verifier\",\"action\":\"open it on a phone\"}]}'";
     assert_eq!(
-        local.judge(&rule, script, &change).unwrap(),
+        local.judge(&rule, script, &change.brief()).unwrap(),
         [
             Found::author(
                 "the description links an image on a disk".to_owned(),
@@ -833,7 +833,7 @@ fn a_rule_command_gets_the_change_as_json_and_its_findings_are_read() {
         ),
         (Some(false), Some(0))
     );
-    let refused = |script: &str| local.judge(&rule, script, &change).unwrap_err();
+    let refused = |script: &str| local.judge(&rule, script, &change.brief()).unwrap_err();
     assert_eq!(
         refused("echo broken >&2; exit 2"),
         "it exited with 2: broken"
@@ -883,7 +883,11 @@ fn a_rule_command_reads_every_key_of_each_record_as_written() {
     };
     let rule = RuleId::parse("team/another-model-verifies").unwrap();
     Local::new(&folder)
-        .judge(&rule, "cat > heard.json; echo '{\"findings\":[]}'", &change)
+        .judge(
+            &rule,
+            "cat > heard.json; echo '{\"findings\":[]}'",
+            &change.brief(),
+        )
         .unwrap();
     let heard: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(folder.join("heard.json")).unwrap()).unwrap();
