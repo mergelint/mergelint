@@ -211,8 +211,8 @@ run = "pnpm vitest run"
 - `[land] method`: how `mergelint land` merges a pull request.
 - `[land] message`: what the commit that lands says: `records`, the records
   the change was judged by as trailers; `pull-request`, its title and
-  description with those trailers. `land --message-file` gives one for a
-  single landing instead.
+  description with those trailers. `land --message-file`, or a command
+  given to `land --message-command`, gives one for a single landing instead.
 - `[forge] command`: an executable that reads changes and writes records in
   place of GitHub.
 - `[oracle]`: which oracle answers the rules that ask, and which model. Never

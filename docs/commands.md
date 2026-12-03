@@ -1234,8 +1234,9 @@ what changed. Run `land` again once the change holds still.
   [rule-command.md](rule-command.md), without `rule` and with `trailers`, the
   `Mergelint-Record:` lines `land` adds after the message. It prints the
   message as the file holds it, the title on its first line; the records
-  follow it as they follow the file's. A command that exits with a code other
-  than `0`, or prints no title, lands nothing, and the exit code is `3`. It is
+  follow it as they follow the file's. A command that does not start, is
+  stopped by a signal, exits with a code other than `0`, or prints something
+  that is not text or has no title lands nothing, and the exit code is `3`. It is
   refused where `--message-file` is, and giving both is a usage error. Keep it
   to writing text from what it reads: the forge merges onto the branch as it
   is when the command is done.

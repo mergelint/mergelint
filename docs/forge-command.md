@@ -169,11 +169,12 @@ counts.
 Merge the change, at exactly the commit `head`, into its base branch; refuse
 when its head is no longer that commit, and never force anything. `method` is
 `merge`, `squash` or `rebase` when `mergelint.toml` names one. When
-`[land] message` is set, or `land` is given `--message-file`, standard input
-holds the title and message the commit that lands should have, either `null`
-when mergelint leaves it to the forge; otherwise, and for `rebase`, standard
-input is empty. The title is the change's own, or the first line of the file
-given, with nothing added:
+`[land] message` is set, or `land` is given `--message-file` or
+`--message-command`, standard input holds the title and message the commit
+that lands should have, either `null` when mergelint leaves it to the forge;
+otherwise, and for `rebase`, standard input is empty. The title is the
+change's own, or the first line of the file given or of what the command
+printed, with nothing added:
 
 ```json
 { "title": "fix(list): stop the flicker", "message": "Mergelint-Record: ..." }
